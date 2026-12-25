@@ -17,7 +17,7 @@ A Windows desktop tool for recording hardware telemetry, correlating system even
 以下截图来自实际 WPF 窗口。曲线和事件由[离线案例](AIGeekTuner/Services/SessionAnalysis/OfflineCase.cs)生成，AI 部分使用固定响应。演示无需账号、外部监控软件或模型。
 
 1. 运行 `AIGeekTuner.exe --demo` 进入独立演示目录。也可以在普通客户端的仪表盘点「离线示例」，此时示例保存在当前库。
-2. 点「定位事件」。全程 361 帧里有 6 帧缺少 GPU 指标，缺失率 1.7%。在事件前后各 30 秒的 61 帧里，同样的 6 帧对应 9.8%。切换指标或用方向键移动游标。
+2. 点「定位事件」。全程 361 帧里有 6 帧缺少 GPU 指标，缺失率 1.7%。在事件前后各 30 秒的 61 帧里，同样的 6 帧对应 9.8%。用方向键逐帧移动游标，按住 Shift 拖动选择任意时间段，Esc 返回全程。
 3. 点「诊断与报告 → 回放离线分析」。点击 Display 4101 引用返回原时刻。报告会说明哪些结论需要补证，还能导出 Markdown 或单会话 ZIP。
 4. 使用 `--demo` 的源码用户可以运行 `python -X utf8 scripts/inspect_demo.py`，直接用只读 SQL 复算统计并查看引用关系。
 

@@ -119,6 +119,21 @@ internal static class WindowReview
         window.Width = 1024;
         window.Height = 680;
         await Capture("timeline-min");
+        var chart = (AIGeekTuner.Controls.HistoryChart)((Page)frame.Content).FindName("Chart");
+        if (AIGeekTuner.Views.Behaviors.WindowDragHitTest.IsDraggableFrom(chart, window))
+            throw new InvalidOperationException("图表手势被窗口拖动截获。");
+        var before = vm.PointIndex;
+        var right = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(chart), 0, System.Windows.Input.Key.Right)
+        {
+            RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent
+        };
+        chart.RaiseEvent(right);
+        if (!right.Handled || vm.PointIndex != before + 1)
+            throw new InvalidOperationException("键盘逐帧查看失败。");
+        await vm.SelectSpanAsync(OfflineCase.Start.AddSeconds(222), OfflineCase.Start.AddSeconds(202));
+        if (vm.History?.Total != 21 || vm.History.Valid != 15)
+            throw new InvalidOperationException("窗口统计与原始帧不一致。");
         vm.Peak.Execute(null);
         if (vm.Focused?.Value != vm.History.Peak?.Value) throw new InvalidOperationException("峰值定位错误。");
         await vm.Whole.ExecuteAsync();

@@ -25,6 +25,9 @@ public sealed class HistoryChart : FrameworkElement
     public object? Plot { get => GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
     public int Index { get => (int)GetValue(IndexProperty); set => SetValue(IndexProperty, value); }
 
+    private double? _selectionStart;
+    private double _selectionEnd;
+
     public HistoryChart()
     {
         Focusable = true;
@@ -35,28 +38,61 @@ public sealed class HistoryChart : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         Focus();
-        Select(e.GetPosition(this).X);
+        var x = e.GetPosition(this).X;
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            _selectionEnd = Math.Clamp(x, Left, ActualWidth - Right);
+            _selectionStart = _selectionEnd;
+        }
+        else Select(x);
         CaptureMouse();
         e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (IsMouseCaptured && e.LeftButton == MouseButtonState.Pressed) Select(e.GetPosition(this).X);
+        if (!IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
+        var x = e.GetPosition(this).X;
+        if (_selectionStart == null) Select(x);
+        else
+        {
+            _selectionEnd = Math.Clamp(x, Left, ActualWidth - Right);
+            InvalidateVisual();
+        }
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
+        var start = _selectionStart;
         if (IsMouseCaptured) ReleaseMouseCapture();
+        if (start is { } x && Math.Abs(x - _selectionEnd) > 3 &&
+            DataContext is TimelineViewModel vm && Plot is MetricHistory history)
+        {
+            _ = vm.SelectSpanAsync(TimeAt(x, history), TimeAt(_selectionEnd, history));
+        }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        _selectionStart = null;
+        InvalidateVisual();
+        base.OnLostMouseCapture(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        if (e.Key == Key.Escape)
+        {
+            if (IsMouseCaptured) ReleaseMouseCapture();
+            else vm.Whole.Execute(null);
+            e.Handled = true;
+            return;
+        }
         var index = e.Key switch
         {
             Key.Left => Index - 1, Key.Right => Index + 1, Key.Home => 0,
-            Key.End => history.Points.Count - 1, _ => (int?)null
+            Key.End => history.Frames.Count - 1, _ => (int?)null
         };
         if (index == null) { base.OnKeyDown(e); return; }
         vm.FocusPoint(index.Value);
@@ -66,8 +102,13 @@ public sealed class HistoryChart : FrameworkElement
     private void Select(double x)
     {
         if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        vm.FocusAt(TimeAt(x, history));
+    }
+
+    private DateTimeOffset TimeAt(double x, MetricHistory history)
+    {
         var ratio = Math.Clamp((x - Left) / Math.Max(1, ActualWidth - Left - Right), 0, 1);
-        vm.FocusAt(history.From.AddTicks((long)((history.Until - history.From).Ticks * ratio)));
+        return history.From.AddTicks((long)(((history.Until - history.From).Ticks - 1) * ratio));
     }
 
     private Brush ColorOf(string key) => (Brush)FindResource(key + "Brush");
@@ -86,7 +127,7 @@ public sealed class HistoryChart : FrameworkElement
                 new Typeface("Segoe UI, Microsoft YaHei UI"), 11, text, dpi);
             dc.DrawText(label, new Point(x - label.Width * align, y));
         }
-        if (Plot is not MetricHistory h || h.Valid == 0)
+        if (Plot is not MetricHistory h || h.Peak?.Value is not { } peak)
         {
             Label("所选时段没有有效读数", ActualWidth / 2, ActualHeight / 2 - 7, 0.5);
             return;
@@ -97,7 +138,7 @@ public sealed class HistoryChart : FrameworkElement
         var line = new Pen(ink, 1.75) { LineJoin = PenLineJoin.Round };
         var axisUnit = h.Series.Unit;
         var scale = axisUnit == TelemetryUnit.Byte ? 1073741824d : 1d;
-        var observed = h.Peak!.Value.Value!.Value / scale;
+        var observed = peak / scale;
         var top = axisUnit == TelemetryUnit.Percent && observed <= 100 ? 100 :
             Math.Max(1, Math.Ceiling(observed * 1.08));
         var low = Math.Min(0, Math.Floor(h.Minimum!.Value / scale));
@@ -132,7 +173,10 @@ public sealed class HistoryChart : FrameworkElement
                 var start = i++;
                 while (i < points.Count && points[i].Value == null) i++;
                 var x1 = X(points[start].At);
-                var x2 = i == points.Count ? Left + width : X(points[i].At);
+                // 抽稀后的下一个点可能很远，缺口宽度按实际有效帧恢复。
+                var next = h.NearestFrame(points[start].At);
+                while (next < h.Frames.Count && h.Frames[next].Value == null) next++;
+                var x2 = next == h.Frames.Count ? Left + width : X(h.Frames[next].At);
                 dc.DrawRectangle(ColorOf("WarningSurface"), null, new Rect(x1, Top, Math.Max(1, x2 - x1), height));
                 continue;
             }
@@ -165,8 +209,11 @@ public sealed class HistoryChart : FrameworkElement
                 dc.DrawEllipse(marker.Brush, null, new Point(x, Top - 5), 3.5, 3.5);
             }
         }
-        if (Index < 0 || Index >= points.Count) return;
-        var current = points[Index];
+        if (_selectionStart is { } origin)
+            dc.DrawRectangle(fill, new Pen(ink, 1), new Rect(Math.Min(origin, _selectionEnd),
+                Top, Math.Abs(origin - _selectionEnd), height));
+        if (Index < 0 || Index >= h.Frames.Count) return;
+        var current = h.Frames[Index];
         var cursor = X(current.At);
         dc.DrawLine(new Pen(ColorOf("PrimaryText"), 1), new Point(cursor, Top), new Point(cursor, Top + height));
         if (current.Value is { } value)

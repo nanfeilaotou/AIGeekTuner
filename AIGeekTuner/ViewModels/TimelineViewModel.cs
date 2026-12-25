@@ -51,6 +51,7 @@ internal sealed class TimelineViewModel : ViewModelBase
     private bool _hasNext;
     private string? _lastId;
     private DateTimeOffset? _focus;
+    private (DateTimeOffset Start, DateTimeOffset Last)? _selectionSpan;
 
     public TimelineViewModel(SessionArchive archive, IConfirmationDialogService dialogs, Action<string> showDetail)
     {
@@ -139,14 +140,14 @@ internal sealed class TimelineViewModel : ViewModelBase
         {
             if (_updating || value == null || !SetProperty(ref _series, value)) return;
             Publish(null);
-            _ = LoadRangeAsync(_focus);
+            _ = _selectionSpan is { } span ? SelectSpanAsync(span.Start, span.Last) : LoadRangeAsync(_focus);
         }
     }
 
     public MetricHistory? History { get; private set; }
     public int PointIndex => _pointIndex;
-    public HistoryPoint? Focused => History != null && _pointIndex >= 0 && _pointIndex < History.Points.Count
-        ? History.Points[_pointIndex] : null;
+    public HistoryPoint? Focused => History != null && _pointIndex >= 0 && _pointIndex < History.Frames.Count
+        ? History.Frames[_pointIndex] : null;
     private string Format(double? value) => value is { } v && History != null
         ? TelemetrySessionAnalyzer.FormatValue(v, History.Series.Unit) : "—";
     public string Average => Format(History?.Average);
@@ -164,20 +165,15 @@ internal sealed class TimelineViewModel : ViewModelBase
 
     public void FocusPoint(int index)
     {
-        _pointIndex = History is { Points.Count: > 0 } h ? Math.Clamp(index, 0, h.Points.Count - 1) : -1;
+        _pointIndex = History is { Frames.Count: > 0 } h ? Math.Clamp(index, 0, h.Frames.Count - 1) : -1;
         OnPropertyChanged(nameof(PointIndex));
         OnPropertyChanged(nameof(PointText));
     }
 
-    public void FocusAt(DateTimeOffset time)
-    {
-        if (History is not { Points.Count: > 0 } h) { FocusPoint(-1); return; }
-        var best = 0;
-        for (var i = 1; i < h.Points.Count; i++)
-            if (Math.Abs(h.Points[i].At.UtcTicks - time.UtcTicks) < Math.Abs(h.Points[best].At.UtcTicks - time.UtcTicks))
-                best = i;
-        FocusPoint(best);
-    }
+    public void FocusAt(DateTimeOffset time) => FocusPoint(History?.NearestFrame(time) ?? -1);
+
+    public Task SelectSpanAsync(DateTimeOffset a, DateTimeOffset b) =>
+        RunAsync((db, token) => ReadRangeAsync(db, null, token, a < b ? (a, b) : (b, a)));
 
     private void Publish(MetricHistory? history, DateTimeOffset? cursor = null)
     {
@@ -307,6 +303,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         var keep = row?.Entry.Id == _lastId ? _series?.Metric : null;
         _lastId = row?.Entry.Id;
         _focus = null;
+        _selectionSpan = null;
         _updating = true;
         _series = null;
         Metrics = [];
@@ -362,12 +359,19 @@ internal sealed class TimelineViewModel : ViewModelBase
     private Task LoadRangeAsync(DateTimeOffset? center) =>
         RunAsync((db, token) => ReadRangeAsync(db, center, token));
 
-    private async Task ReadRangeAsync(SessionDatabase db, DateTimeOffset? center, CancellationToken token)
+    private async Task ReadRangeAsync(SessionDatabase db, DateTimeOffset? center, CancellationToken token,
+        (DateTimeOffset Start, DateTimeOffset Last)? span = null)
     {
         if (Selected?.Entry is not { } entry || SelectedMetric is not { } option) return;
         var start = entry.Start;
         var end = (entry.End ?? start).AddTicks(1);
-        if (center is { } point)
+        if (span is { } range)
+        {
+            if (range.Start > start) start = range.Start;
+            if (range.Last < end) end = range.Last.AddTicks(1);
+            if (start >= end) { Message = "所选时间不在本次录制范围内。"; return; }
+        }
+        else if (center is { } point)
         {
             if (point.AddSeconds(-30) > start) start = point.AddSeconds(-30);
             if (point.AddSeconds(30) < end) end = point.AddSeconds(30).AddTicks(1);
@@ -376,7 +380,9 @@ internal sealed class TimelineViewModel : ViewModelBase
         var history = await Task.Run(() => db.Range(entry.Id, option.Metric, start, end, cancellation: token), token);
         token.ThrowIfCancellationRequested();
         _focus = center;
-        Publish(history, center ?? Events.FirstOrDefault()?.Incident.OccurredAtUtc);
+        _selectionSpan = span;
+        var incident = Events.FirstOrDefault(e => e.Incident.OccurredAtUtc >= start && e.Incident.OccurredAtUtc < end);
+        Publish(history, center ?? incident?.Incident.OccurredAtUtc);
     }
 
     private async Task ShowDemoAsync(SessionDatabase db, CancellationToken token)

@@ -124,4 +124,4 @@ WHERE sid = :sid AND at_utc >= :start AND at_utc < :end
 ORDER BY at_utc, seq;
 ```
 
-生产范围查询与绘图预算分别在 [SessionDatabase.History.cs](../../AIGeekTuner/Services/Storage/Timeline/SessionDatabase.History.cs) 和 [MetricHistory.cs](../../AIGeekTuner/Services/Storage/Timeline/MetricHistory.cs)。日期列表以 (started_utc, id) 倒序做游标分页。同一时间新增记录不会让下一页重复。比较索引前后请运行 Lab database，它只在自己的临时库内删除、重建索引。[实验数据与局限](BENCHMARK.md)。
+曲线按桶保留极值和缺测标志，默认最多 480 个显示点。鼠标定位对当前窗口的原始帧做二分查找，键盘按原始帧移动，因而显示抽稀不会改变读数。按住 Shift 拖选时段，统计会通过新查询重算；按 Esc 恢复全程。生产范围查询与绘图预算分别在 [SessionDatabase.History.cs](../../AIGeekTuner/Services/Storage/Timeline/SessionDatabase.History.cs) 和 [MetricHistory.cs](../../AIGeekTuner/Services/Storage/Timeline/MetricHistory.cs)。日期列表以 (started_utc, id) 倒序做游标分页。同一时间新增记录不会让下一页重复。比较索引前后请运行 Lab database，它只在自己的临时库内删除、重建索引。[实验数据与局限](BENCHMARK.md)。

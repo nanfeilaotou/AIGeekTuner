@@ -85,6 +85,34 @@ public sealed class TimelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Cursor_UsesEveryRecordedFrameEvenWhenDrawingIsReduced()
+    {
+        _archive.Save(Example("long", 10000));
+        await _vm.RefreshAsync();
+        Assert.InRange(_vm.History!.Points.Count, 1, 480);
+        _vm.FocusAt(Start.AddSeconds(3456));
+        Assert.Equal(3456, _vm.Focused!.Value.Sequence);
+        _vm.FocusPoint(_vm.PointIndex + 1);
+        Assert.Equal(3457, _vm.Focused!.Value.Sequence);
+        _vm.FocusAt(Start.AddSeconds(3457.5));
+        Assert.Equal(3457, _vm.Focused!.Value.Sequence);
+    }
+
+    [Fact]
+    public async Task Selection_RespectsReversedDragAndRetainsMissingFrames()
+    {
+        await _vm.Demo.ExecuteAsync();
+        var start = OfflineCase.Start;
+        await _vm.SelectSpanAsync(start.AddSeconds(215), start.AddSeconds(210));
+        Assert.Equal(6, _vm.History!.Total);
+        Assert.Equal(100, _vm.History.MissingPercent);
+        Assert.Null(_vm.History.Average);
+        Assert.Null(_vm.History.Peak);
+        await _vm.Whole.ExecuteAsync();
+        Assert.Equal(361, _vm.History.Total);
+    }
+
+    [Fact]
     public async Task Timeline_HasBoundedPagesAndBackNavigation()
     {
         for (var i = 0; i < 23; i++) _archive.Save(Example($"case{i:00}"));

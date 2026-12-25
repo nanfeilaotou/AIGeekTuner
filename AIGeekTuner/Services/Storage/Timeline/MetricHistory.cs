@@ -12,7 +12,8 @@ internal readonly record struct HistoryPoint(int Sequence, DateTimeOffset At, do
 internal sealed record MetricHistory(
     MetricSeries Series, DateTimeOffset From, DateTimeOffset Until, int Total, int Valid,
     double? Minimum, double? Average, double? P95, HistoryPoint? Peak,
-    IReadOnlyList<TelemetrySourceKind> Sources, IReadOnlyList<HistoryPoint> Points)
+    IReadOnlyList<TelemetrySourceKind> Sources, IReadOnlyList<HistoryPoint> Points,
+    IReadOnlyList<HistoryPoint> Frames)
 {
     public double? MissingPercent => Total == 0 ? null : (Total - Valid) * 100d / Total;
 
@@ -29,7 +30,23 @@ internal sealed record MetricHistory(
             values.Length == 0 ? null : values.Average(),
             values.Length == 0 ? null : TelemetrySessionAnalyzer.PercentileNearestRank(values, 0.95),
             values.Length == 0 ? null : valid.MaxBy(r => r.Value),
-            sources, Reduce(rows, limit));
+            sources, Reduce(rows, limit), rows);
+    }
+
+    // SQL 已按 (at_utc, seq) 排序。绘图可以丢点，指针和键盘不能跳过真实帧。
+    public int NearestFrame(DateTimeOffset time)
+    {
+        if (Frames.Count == 0) return -1;
+        int lo = 0, hi = Frames.Count;
+        while (lo < hi)
+        {
+            var mid = lo + (hi - lo) / 2;
+            if (Frames[mid].At < time) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo == 0) return 0;
+        if (lo == Frames.Count) return lo - 1;
+        return time - Frames[lo - 1].At <= Frames[lo].At - time ? lo - 1 : lo;
     }
 
     // 保留首尾，各桶保留低点、高点和一个缺测点。跳过的缺口仍会让折线断开。
