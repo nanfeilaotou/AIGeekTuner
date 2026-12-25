@@ -32,6 +32,8 @@ namespace AIGeekTuner.ViewModels
 
         public DiagnosisOutcome? Outcome { get; }
 
+        public bool HistoryWriteFailed => Outcome?.HistoryWriteFailed == true;
+
         public DiagnosticResult? Result => Outcome?.AiResult;
 
         public SafetyResult? Safety => Outcome?.Safety;

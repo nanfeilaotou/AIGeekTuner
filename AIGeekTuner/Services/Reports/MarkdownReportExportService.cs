@@ -40,48 +40,37 @@ namespace AIGeekTuner.Services.Reports
                 var baseFileName =
                     $"AI-GeekTuner_Report_{outcome.CompletedAt.ToLocalTime():yyyyMMdd_HHmmss}";
 
-                for (var suffix = 0; suffix < 1000; suffix++)
+                // 只在提交文件名冲突时尝试新名称。若写入过程中空间耗尽，绝不能
+                // 把半成品误判成同名文件并继续创建更多文件。
+                var temporary = Path.Combine(_reportsDirectory, $".report-{Guid.NewGuid():N}.tmp");
+                try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var fileName = suffix == 0
-                        ? $"{baseFileName}.md"
-                        : $"{baseFileName}_{suffix}.md";
-                    var destinationPath = Path.Combine(
-                        _reportsDirectory,
-                        fileName);
-
-                    try
+                    await File.WriteAllTextAsync(temporary, markdown, Utf8WithoutBom, cancellationToken)
+                        .ConfigureAwait(false);
+                    for (var suffix = 0; ; suffix++)
                     {
-                        await using var stream = new FileStream(
-                            destinationPath,
-                            FileMode.CreateNew,
-                            FileAccess.Write,
-                            FileShare.None,
-                            bufferSize: 16 * 1024,
-                            useAsync: true);
-                        await using var writer = new StreamWriter(
-                            stream,
-                            Utf8WithoutBom);
-                        await writer.WriteAsync(
-                            markdown.AsMemory(),
-                            cancellationToken);
-                        return destinationPath;
-                    }
-                    catch (IOException) when (File.Exists(destinationPath))
-                    {
-                        // A report with the same timestamp already exists.
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var name = suffix switch
+                        {
+                            0 => $"{baseFileName}.md",
+                            < 1000 => $"{baseFileName}_{suffix}.md",
+                            _ => $"{baseFileName}_{Guid.NewGuid():N}.md"
+                        };
+                        var path = Path.Combine(_reportsDirectory, name);
+                        try
+                        {
+                            File.Move(temporary, path, overwrite: false);
+                            return path;
+                        }
+                        catch (IOException) when (suffix < 1000 && File.Exists(path)) { }
                     }
                 }
-
-                var fallbackPath = Path.Combine(
-                    _reportsDirectory,
-                    $"{baseFileName}_{Guid.NewGuid():N}.md");
-                await File.WriteAllTextAsync(
-                    fallbackPath,
-                    markdown,
-                    Utf8WithoutBom,
-                    cancellationToken);
-                return fallbackPath;
+                finally
+                {
+                    try { File.Delete(temporary); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
             catch (OperationCanceledException)
             {

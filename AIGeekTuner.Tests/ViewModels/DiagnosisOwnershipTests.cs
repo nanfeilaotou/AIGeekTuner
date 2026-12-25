@@ -127,6 +127,23 @@ public sealed class DiagnosisOwnershipTests
         Assert.Equal("问题 A", vm.UserDescription);
     }
 
+    [Fact]
+    public async Task HistoryFailure_StillPresentsNewResultInsteadOfThePreviousOne()
+    {
+        var navigation = new FakeNavigationService();
+        var latest = new LatestDiagnosisState();
+        var vm = CreateViewModel(navigation, new ImmediateHardwareService(),
+            new CapturingDiagnosisService(), latest, autoSave: true);
+        navigation.CurrentDataContext = vm;
+        vm.FaultLogText = "new-result";
+        await vm.StartDiagnosisCommand.ExecuteAsync();
+        var shown = Assert.Single(navigation.ResultInputs);
+        Assert.Same(shown, latest.Outcome);
+        Assert.Equal("new-result", shown.Request.FaultLog.Content);
+        Assert.True(vm.HasError);
+        Assert.Contains("保存失败", vm.PhaseText);
+    }
+
     private static DiagnosisViewModel CreateViewModel(
         FakeNavigationService navigation,
         IHardwareDetectionService hardware,
@@ -134,7 +151,8 @@ public sealed class DiagnosisOwnershipTests
         LatestDiagnosisState? latest = null,
         IDiagnosisHistoryService? history = null,
         IFilePickerService? filePicker = null,
-        IFileReaderService? fileReader = null) => new(
+        IFileReaderService? fileReader = null,
+        bool autoSave = false) => new(
         navigation,
         filePicker ?? new NoopFilePickerService(),
         fileReader ?? new NoopFileReaderService(),
@@ -143,7 +161,7 @@ public sealed class DiagnosisOwnershipTests
         history ?? new NoopHistoryService(),
         new ImmediateSystemContextCollector(),
         new ImmediateKnowledgeService(),
-        new FakeSettingsService(),
+        new FakeSettingsService(autoSave),
         new DiagnosticConfigurationStore(new DiagnosticConfiguration(
             new OllamaOptions { TimeoutSeconds = 30 },
             new DiagnosisInputOptions())),
@@ -241,9 +259,9 @@ public sealed class DiagnosisOwnershipTests
         public Task<IReadOnlyList<DiagnosticKnowledgeEntry>> FindMatchesAsync(FaultLog faultLog, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<DiagnosticKnowledgeEntry>>([]);
     }
-    private sealed class FakeSettingsService : IApplicationSettingsService
+    private sealed class FakeSettingsService(bool autoSave) : IApplicationSettingsService
     {
-        public ApplicationSettings Current { get; } = new() { AutoSaveDiagnosisHistory = false };
+        public ApplicationSettings Current { get; } = new() { AutoSaveDiagnosisHistory = autoSave };
         public Task SaveAsync(ApplicationSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
     private sealed class NoopFilePickerService : IFilePickerService { public string? PickFaultLogFile() => null; }
@@ -263,7 +281,7 @@ public sealed class DiagnosisOwnershipTests
     }
     private sealed class NoopHistoryService : IDiagnosisHistoryService
     {
-        public Task<DiagnosisRecord> SaveSuccessAsync(DiagnosisOutcome outcome, string modelName, long durationMs, CancellationToken cancellationToken, string? providerName = null) => throw new NotSupportedException();
+        public Task<DiagnosisRecord> SaveSuccessAsync(DiagnosisOutcome outcome, string modelName, long durationMs, CancellationToken cancellationToken, string? providerName = null) => throw new DiagnosisHistoryException("历史保存失败。");
         public Task<DiagnosisRecord> SaveFailureAsync(DiagnosisFailureInfo failure, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<DiagnosisRecord>> GetRecordsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DiagnosisRecord>>([]);
         public Task<DiagnosisHistoryDetail> LoadDetailAsync(DiagnosisRecord record, CancellationToken cancellationToken) => throw new NotSupportedException();

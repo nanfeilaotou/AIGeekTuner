@@ -23,6 +23,10 @@ namespace AIGeekTuner.Models
         /// <summary>实际使用的 Provider 显示名（用于事后溯源，非密钥信息）。</summary>
         public string? ProviderDisplayName { get; init; }
 
+        // 当前窗口的短暂提示，不写入历史或导出文件。
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HistoryWriteFailed { get; internal set; }
+
         public bool CanDisplayAiResult => Safety.IsApproved;
     }
 }

@@ -60,6 +60,21 @@ public sealed class GroundedEvidencePresentationTests
         }
     }
 
+    [Fact]
+    public async Task ConcurrentExports_DoNotOverwriteOrLeavePartialFiles()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var exporter = new MarkdownReportExportService(temp.FullPath);
+        var outcome = CreateOutcome();
+        var paths = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => exporter.ExportAsync(outcome)));
+        Assert.Equal(8, paths.Distinct().Count());
+        Assert.All(paths, path => Assert.Contains("诊断报告", File.ReadAllText(path)));
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => exporter.ExportAsync(outcome, cancel.Token));
+        Assert.Equal(8, Directory.GetFiles(temp.FullPath).Length);
+    }
+
     private static DiagnosisOutcome CreateOutcome(params DiagnosticEvidence[] evidence) => new()
     {
         Request = new DiagnosticRequest

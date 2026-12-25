@@ -112,6 +112,11 @@
             </Border>
 
             <StackPanel Grid.Row="2" Visibility="{Binding DiagnosticContentVisibility}">
+                <Border Visibility="{Binding HistoryWriteFailed, Converter={StaticResource VisibleWhenTrue}}"
+                        Background="{DynamicResource WarningSurfaceBrush}" Padding="14,10" CornerRadius="6" Margin="0,0,0,12">
+                    <TextBlock Text="历史保存失败。当前报告仍可查看，请检查可用空间并尝试导出。"
+                               TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}"/>
+                </Border>
                 <Grid Margin="0,0,0,15">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.75*"/>

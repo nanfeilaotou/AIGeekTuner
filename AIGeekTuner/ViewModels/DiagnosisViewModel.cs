@@ -291,22 +291,34 @@ namespace AIGeekTuner.ViewModels
                 AiStepStatus = "已完成";
                 SafetyStepStatus = "已完成";
                 PhaseText = "诊断完成";
-                if (_applicationSettingsService.Current.AutoSaveDiagnosisHistory)
+                cancellationToken.ThrowIfCancellationRequested();
+                var autoSave = _applicationSettingsService.Current.AutoSaveDiagnosisHistory;
+                if (autoSave)
                 {
                     StatusMessage = "诊断完成，正在保存本地报告...";
-                    // V2-M5.1B（Gate L）：记录实际产生结果的模型与 Provider（来自运行时快照）。
-                    await _diagnosisHistoryService.SaveSuccessAsync(
-                        outcome,
-                        outcome.ModelName ?? configuration.Ollama.ModelName,
-                        diagnosisStopwatch.ElapsedMilliseconds,
-                        cancellationToken,
-                        outcome.ProviderDisplayName);
-                    StatusMessage = "诊断、安全检查与本地报告保存已完成";
+                    try
+                    {
+                        await _diagnosisHistoryService.SaveSuccessAsync(
+                            outcome,
+                            outcome.ModelName ?? configuration.Ollama.ModelName,
+                            diagnosisStopwatch.ElapsedMilliseconds,
+                            cancellationToken,
+                            outcome.ProviderDisplayName);
+                        StatusMessage = "诊断、安全检查与本地报告保存已完成";
+                    }
+                    catch (DiagnosisHistoryException error)
+                    {
+                        // 展示权与持久化成功分别判断，不能因历史文件写入失败就丢弃当前结果。
+                        ExceptionLogWriter.Write(error, "Diagnosis/history save");
+                        outcome.HistoryWriteFailed = true;
+                        SetHistoryError("历史保存失败，请检查本地目录权限或空间。");
+                    }
                 }
                 else
                 {
                     StatusMessage = "诊断与安全检查已完成；本次报告未自动保存";
                 }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 // History 落盘与当前 UI ownership 分离：旧页面的完成不能抢占新页面。
                 var ownsCurrentPresentation = _activeRequestId == request.RequestId
@@ -319,7 +331,8 @@ namespace AIGeekTuner.ViewModels
                 else
                 {
                     // 用户已离开诊断页，或 active run 已变化：仅保留历史，不修改当前 UI。
-                    StatusMessage = "诊断已完成，结果已保留在历史记录";
+                    StatusMessage = autoSave && !outcome.HistoryWriteFailed
+                        ? "诊断已完成，结果已保留在历史记录" : "本次诊断已结束，没有可用的历史副本。";
                 }
             });
         }
