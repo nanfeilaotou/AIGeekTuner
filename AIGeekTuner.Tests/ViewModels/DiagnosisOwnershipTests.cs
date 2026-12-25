@@ -16,6 +16,24 @@ namespace AIGeekTuner.Tests.ViewModels;
 public sealed class DiagnosisOwnershipTests
 {
     [Fact]
+    public async Task Preview_UsesSameSelectorWithoutCallingAiAndInvalidatesOnEdit()
+    {
+        var diagnosis = new CapturingDiagnosisService();
+        var vm = CreateViewModel(new FakeNavigationService(), new ImmediateHardwareService(), diagnosis);
+        var text = new string('x', 15000) + "\nWHEA-Logger EventID 17\n" + new string('z', 15000);
+        vm.FaultLogText = text;
+        await vm.PreviewCommand.ExecuteAsync();
+        Assert.True(vm.PreviewVisible);
+        Assert.Contains("WHEA-Logger EventID 17", vm.LogPreview);
+        Assert.Contains("日志已截断", vm.LogPreview);
+        Assert.Equal(text, vm.FaultLogText);
+        Assert.Null(diagnosis.Request);
+        vm.FaultLogText = "新日志";
+        Assert.False(vm.PreviewVisible);
+        Assert.Null(vm.LogPreview);
+    }
+
+    [Fact]
     public async Task RequestSnapshotsUserDescriptionBeforeFirstAwait_AndKeepsFaultLogSeparate()
     {
         var hardware = new GatedHardwareService();

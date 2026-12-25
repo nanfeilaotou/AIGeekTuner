@@ -509,7 +509,7 @@
                                 <TextBlock Grid.Column="2" Text="字符" Foreground="{DynamicResource MutedTextBrush}"
                                            VerticalAlignment="Center" Margin="10,0,0,0"/>
                             </Grid>
-                            <TextBlock Text="发送给 AI 分析的最大日志文本长度（超出部分保留开头与结尾）。文件大小限制与此无关。"
+                            <TextBlock Text="长日志保留首尾，并优先摘取中间的错误和事件行。该上限包含截断提示。"
                                        Style="{StaticResource SettingsHintStyle}" Margin="150,6,0,0"/>
                         </StackPanel>
                     </Border>

@@ -20,7 +20,13 @@ namespace AIGeekTuner.Models
         string Id,
         string Kind,
         string Label,
-        string Content);
+        string Content)
+    {
+        internal IReadOnlyList<string>? OriginalSegments { get; init; }
+
+        public bool ContainsQuote(string quote) => Content.Contains(quote, StringComparison.Ordinal)
+            && (OriginalSegments == null || OriginalSegments.Any(part => part.Contains(quote, StringComparison.Ordinal)));
+    }
 
     public static class DiagnosticEvidenceSourceIds
     {

@@ -130,7 +130,7 @@
                 <ColumnDefinition Width="0.85*"/>
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Margin="0,0,16,0" Padding="20">
+            <Border Grid.Column="0" Style="{StaticResource ToolCardStyle}" Margin="0,0,16,0" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -147,24 +147,41 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="故障日志" Style="{StaticResource SectionTitleStyle}"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                <TextBlock Text="{Binding LogInputStatus}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                           TextTrimming="CharacterEllipsis" MaxWidth="480"
-                                           ToolTip="{Binding LogInputStatus}"/>
-                            </StackPanel>
+                            <TextBlock Text="{Binding LogInputStatus}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,5,8,0"
+                                       ToolTip="{Binding LogInputStatus}"/>
                         </StackPanel>
-                        <Button Grid.Column="1" Content="＋  导入 .txt / .log"
-                                Command="{Binding SelectFileCommand}"
-                                Style="{StaticResource ImportButtonStyle}"/>
+                        <StackPanel Orientation="Horizontal" Grid.Column="1">
+                            <Button Content="{Binding PreviewLabel}" Command="{Binding PreviewCommand}"
+                                    Style="{StaticResource QuietButtonStyle}" Margin="0,0,8,0"/>
+                            <Button Content="导入日志" Command="{Binding SelectFileCommand}" Style="{StaticResource ImportButtonStyle}"/>
+                        </StackPanel>
                     </Grid>
 
-                    <TextBox Grid.Row="1"
-                             Text="{Binding FaultLogText, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource DiagnosisInputStyle}"
-                             AcceptsReturn="True" AcceptsTab="True"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto"
-                             FontFamily="Consolas" MinHeight="220"/>
+                    <Grid Grid.Row="1" MinHeight="220">
+                        <TextBox Text="{Binding FaultLogText, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto" FontFamily="Consolas, Microsoft YaHei UI"
+                                 AutomationProperties.Name="编辑故障日志">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox" BasedOn="{StaticResource DiagnosisInputStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PreviewVisible}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                        </TextBox>
+                        <DockPanel Visibility="{Binding PreviewVisible, Converter={StaticResource VisibleWhenTrue}}">
+                            <TextBlock Text="{Binding PreviewStatus}" DockPanel.Dock="Top" Margin="0,0,0,8"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBox Text="{Binding LogPreview, Mode=OneWay}" IsReadOnly="True"
+                                     Style="{StaticResource DiagnosisInputStyle}" AutomationProperties.Name="只读日志片段"
+                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                     FontFamily="Consolas, Microsoft YaHei UI"/>
+                        </DockPanel>
+                    </Grid>
 
                     <Grid Grid.Row="2" Margin="0,13,0,7">
                         <Grid.ColumnDefinitions>
@@ -197,14 +214,14 @@
                                 Command="{Binding CancelCommand}"
                                 Style="{StaticResource DiagnosisSecondaryButtonStyle}"
                                 MinWidth="88" Margin="10,0,0,0"/>
-                        <TextBlock Grid.Column="2" Text="硬件采集与 SafetyGuard 在本机完成；AI 由当前 Provider 决定"
+                        <TextBlock Grid.Column="2" Text="提交前请核对服务地址和日志隐私。"
                                    Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                   HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/>
                     </Grid>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="1" Background="{DynamicResource CardBackgroundLightBrush}" Padding="19">
+            <Border Grid.Column="1" Style="{StaticResource ToolCardStyle}" Padding="19">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>

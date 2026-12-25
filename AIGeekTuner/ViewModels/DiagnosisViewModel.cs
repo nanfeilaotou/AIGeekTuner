@@ -37,6 +37,9 @@ namespace AIGeekTuner.ViewModels
         private CancellationTokenSource? _operationCancellation;
         private FaultLog? _selectedFaultLog;
         private string _faultLogText = string.Empty;
+        private string? _logPreview;
+        private string _previewStatus = "";
+        private CancellationTokenSource? _previewSource;
         private string _userDescription = string.Empty;
         private string? _selectedFileName;
         private string _logInputStatus = "可粘贴日志，或选择 .txt / .log 文件";
@@ -85,6 +88,7 @@ namespace AIGeekTuner.ViewModels
                 StartDiagnosisAsync,
                 () => !IsLoading && !string.IsNullOrWhiteSpace(FaultLogText));
             _cancelCommand = new RelayCommand(Cancel, () => IsLoading);
+            PreviewCommand = new AsyncRelayCommand(TogglePreviewAsync, () => !IsLoading && !string.IsNullOrWhiteSpace(FaultLogText));
         }
 
         public string FaultLogText
@@ -93,6 +97,9 @@ namespace AIGeekTuner.ViewModels
             set
             {
                 if (!SetProperty(ref _faultLogText, value)) return;
+                _previewSource?.Cancel();
+                LogPreview = null;
+                PreviewCommand.NotifyCanExecuteChanged();
                 if (!_isApplyingFileContent)
                 {
                     _selectedFaultLog = null;
@@ -133,7 +140,44 @@ namespace AIGeekTuner.ViewModels
                 _selectFileCommand.NotifyCanExecuteChanged();
                 _startDiagnosisCommand.NotifyCanExecuteChanged();
                 _cancelCommand.NotifyCanExecuteChanged();
+                PreviewCommand.NotifyCanExecuteChanged();
             }
+        }
+
+        public AsyncRelayCommand PreviewCommand { get; }
+        public string? LogPreview
+        {
+            get => _logPreview;
+            private set
+            {
+                if (SetProperty(ref _logPreview, value))
+                {
+                    OnPropertyChanged(nameof(PreviewVisible));
+                    OnPropertyChanged(nameof(PreviewLabel));
+                }
+            }
+        }
+        public string PreviewStatus { get => _previewStatus; private set => SetProperty(ref _previewStatus, value); }
+        public bool PreviewVisible => LogPreview != null;
+        public string PreviewLabel => PreviewVisible ? "返回编辑" : "预览日志片段";
+
+        private async Task TogglePreviewAsync()
+        {
+            if (PreviewVisible) { LogPreview = null; return; }
+            using var cancel = new CancellationTokenSource();
+            _previewSource = cancel;
+            var content = FaultLogText;
+            var limit = _configurationStore.Snapshot().Input.MaxFaultLogCharacters;
+            try
+            {
+                var window = await Task.Run(() => FaultLogWindow.Create(content, limit, cancel.Token), cancel.Token);
+                if (cancel.IsCancellationRequested) return;
+                PreviewStatus = $"日志片段 {window.Content.Length:N0} / {content.Length:N0} 字符，"
+                    + (window.WasTruncated ? "已截断。" : "全文保留。")
+                    + "发送时另含描述、硬件与系统上下文。";
+                LogPreview = window.Content;
+            }
+            finally { _previewSource = null; }
         }
 
         public AsyncRelayCommand SelectFileCommand => _selectFileCommand;

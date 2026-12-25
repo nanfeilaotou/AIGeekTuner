@@ -58,10 +58,12 @@ namespace AIGeekTuner.Services.Diagnosis
             try
             {
                 systemPrompt = _promptBuilder.BuildSystemPrompt();
-                promptContext = _promptBuilder.BuildContext(
-                    request,
-                    configuration.Input);
+                promptContext = request.FaultLog.Content.Length > configuration.Input.MaxFaultLogCharacters
+                    ? await Task.Run(() => _promptBuilder.BuildContext(request, configuration.Input, cancellationToken),
+                        cancellationToken).ConfigureAwait(false)
+                    : _promptBuilder.BuildContext(request, configuration.Input, cancellationToken);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception)
             {
                 throw new DiagnosisException(

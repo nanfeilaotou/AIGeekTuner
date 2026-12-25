@@ -12,6 +12,43 @@ namespace AIGeekTuner.Tests.Services.Diagnosis;
 public sealed class DiagnosticGroundingTests
 {
     [Fact]
+    public void MiddleError_SurvivesCropping_ButAddedLabelsAndOmittedLinesAreNotEvidence()
+    {
+        var noise = string.Concat(Enumerable.Repeat("ordinary line\n", 1500));
+        var log = "START\n" + noise + "excluded-only-here\nWHEA-Logger EventID 17 at 10:20:30\n"
+            + noise + "Display 4101 error\n" + noise + "END";
+        var context = new DiagnosisPromptBuilder().BuildContext(CreateRequest(log, "复现"),
+            new DiagnosisInputOptions { MaxFaultLogCharacters = 1200 });
+        var source = context.FindSource(DiagnosticEvidenceSourceIds.FaultLog)!;
+        Assert.InRange(source.Content.Length, 1, 1200);
+        Assert.StartsWith("START", source.Content);
+        Assert.EndsWith("END", source.Content);
+        Assert.Contains("WHEA-Logger EventID 17", source.Content);
+        Assert.Contains("Display 4101 error", source.Content);
+        Assert.DoesNotContain("excluded-only-here", source.Content);
+
+        bool Matches(string quote) => new DiagnosticGroundingValidator().Validate(CreateResult(
+            new DiagnosticEvidence { Kind = EvidenceKind.Fact, SourceId = source.Id, Description = "复核", SourceQuote = quote }),
+            context);
+        Assert.True(Matches("WHEA-Logger EventID 17"));
+        Assert.Throws<DiagnosticGroundingValidationException>(() => Matches("日志已截断"));
+        Assert.Throws<DiagnosticGroundingValidationException>(() => Matches("excluded-only-here"));
+    }
+
+    [Fact]
+    public void TruncationNoticeAlone_IsNotAnOriginalFact()
+    {
+        var context = new DiagnosisPromptBuilder().BuildContext(CreateRequest(new string('A', 5000), "复现"),
+            new DiagnosisInputOptions { MaxFaultLogCharacters = 1200 });
+        Assert.Throws<DiagnosticGroundingValidationException>(() =>
+            new DiagnosticGroundingValidator().Validate(CreateResult(new DiagnosticEvidence
+            {
+                Kind = EvidenceKind.Fact, Description = "截断", SourceId = DiagnosticEvidenceSourceIds.FaultLog,
+                SourceQuote = "日志已截断"
+            }), context));
+    }
+
+    [Fact]
     public void FactQuoteMustBeAnOrdinalSubstringOfTheSelectedSource()
     {
         var context = new AIGeekTuner.Services.Diagnosis.DiagnosisPromptBuilder().BuildContext(

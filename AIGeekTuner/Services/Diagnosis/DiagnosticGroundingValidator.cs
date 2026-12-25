@@ -60,7 +60,7 @@ namespace AIGeekTuner.Services.Diagnosis
                 }
 
                 var quote = evidence.SourceQuote.Trim();
-                if (!source.Content.Contains(quote, StringComparison.Ordinal))
+                if (!source.ContainsQuote(quote))
                 {
                     errors.Add($"Fact[{index}] Quote not found in {source.Id}");
                 }
