@@ -1,0 +1,44 @@
+# 可选的本机分析队列
+
+需要 Python 3.11+、PowerShell 7.4+ 和可以编译 WPF 的 .NET SDK。普通桌面功能与内置离线回放无需启动本服务。以下命令均在仓库根目录执行。
+
+```powershell
+python -m venv backend/.venv
+./backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-test.txt
+./backend/.venv/Scripts/python.exe -m pytest backend -q -W error
+./scripts/Start-LocalAnalysis.ps1 -Verify
+./scripts/Start-LocalAnalysis.ps1
+```
+
+如果用 uv 创建环境，使用 `uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements-test.txt`。仅运行服务可改用 requirements.txt。开发时锁定的 FastAPI、Pydantic、HTTPX 和 Uvicorn 分别负责接口、模型、Ollama HTTP 和 ASGI 运行时。测试使用 pytest 和 Starlette TestClient，其依赖的 HTTPX2 仅装在测试环境。
+
+脚本为桌面和服务进程生成一次性凭据，选取空闲回环端口。保持终端打开，正常关闭桌面后脚本会回收自己启动的服务器。无参数使用隔离演示目录与固定响应。点「诊断与报告」→「服务端离线回放」，悬停或点击引用。带 `-Verify` 时 Lab 自动走完窗口、HTTP、证据回跳并校验服务指标。只使用合成案例，不会调用 Ollama。
+
+真实推理使用 `./scripts/Start-LocalAnalysis.ps1 -Model <已安装的本地模型名>`，要求用户已启动本机 Ollama。服务只向固定的 127.0.0.1:11434 发起 /api/chat。请使用明确在本机执行的模型，不使用云端代理。查看普通录制报告并勾选「使用本机队列」。取消勾选意味着下一次手动提交使用桌面当前 Provider，其目标可能是用户配置的外部地址。失败不会自动重发给别的 Provider。
+
+## 接口
+
+GET /openapi.json 可查看完整契约。GET /health 返回协议版本与 fixture 或 ollama 模式。所有 /v1 接口使用临时 Bearer 认证。仅支持单进程，任务不会跨重启保留。
+
+| 方法与路径 | 契约 |
+| --- | --- |
+| POST /v1/diagnoses | 携带 Idempotency-Key（16–80 位字母、数字、下划线或短横线）。202 返回 id、state、trace_id、error |
+| GET /v1/diagnoses/{id} | queued、running、succeeded、failed、timed_out 或 cancelled |
+| GET /v1/diagnoses/{id}/result | 成功时取 id、model、repair_used 与 result，未就绪 409 |
+| POST /v1/diagnoses/{id}/cancel | 排队任务直接移除，运行中任务请求取消，已经结束的任务保留原状态 |
+| GET /v1/metrics | 队列与执行中数量、已保留结果数及累计计数，无正文 |
+
+默认 1 个运行槽、4 个等候位，队列满返回 429。相同幂等键与内容复用任务，不同内容返回 409。保留窗口为结束后 15 分钟、最多 64 个任务，超出后查询返回 404，旧键可再次使用。服务器推理超时 90 秒，客户端等待上限 120 秒含排队。取消 HTTP 请求不能保证模型服务器已停止底层计算。请求需要 Content-Length，最大 64 KiB，Ollama 响应上限 256 KiB；参数不合法 422，不回显输入。服务器拒绝额外字段。服务日志只输出 trace、状态、错误分类和耗时。
+
+用已设置临时环境变量的独立开发进程手动测试时，先运行 `backend/server.py`，以下为完整调用示例。不要把真实凭据写入文件。启动脚本不会把令牌留给父终端。
+
+```powershell
+$base = "http://127.0.0.1:$env:AIGEEKTUNER_SERVICE_PORT"
+$headers = @{ Authorization = "Bearer $env:AIGEEKTUNER_SERVICE_TOKEN"; 'Idempotency-Key' = [guid]::NewGuid().ToString('N') }
+$job = Invoke-RestMethod "$base/v1/diagnoses" -Method Post -Headers $headers -ContentType application/json -InFile backend/sample.json -NoProxy
+Invoke-RestMethod "$base/v1/diagnoses/$($job.id)" -Headers $headers -NoProxy
+# 等 state 为 succeeded 后
+Invoke-RestMethod "$base/v1/diagnoses/$($job.id)/result" -Headers $headers -NoProxy
+```
+
+请求只含指标白名单、相对时间、类别和临时编号。C# 用本次别名表把 s1、e1、i1 恢复为本地证据 ID。报告的 ContextJson 是便于复查的本地完整证据快照，HTTP 载荷是它的删减投影。诊断正文仅在本地通过 SafetyGuard 后持久化。接口契约只保证结构与引用存在，不能据此证明因果。

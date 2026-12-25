@@ -108,6 +108,9 @@ internal static class WindowReview
         if (report.CurrentDetailSessionId != OfflineCase.Id) throw new InvalidOperationException("会话归属错误。");
         await report.AnalyzeCommand.ExecuteAsync();
         if (!report.HasAnalysis || report.Findings.Count == 0) throw new InvalidOperationException(report.AnalysisError);
+        if (Environment.GetEnvironmentVariable("AIGEEKTUNER_SERVICE_PORT") != null &&
+            (!report.UseQueue || !report.AnalysisDurationText.Contains("offline-fixture")))
+            throw new InvalidOperationException("未通过预期的本机服务。");
         await Capture("report-min");
         ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => !Appearance.IsDark);
@@ -120,7 +123,7 @@ internal static class WindowReview
         await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.History?.Total == 61);
         if (vm.Selected?.Entry.Id != OfflineCase.Id || vm.Focused?.Value != null)
             throw new InvalidOperationException("跨页证据定位错误。");
-        return new { captures, report.HasAnalysis, findings = report.Findings.Count, events = report.IncidentRows.Count };
+        return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count, events = report.IncidentRows.Count };
     }
 
     private static async Task Until(Func<bool> predicate)

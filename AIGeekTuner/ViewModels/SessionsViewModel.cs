@@ -256,7 +256,8 @@ namespace AIGeekTuner.ViewModels
             ISessionIncidentStore incidentStore,
             ISessionExportService? sessionExportService = null,
             IFileDialogService? fileDialogs = null,
-            ISafetyService? safetyService = null)
+            ISafetyService? safetyService = null,
+            ISessionAnalysisService? queue = null)
         {
             _recorder = recorder ?? throw new ArgumentNullException(nameof(recorder));
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -271,6 +272,8 @@ namespace AIGeekTuner.ViewModels
             _sessionExportService = sessionExportService;
             _fileDialogs = fileDialogs;
             _safetyService = safetyService ?? new SafetyGuardService();
+            _queue = queue;
+            _useQueue = queue != null;
 
             // M4.5E.3 Gate E：app 在 UI 线程构造 ViewModel → 捕获 Dispatcher 同步上下文；
             // 单元测试/无 WPF 宿主下可能为 null → UI 回退为内联执行（RunOnUiThread）。
@@ -465,7 +468,21 @@ namespace AIGeekTuner.ViewModels
         public string? CurrentDetailSessionId => _currentSessionId;
         internal Action<TimelineTarget>? ShowEvidence { get; set; }
         public bool IsOfflineExample => OfflineCase.IsDemo(CurrentDetailSessionId);
-        public string AnalyzeButtonLabel => IsOfflineExample ? "回放离线分析" : "使用当前 AI 分析";
+        private readonly ISessionAnalysisService? _queue;
+        private bool _useQueue;
+        public bool CanUseQueue => _queue != null;
+        public bool UseQueue
+        {
+            get => _useQueue;
+            set
+            {
+                if (SetProperty(ref _useQueue, value && _queue != null))
+                    OnPropertyChanged(nameof(AnalyzeButtonLabel));
+            }
+        }
+        public string AnalyzeButtonLabel => UseQueue
+            ? IsOfflineExample ? "服务端离线回放" : "提交本机服务"
+            : IsOfflineExample ? "回放离线分析" : "使用当前 AI 分析";
         private string _reportLabel = "";
         public string ReportLabel { get => _reportLabel; private set => SetProperty(ref _reportLabel, value); }
         public RelayCommand CancelAnalysisCommand { get; }
@@ -1243,7 +1260,8 @@ namespace AIGeekTuner.ViewModels
                 contextJson = JsonSerializer.Serialize(evidenceContext);
 
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var service = OfflineCase.IsDemo(targetSessionId) ? OfflineCase.Replay() : _analysisService;
+                var service = UseQueue ? _queue!
+                    : OfflineCase.IsDemo(targetSessionId) ? OfflineCase.Replay() : _analysisService;
                 var run = await service.AnalyzeAsync(evidenceContext, cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 sw.Stop();

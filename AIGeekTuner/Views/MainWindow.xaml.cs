@@ -50,6 +50,7 @@ namespace AIGeekTuner
         private readonly ITelemetryHub _telemetryHub;
         private readonly ITelemetryRecordingService _recordingService;
         private readonly SessionsViewModel _sessionsViewModel;
+        private readonly QueueAnalysisService? _queueService;
         private readonly TimelineViewModel _timeline;
         private readonly SessionArchive _archive;
         private readonly LiveTelemetryCoordinator _liveTelemetryCoordinator;
@@ -245,6 +246,7 @@ namespace AIGeekTuner
                     string.IsNullOrWhiteSpace(voice.SovitsModelPath) ? null : voice.SovitsModelPath);
             };
 
+            _queueService = QueueAnalysisService.FromLaunch();
             _sessionsViewModel = new SessionsViewModel(
                 _recordingService,
                 sessionStore,
@@ -258,7 +260,7 @@ namespace AIGeekTuner
                 incidentStore,
                 sessionExportService,
                 fileDialogs,
-                safetyService);
+                safetyService, _queueService);
 
             // V2-M5.1B.2：诊断请求经 AiChatRuntime 走当前 Provider；
             // PromptBuilder / Parser / grounding repair / SafetyGuard 各司其职。
@@ -456,6 +458,8 @@ namespace AIGeekTuner
                 Services.Diagnostics.ExceptionLogWriter.Write(exception, "Recorder shutdown finalize");
             }
 
+            _sessionsViewModel.OnPageExited();
+            _queueService?.Dispose();
             _voiceHttpClient.Dispose();
             _httpClient.Dispose();
             base.OnClosed(e);

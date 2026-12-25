@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "demo": true,
+  "frames": 361,
+  "interval_ms": 1000,
+  "query_status": "Success",
+  "statistics": [
+    {
+      "id": "s1",
+      "device": "d1",
+      "metric": "gpu.core.temperature",
+      "unit": "Celsius",
+      "samples": 355,
+      "coverage": 98.3,
+      "minimum": 48,
+      "maximum": 79.5,
+      "average": 64,
+      "p95": 78.9
+    }
+  ],
+  "changes": [
+    {
+      "id": "e1",
+      "offset_ms": 210000,
+      "kind": "SampleGap"
+    }
+  ],
+  "incidents": [
+    {
+      "id": "i1",
+      "offset_ms": 213000,
+      "category": "DisplayDriver",
+      "severity": "Warning",
+      "event_id": 4101
+    }
+  ]
+}

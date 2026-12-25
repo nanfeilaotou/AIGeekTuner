@@ -26,3 +26,4 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
 R4 服务已提交。待 WPF 接入；Python 仅用 backend/.venv/Scripts/python.exe。
+R4 已联调。下一步 R5 修复未绑定证据、异常模型输出和不安全文字的处理，然后编写独立评测与报告。

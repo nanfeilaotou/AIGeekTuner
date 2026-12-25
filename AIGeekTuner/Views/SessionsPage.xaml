@@ -178,6 +178,10 @@
                     <StackPanel>
                         <Grid Margin="0,0,0,6">
                             <TextBlock Text="AI 分析" Style="{StaticResource SectionTitleStyle}"/>
+                            <CheckBox Content="使用本机队列" Margin="105,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource SecondaryTextBrush}" IsChecked="{Binding UseQueue}"
+                                      ToolTip="提交匿名化的指标统计和事件类别。关闭后手动使用原有分析路径。"
+                                      Visibility="{Binding CanUseQueue, Converter={StaticResource BoolToVis}}"/>
                             <Button Content="{Binding AnalyzeButtonLabel}"
                                     Command="{Binding AnalyzeCommand}"
                                     Style="{StaticResource TechButtonStyle}"
