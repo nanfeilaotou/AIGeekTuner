@@ -60,7 +60,7 @@
 | 29 为什么单独做 FastAPI？ | 用一条可选路径练习 HTTP 协作，把排队、取消和本机推理与桌面解耦。默认保留纯桌面使用，服务不开也能看历史和离线回放。 | server.py 的 create_app。为什么服务不直接读写客户端 SQLite？ |
 | 30 POST 为什么返回 202？ | 请求被接受时推理可能尚未完成。客户端保存任务 ID，轮询状态，仅在成功后取结果。服务异常时明确提示，不自动改走付费接口。 | QueueAnalysisService.AnalyzeAsync。提交成功后连接断掉，是否能直接认定任务失败？ |
 | 31 幂等键如何使用？ | 相同键与相同规范化请求体复用任务，相同键不同内容返回 409。映射仅存于本进程保留期内，当前客户端每次新操作生成新键。 | Queue.submit、test_fixture_contract_idempotency_and_logs。网络重试时应复用哪个键？ |
-| 32 队列满或取消怎么办？ | 默认一个运行、四个等待，超限返回 429。排队取消直接移除，运行中的任务等待实际结束回调释放槽位。 | Queue.cancel、_release。若取消发生在协程开始前，谁来更新终态？ |
+| 32 队列满或取消怎么办？ | 默认一个运行、四个等待，超限返回 429。排队取消直接移除，运行中的任务等待实际结束回调释放槽位。 | Queue.cancel、_release、[真实回环实验](results/queue-burst.json)。若取消发生在协程开始前，谁来更新终态？ |
 | 33 什么数据跨越了边界？ | 可选服务只收数值、枚举、相对时间与临时编号。普通直连可能发日志、描述和上下文，取决于用户配置。两条路径不能笼统说成全离线。 | EvidenceProjection.From、Projection_UsesOnlyAliasesMetricsAndRelativeTimes。为什么不在 URL 中放凭据？ |
 | 34 引用校验与防幻觉有什么差距？ | 日志 Fact 要求来源与逐字原文匹配。会话发现要求 ID 存在于当前输入。两者都无法证明结论一定成立。 | DiagnosticGroundingValidator、SessionAnalysisJsonParser。展示 tdr-overclaim，再问哪一步能判断语义？ |
 | 35 为什么只修复一次？ | 格式或引用错误可能通过校正恢复。限制次数便于控制延迟和费用，鉴权、连接、取消不靠反复请求解决。 | AnalyzeCoreAsync、Repair_SecondTransportFailure_ReportsBothAttemptsWithoutLeaking。首次失败后切换 Provider 会改变修复目标吗？ |

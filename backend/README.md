@@ -42,3 +42,7 @@ Invoke-RestMethod "$base/v1/diagnoses/$($job.id)/result" -Headers $headers -NoPr
 ```
 
 请求只含指标白名单、相对时间、类别和临时编号。C# 用本次别名表把 s1、e1、i1 恢复为本地证据 ID。报告的 ContextJson 是便于复查的本地完整证据快照，HTTP 载荷是它的删减投影。诊断正文仅在本地通过 SafetyGuard 后持久化。接口契约只保证结构与引用存在，不能据此证明因果。
+
+## 并发演练
+
+`./backend/.venv/Scripts/python.exe backend/test_loopback.py` 在随机本地端口启动 Uvicorn，并用 HTTPX 并发请求。推理替身被测试信号暂时阻塞，便于观察队列满时的返回值。12 个相同键的并发请求只创建 1 个任务；接着 11 个不同键的提交占用 4 个等待位，其余 7 个获得 429。取消第一个运行中的任务，放行余下 4 个，观察其全部成功，实际并发上限为 1。[原始结果](../docs/v2.1/results/queue-burst.json)。这是状态机与流量控制实验，不能用于推导模型吞吐量。
