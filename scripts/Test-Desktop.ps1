@@ -70,7 +70,9 @@ try {
             $env:AIGEEKTUNER_DATA_DIR = $temp.FullName
             $example = & $interpreter -X utf8 (Join-Path $PSScriptRoot 'inspect_demo.py') | ConvertFrom-Json
             if ($LASTEXITCODE -or $example.full.valid -ne 355 -or $example.around_event.frames -ne 61 -or
-                $example.citations.Count -ne 4 -or $example.around_event.missing_pct -ne 9.8) {
+                $example.citations.Count -ne 4 -or $example.around_event.missing_pct -ne 9.8 -or
+                $example.before.valid -ne 27 -or $example.after.valid -ne 28 -or
+                $example.before.average -ne 82.6 -or $example.after.average -ne 5.5) {
                 throw '演示库与界面预期不符。'
             }
             $example | ConvertTo-Json -Depth 4

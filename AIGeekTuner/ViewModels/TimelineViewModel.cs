@@ -112,6 +112,8 @@ internal sealed class TimelineViewModel : ViewModelBase
     public IReadOnlyList<SeriesOption> Metrics { get; private set; } = [];
     public IReadOnlyList<TimelineEvent> Events { get; private set; } = [];
     public string EventStatus { get; private set; } = "";
+    public string EventComparison { get; private set; } = "";
+    public bool HasComparison => EventComparison.Length > 0;
     public string PageText => $"第 {_previous.Count + 1} 页";
     public bool Empty => !Busy && Rows.Count == 0;
     public bool SelectedVisible => Selected != null;
@@ -178,6 +180,15 @@ internal sealed class TimelineViewModel : ViewModelBase
     private void Publish(MetricHistory? history, DateTimeOffset? cursor = null)
     {
         History = history;
+        EventComparison = "";
+        if (history != null && _focus is { } anchor && Events.Any(e => e.Incident.OccurredAtUtc == anchor))
+        {
+            var (before, after) = history.Around(anchor);
+            string Side(WindowMean side) => $"{Format(side.Average)}（{side.Valid}/{side.Frames}）";
+            EventComparison = $"{anchor.ToLocalTime():HH:mm:ss}   ·   事前均值 {Side(before)}   事后均值 {Side(after)}";
+        }
+        OnPropertyChanged(nameof(EventComparison));
+        OnPropertyChanged(nameof(HasComparison));
         foreach (var name in new[] { nameof(History), nameof(Average), nameof(Maximum), nameof(P95),
                      nameof(Missing), nameof(SourceText), nameof(WindowText) })
             OnPropertyChanged(name);

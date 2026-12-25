@@ -1,0 +1,55 @@
+{
+  "type": "synthetic",
+  "metric": "gpu.core.utilization",
+  "event_offset_s": 213.0,
+  "full": {
+    "frames": 361,
+    "valid": 355,
+    "missing_pct": 1.7,
+    "average": 57.4,
+    "peak": 98.0
+  },
+  "around_event": {
+    "frames": 61,
+    "valid": 55,
+    "missing_pct": 9.8,
+    "average": 43.4,
+    "peak": 98.0
+  },
+  "before": {
+    "frames": 30,
+    "valid": 27,
+    "missing_pct": 10.0,
+    "average": 82.6,
+    "peak": 98.0
+  },
+  "after": {
+    "frames": 30,
+    "valid": 28,
+    "missing_pct": 6.7,
+    "average": 5.5,
+    "peak": 7.0
+  },
+  "citations": [
+    {
+      "finding": 0,
+      "title": "驱动恢复事件",
+      "evidence_id": "event:0001"
+    },
+    {
+      "finding": 0,
+      "title": "驱动恢复事件",
+      "evidence_id": "incident:0001"
+    },
+    {
+      "finding": 1,
+      "title": "显卡读数不完整",
+      "evidence_id": "stat:gpu:0:gpu.core.temperature"
+    },
+    {
+      "finding": 1,
+      "title": "显卡读数不完整",
+      "evidence_id": "stat:gpu:0:gpu.core.utilization"
+    }
+  ]
+}

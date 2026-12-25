@@ -12,7 +12,7 @@ public partial class TimelinePage : Page
     public TimelinePage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => Chart.Height = Math.Clamp(ActualHeight - 482, 148, 330);
+        SizeChanged += (_, _) => Chart.Height = Math.Clamp(ActualHeight - 490, 140, 330);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs args)

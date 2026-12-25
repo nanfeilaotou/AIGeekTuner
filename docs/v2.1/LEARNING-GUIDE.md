@@ -67,7 +67,7 @@ dotnet test AIGeekTuner.Tests -c Release --filter FullyQualifiedName~Storage.Tim
 
 **断点**　在 BrokenSuffix_RollsBackAllRowsAndCanRetry 的失败批次与 tx.Commit 停下。比较第一次成功、第二次失败、重试成功后的样本计数。再看 WalReader_HasSnapshotIsolationAndDoesNotBlockWriter。
 
-**练习**　复制脚本中的只读查询，分别计算事件前 30 秒和后 30 秒均值。先用纸笔明确是否包含中心时刻。将 COUNT(*) 换为 COUNT(value)，解释分母错误。再读 EXPLAIN QUERY PLAN。
+**练习**　复制脚本中的只读查询，遮住脚本里的答案，分别计算事件前 30 秒和后 30 秒均值。先用纸笔明确是否包含中心时刻。将 COUNT(*) 换为 COUNT(value)，解释分母错误。再读 EXPLAIN QUERY PLAN。
 
 **常见错误**　把筛选条件放在 LEFT JOIN 后面的 WHERE，意外丢失缺测帧。时间戳相同只按时间分页也可能漏记录。**追问**　为什么存两种时间？删除后文件为何未变小？
 

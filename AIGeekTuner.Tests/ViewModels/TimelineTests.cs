@@ -66,6 +66,14 @@ public sealed class TimelineTests : IDisposable
         await _vm.Locate.ExecuteAsync(Assert.Single(_vm.Events));
         Assert.Equal(61, _vm.History.Total);
         Assert.Equal(55, _vm.History.Valid);
+        var comparison = _vm.History.Around(_vm.Events.Single().Incident.OccurredAtUtc);
+        Assert.Equal(30, comparison.Before.Frames);
+        Assert.Equal(30, comparison.After.Frames);
+        Assert.Equal(27, comparison.Before.Valid);
+        Assert.Equal(28, comparison.After.Valid);
+        Assert.Contains("27/30", _vm.EventComparison);
+        Assert.Contains("28/30", _vm.EventComparison);
+        Assert.True(comparison.Before.Average > comparison.After.Average);
         _vm.Peak.Execute(null);
         Assert.Equal(_vm.History.Peak!.Value.Value, _vm.Focused!.Value.Value);
         _vm.ShowReport.Execute(null);
@@ -108,6 +116,9 @@ public sealed class TimelineTests : IDisposable
         Assert.Equal(100, _vm.History.MissingPercent);
         Assert.Null(_vm.History.Average);
         Assert.Null(_vm.History.Peak);
+        var parts = _vm.History.Around(start.AddSeconds(213));
+        Assert.Null(parts.Before.Average);
+        Assert.Null(parts.After.Average);
         await _vm.Whole.ExecuteAsync();
         Assert.Equal(361, _vm.History.Total);
     }

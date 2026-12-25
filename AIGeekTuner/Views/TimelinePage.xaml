@@ -173,6 +173,10 @@
                         <StackPanel>
                             <TextBlock Text="系统事件" Style="{StaticResource SectionTitleStyle}"/>
                             <TextBlock Text="{Binding EventStatus}" Style="{StaticResource Hint}" Margin="0,4,0,3" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding EventComparison}" FontSize="12" TextWrapping="Wrap"
+                                       Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"
+                                       ToolTip="按当前指标与时间范围分别求均值，排除事件当帧。括号为有效帧数 / 该侧全部帧数。"
+                                       Visibility="{Binding HasComparison, Converter={StaticResource VisibleWhenTrue}}"/>
                             <ItemsControl ItemsSource="{Binding Events}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

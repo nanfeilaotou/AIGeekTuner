@@ -61,6 +61,7 @@ def inspect():
 
         return {"type": "synthetic", "metric": METRIC, "event_offset_s": event["offset_s"],
                 "full": stats(0, 2**63-1), "around_event": stats(ticks-half, ticks+half),
+                "before": stats(ticks-half, ticks-1), "after": stats(ticks+1, ticks+half),
                 "citations": [dict(row) for row in db.execute(CITATIONS, (DEMO,))]}
 
 

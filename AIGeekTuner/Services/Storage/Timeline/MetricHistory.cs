@@ -9,6 +9,8 @@ internal sealed record MetricSeries(TelemetryDeviceKind Kind, string DeviceKey, 
 internal readonly record struct HistoryPoint(int Sequence, DateTimeOffset At, double? Value,
     TelemetrySourceKind? Source, bool BreakBefore = false);
 
+internal readonly record struct WindowMean(int Frames, int Valid, double? Average);
+
 internal sealed record MetricHistory(
     MetricSeries Series, DateTimeOffset From, DateTimeOffset Until, int Total, int Valid,
     double? Minimum, double? Average, double? P95, HistoryPoint? Peak,
@@ -31,6 +33,26 @@ internal sealed record MetricHistory(
             values.Length == 0 ? null : TelemetrySessionAnalyzer.PercentileNearestRank(values, 0.95),
             values.Length == 0 ? null : valid.MaxBy(r => r.Value),
             sources, Reduce(rows, limit), rows);
+    }
+
+    // 事件当帧不属于任何一侧。用实际读数求均值，分母同时显示，避免少数有效点造成误读。
+    public (WindowMean Before, WindowMean After) Around(DateTimeOffset at)
+    {
+        WindowMean Measure(bool before)
+        {
+            int total = 0, valid = 0;
+            double sum = 0;
+            foreach (var sample in Frames)
+            {
+                if (before ? sample.At >= at : sample.At <= at) continue;
+                total++;
+                if (sample.Value is not { } value) continue;
+                sum += value;
+                valid++;
+            }
+            return new(total, valid, valid == 0 ? null : sum / valid);
+        }
+        return (Measure(true), Measure(false));
     }
 
     // SQL 已按 (at_utc, seq) 排序。绘图可以丢点，指针和键盘不能跳过真实帧。
