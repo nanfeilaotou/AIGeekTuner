@@ -1,0 +1,131 @@
+{
+  "seconds": 900,
+  "intervalMs": 2000,
+  "SampleCount": 450,
+  "emptyFrames": 0,
+  "firstFrameEmpty": false,
+  "busyTransitions": 0,
+  "firstFrameMs": 406,
+  "stopMs": 254.2113,
+  "incidentQuery": "Success",
+  "heartbeat": {
+    "intervalMs": 250,
+    "count": 3494,
+    "maxDelayMs": 189.09699999999998,
+    "p95DelayMs": 17.185000000000002
+  },
+  "samples": [
+    {
+      "seconds": 0,
+      "work": 178270208,
+      "handles": 878,
+      "UsedBytes": 61440,
+      "cpuSeconds": 0.171875
+    },
+    {
+      "seconds": 60,
+      "work": 225746944,
+      "handles": 776,
+      "UsedBytes": 69632,
+      "cpuSeconds": 6.796875
+    },
+    {
+      "seconds": 120,
+      "work": 226881536,
+      "handles": 783,
+      "UsedBytes": 73728,
+      "cpuSeconds": 10.578125
+    },
+    {
+      "seconds": 180,
+      "work": 226361344,
+      "handles": 781,
+      "UsedBytes": 86016,
+      "cpuSeconds": 13.984375
+    },
+    {
+      "seconds": 240,
+      "work": 282304512,
+      "handles": 1068,
+      "UsedBytes": 94208,
+      "cpuSeconds": 18.078125
+    },
+    {
+      "seconds": 300,
+      "work": 283930624,
+      "handles": 1073,
+      "UsedBytes": 106496,
+      "cpuSeconds": 21.46875
+    },
+    {
+      "seconds": 360,
+      "work": 283955200,
+      "handles": 1062,
+      "UsedBytes": 110592,
+      "cpuSeconds": 25.015625
+    },
+    {
+      "seconds": 420,
+      "work": 285597696,
+      "handles": 1070,
+      "UsedBytes": 131072,
+      "cpuSeconds": 28.109375
+    },
+    {
+      "seconds": 480,
+      "work": 285995008,
+      "handles": 1073,
+      "UsedBytes": 135168,
+      "cpuSeconds": 31.078125
+    },
+    {
+      "seconds": 540,
+      "work": 284516352,
+      "handles": 1060,
+      "UsedBytes": 155648,
+      "cpuSeconds": 34.671875
+    },
+    {
+      "seconds": 600,
+      "work": 284540928,
+      "handles": 1065,
+      "UsedBytes": 163840,
+      "cpuSeconds": 38
+    },
+    {
+      "seconds": 660,
+      "work": 286031872,
+      "handles": 1059,
+      "UsedBytes": 172032,
+      "cpuSeconds": 41.125
+    },
+    {
+      "seconds": 720,
+      "work": 285945856,
+      "handles": 1066,
+      "UsedBytes": 176128,
+      "cpuSeconds": 44.609375
+    },
+    {
+      "seconds": 780,
+      "work": 290201600,
+      "handles": 1064,
+      "UsedBytes": 188416,
+      "cpuSeconds": 47.703125
+    },
+    {
+      "seconds": 840,
+      "work": 288518144,
+      "handles": 1067,
+      "UsedBytes": 196608,
+      "cpuSeconds": 50.953125
+    },
+    {
+      "seconds": 900,
+      "work": 289693696,
+      "handles": 1075,
+      "UsedBytes": 208896,
+      "cpuSeconds": 54.40625
+    }
+  ]
+}

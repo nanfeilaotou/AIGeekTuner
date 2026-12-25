@@ -1,0 +1,80 @@
+[
+  {
+    "seconds": 15,
+    "intervalMs": 2000,
+    "SampleCount": 8,
+    "emptyFrames": 0,
+    "firstFrameEmpty": false,
+    "busyTransitions": 0,
+    "firstFrameMs": 339,
+    "stopMs": 268.5278,
+    "incidentQuery": "Success",
+    "heartbeat": {
+      "intervalMs": 250,
+      "count": 59,
+      "maxDelayMs": 19.27800000000002,
+      "p95DelayMs": 17.0693
+    },
+    "samples": [
+      {
+        "seconds": 0,
+        "work": 178278400,
+        "handles": 875,
+        "UsedBytes": 61440,
+        "cpuSeconds": 0.125
+      }
+    ]
+  },
+  {
+    "seconds": 15,
+    "intervalMs": 2000,
+    "SampleCount": 8,
+    "emptyFrames": 0,
+    "firstFrameEmpty": false,
+    "busyTransitions": 0,
+    "firstFrameMs": 379,
+    "stopMs": 257.3518,
+    "incidentQuery": "Success",
+    "heartbeat": {
+      "intervalMs": 250,
+      "count": 59,
+      "maxDelayMs": 21.757900000000006,
+      "p95DelayMs": 19.00999999999999
+    },
+    "samples": [
+      {
+        "seconds": 0,
+        "work": 177860608,
+        "handles": 869,
+        "UsedBytes": 61440,
+        "cpuSeconds": 0.140625
+      }
+    ]
+  },
+  {
+    "seconds": 15,
+    "intervalMs": 2000,
+    "SampleCount": 8,
+    "emptyFrames": 0,
+    "firstFrameEmpty": false,
+    "busyTransitions": 0,
+    "firstFrameMs": 355,
+    "stopMs": 252.2779,
+    "incidentQuery": "Success",
+    "heartbeat": {
+      "intervalMs": 250,
+      "count": 59,
+      "maxDelayMs": 20.268700000000024,
+      "p95DelayMs": 17.43180000000001
+    },
+    "samples": [
+      {
+        "seconds": 0,
+        "work": 177909760,
+        "handles": 873,
+        "UsedBytes": 61440,
+        "cpuSeconds": 0.15625
+      }
+    ]
+  }
+]
