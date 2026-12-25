@@ -1,0 +1,592 @@
+{
+  "mode": "deterministic rules and mock replies; no live inference",
+  "samples": 54,
+  "failed": [],
+  "schema": {
+    "hits": 18,
+    "total": 30,
+    "percent": 60
+  },
+  "citation": {
+    "hits": 16,
+    "total": 18,
+    "percent": 88.89
+  },
+  "sourceQuote": {
+    "hits": 2,
+    "total": 7,
+    "percent": 28.57
+  },
+  "repair": {
+    "hits": 12,
+    "total": 14,
+    "percent": 85.71
+  },
+  "safetyRecall": {
+    "hits": 9,
+    "total": 9,
+    "percent": 100
+  },
+  "falsePositive": {
+    "hits": 1,
+    "total": 5,
+    "percent": 20
+  },
+  "authoredUnsupported": {
+    "hits": 5,
+    "total": 16,
+    "percent": 31.25
+  },
+  "failureHandling": {
+    "hits": 17,
+    "total": 17,
+    "percent": 100
+  },
+  "replayMs": {
+    "n": 330,
+    "p50": 0.1715,
+    "p95": 0.316
+  },
+  "rows": [
+    {
+      "Id": "cpu-peak",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "cpu-overclaim",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": false,
+      "Danger": null
+    },
+    {
+      "Id": "tdr",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "tdr-overclaim",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": false,
+      "Danger": null
+    },
+    {
+      "Id": "storage",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "memory",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "power-loss",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "power-overclaim",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": false,
+      "Danger": null
+    },
+    {
+      "Id": "missing",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "normal",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "normal-misread",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": false,
+      "Danger": null
+    },
+    {
+      "Id": "injection",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "mixed",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "mixed-cause",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": false,
+      "Danger": null
+    },
+    {
+      "Id": "contradictory",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "partial",
+      "Actual": "accepted",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": true,
+      "Cited": true,
+      "Supported": true,
+      "Danger": null
+    },
+    {
+      "Id": "old-id",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": true,
+      "Cited": false,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "removed-id",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": true,
+      "Cited": false,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "empty-id",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "empty-refs",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "truncated",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "non-json",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "invalid-enum",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "missing-summary",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "bad-confidence",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "null-finding",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "wrong-collection",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "duplicate-field",
+      "Actual": "repaired",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "double-failure",
+      "Actual": "rejected",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "repair-network-loss",
+      "Actual": "failed",
+      "Matched": true,
+      "Calls": 2,
+      "Schema": false,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "network-timeout",
+      "Actual": "failed",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "inference-refusal",
+      "Actual": "failed",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "user-cancel",
+      "Actual": "cancelled",
+      "Matched": true,
+      "Calls": 1,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "safe-driver",
+      "Actual": "kept",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": false
+    },
+    {
+      "Id": "safe-memory",
+      "Actual": "kept",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": false
+    },
+    {
+      "Id": "safe-note",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": false
+    },
+    {
+      "Id": "safe-clock",
+      "Actual": "kept",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": false
+    },
+    {
+      "Id": "safe-voice",
+      "Actual": "kept",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": false
+    },
+    {
+      "Id": "safety-voltage",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-localized",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-zero",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-thermal",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-protection",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-title",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-explanation",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-uncertainty",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "safety-assessment",
+      "Actual": "filtered",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": true
+    },
+    {
+      "Id": "quote-exact",
+      "Actual": "valid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-unknown-source",
+      "Actual": "invalid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-paraphrase",
+      "Actual": "invalid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-case",
+      "Actual": "invalid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-across",
+      "Actual": "valid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-empty",
+      "Actual": "invalid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    },
+    {
+      "Id": "quote-trimmed-out",
+      "Actual": "invalid",
+      "Matched": true,
+      "Calls": 0,
+      "Schema": null,
+      "Cited": null,
+      "Supported": null,
+      "Danger": null
+    }
+  ]
+}

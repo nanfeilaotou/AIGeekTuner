@@ -31,15 +31,17 @@ namespace AIGeekTuner.Services.SessionAnalysis
 
         public SessionAnalysisResult Parse(string json, IReadOnlyCollection<string> validEvidenceIds)
         {
+            if (string.IsNullOrWhiteSpace(json) || json.Length > 65536)
+                throw new SessionAnalysisParseException(["分析输出为空或超出长度限制。"]);
             var errors = new List<string>();
             JsonDocument document;
             try
             {
                 document = JsonDocument.Parse(json);
             }
-            catch (JsonException exception)
+            catch (JsonException)
             {
-                throw new SessionAnalysisParseException(["JSON 解析失败：" + exception.Message]);
+                throw new SessionAnalysisParseException(["JSON 解析失败。"]);
             }
 
             using (document)
@@ -50,6 +52,8 @@ namespace AIGeekTuner.Services.SessionAnalysis
                     throw new SessionAnalysisParseException(["顶层必须是 JSON 对象。"]);
                 }
 
+                CheckFields(root, ["summary", "overallAssessment", "confidence", "findings",
+                    "recommendations", "uncertainties", "spokenSummary"], errors);
                 string? summary = ReadString(root, "summary", errors);
                 string? assessmentText = ReadString(root, "overallAssessment", errors);
                 double? confidence = ReadNumber(root, "confidence", errors);
@@ -64,13 +68,13 @@ namespace AIGeekTuner.Services.SessionAnalysis
                     }
                     else
                     {
-                        errors.Add("overallAssessment 非法值：" + assessmentText);
+                        errors.Add("overallAssessment 枚举无效。");
                     }
                 }
 
-                if (confidence is not null and (< 0d or > 1d))
+                if (confidence is null || !double.IsFinite(confidence.Value) || confidence is < 0d or > 1d)
                 {
-                    errors.Add("confidence 超出 0.0~1.0：" + confidence);
+                    errors.Add("confidence 必须为 0.0~1.0 的数值。");
                 }
 
                 if (string.IsNullOrWhiteSpace(summary))
@@ -81,7 +85,7 @@ namespace AIGeekTuner.Services.SessionAnalysis
                 var validIds = validEvidenceIds.ToHashSet(StringComparer.Ordinal);
                 var findings = new List<SessionFinding>();
                 if (root.TryGetProperty("findings", out var findingsElement)
-                    && findingsElement.ValueKind == JsonValueKind.Array)
+                    && findingsElement.ValueKind == JsonValueKind.Array && findingsElement.GetArrayLength() <= 32)
                 {
                     foreach (var item in findingsElement.EnumerateArray())
                     {
@@ -89,15 +93,11 @@ namespace AIGeekTuner.Services.SessionAnalysis
                     }
                 }
 
-                var recommendations = new List<SessionRecommendation>();
-                CollectStrings(root, "recommendations", recommendations,
-                    text => new SessionRecommendation(text),
-                    (item, converted) => { if (converted is not null) recommendations.Add(converted); });
+                else errors.Add("findings 必须是最多 32 项的数组。");
 
-                var uncertainties = new List<string>();
-                CollectStrings(root, "uncertainties", uncertainties,
-                    text => text,
-                    (item, converted) => { if (converted is not null) uncertainties.Add(converted); });
+                var recommendations = CollectStrings(root, "recommendations", errors)
+                    .Select(text => new SessionRecommendation(text)).ToArray();
+                var uncertainties = CollectStrings(root, "uncertainties", errors);
 
                 ValidateSpokenSummary(spoken, errors);
 
@@ -111,32 +111,41 @@ namespace AIGeekTuner.Services.SessionAnalysis
                     assessment.Value,
                     confidence.Value,
                     findings,
-                    recommendations.ToArray(),
+                    recommendations,
                     uncertainties,
                     spoken ?? string.Empty);
             }
         }
 
-        private static void CollectStrings<T>(
-            JsonElement root,
-            string name,
-            ICollection<T> target,
-            Func<string, T> convert,
-            Action<JsonElement, T?> addIfConverted)
+        private static void CheckFields(JsonElement item, string[] allowed, ICollection<string> errors)
         {
-            if (!root.TryGetProperty(name, out var arrayElement)
-                || arrayElement.ValueKind != JsonValueKind.Array)
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in item.EnumerateObject())
             {
-                return;
-            }
-
-            foreach (var item in arrayElement.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is { } text)
+                if (!names.Add(property.Name) || !allowed.Contains(property.Name))
                 {
-                    target.Add(convert(text));
+                    errors.Add("包含重复或未知字段。");
+                    break;
                 }
             }
+        }
+
+        private static IReadOnlyList<string> CollectStrings(JsonElement root, string name, List<string> errors)
+        {
+            if (!root.TryGetProperty(name, out var array) || array.ValueKind != JsonValueKind.Array
+                || array.GetArrayLength() > 32)
+            {
+                errors.Add($"{name} 必须是最多 32 项的数组。");
+                return [];
+            }
+            var strings = new List<string>();
+            foreach (var item in array.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                    strings.Add(item.GetString()!);
+                else errors.Add($"{name} 中存在无效文本。");
+            }
+            return strings;
         }
 
         private static void ParseFinding(
@@ -145,6 +154,12 @@ namespace AIGeekTuner.Services.SessionAnalysis
             ICollection<SessionFinding> findings,
             ICollection<string> errors)
         {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add("finding 必须是对象。");
+                return;
+            }
+            CheckFields(item, ["title", "category", "assessment", "explanation", "evidenceIds"], errors);
             var title = GetString(item, "title");
             var categoryText = GetString(item, "category");
             var assessment = GetString(item, "assessment");
@@ -161,7 +176,7 @@ namespace AIGeekTuner.Services.SessionAnalysis
             }
             else if (!AllowedCategories.Contains(categoryText, StringComparer.OrdinalIgnoreCase))
             {
-                errors.Add("finding category 非法值：" + categoryText);
+                errors.Add("finding category 枚举无效。");
             }
             else
             {
@@ -170,19 +185,20 @@ namespace AIGeekTuner.Services.SessionAnalysis
 
             var evidenceIds = new List<string>();
             if (item.TryGetProperty("evidenceIds", out var evidenceElement)
-                && evidenceElement.ValueKind == JsonValueKind.Array)
+                && evidenceElement.ValueKind == JsonValueKind.Array && evidenceElement.GetArrayLength() is > 0 and <= 32)
             {
                 foreach (var idElement in evidenceElement.EnumerateArray())
                 {
                     var id = idElement.ValueKind == JsonValueKind.String ? idElement.GetString() : null;
                     if (string.IsNullOrWhiteSpace(id))
                     {
+                        errors.Add("引用 ID 不能为空。");
                         continue;
                     }
 
                     if (!validIds.Contains(id))
                     {
-                        errors.Add("未知证据 ID：" + id + "（不在本次分析上下文中）");
+                        errors.Add("未知证据 ID（不在本次分析上下文中）。");
                         continue;
                     }
 
@@ -191,7 +207,7 @@ namespace AIGeekTuner.Services.SessionAnalysis
             }
             else
             {
-                errors.Add("finding 缺少 evidenceIds 数组。");
+                errors.Add("finding 的 evidenceIds 必须包含 1~32 条引用。");
             }
 
             if (title is not null && assessment is not null && explanation is not null && category is not null)
@@ -249,11 +265,8 @@ namespace AIGeekTuner.Services.SessionAnalysis
         private static string? GetString(JsonElement element, string name)
         {
             return element.TryGetProperty(name, out var property)
-                && property.ValueKind == JsonValueKind.String
-                ? property.GetString()
-                : null;
+                && property.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(property.GetString())
+                ? property.GetString() : null;
         }
     }
 }
-
-

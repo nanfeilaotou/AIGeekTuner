@@ -20,6 +20,7 @@ try
             => await RecorderExperiment.Soak(int.Parse(seconds), int.Parse(ms), mode == "synthetic"),
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
         ["review", var output] => await WindowReview.Run(output),
+        ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
         _ => throw new ArgumentException("Usage: dotnet run --project AIGeekTuner.Lab -c Release -- analyzer")
     };

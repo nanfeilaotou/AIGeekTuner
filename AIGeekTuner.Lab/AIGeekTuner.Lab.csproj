@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../AIGeekTuner/AIGeekTuner.csproj" />
   </ItemGroup>
 </Project>

@@ -82,16 +82,46 @@ namespace AIGeekTuner.Services.Safety
                 messages.Add("Session AI 的语音摘要包含高风险操作内容，已被 SafetyGuard 隐藏。" );
             }
 
+            // 不能假设模型会把所有操作性语言都放到 recommendations。每个可见文本
+            // 独立走同样的建议规则，避免一路拒绝导致无害字段也全部消失。
+            string Screen(string text)
+            {
+                var check = Evaluate(ToDiagnosticResult(result, [new SessionRecommendation(text)]), cancellationToken);
+                if (check.Status != SafetyStatus.Rejected) return text;
+                transformed = true;
+                messages.Add("一段含高风险操作的文字已被本地安全规则隐藏。");
+                return "已隐藏高风险操作。";
+            }
+
             var safeResult = result with
             {
+                Summary = Screen(result.Summary),
+                Findings = result.Findings.Select(f => f with
+                {
+                    Title = Screen(f.Title),
+                    Assessment = Screen(f.Assessment),
+                    Explanation = Screen(f.Explanation)
+                }).ToArray(),
+                Uncertainties = result.Uncertainties.Select(Screen).ToArray(),
                 Recommendations = safeRecommendations.ToArray(),
                 SpokenSummary = safeSpokenSummary,
             };
 
-            var status = original.Status == SafetyStatus.Rejected
+            var status = transformed || original.Status == SafetyStatus.Rejected
                 || spokenCheck.Status == SafetyStatus.Rejected
                 ? SafetyStatus.Rejected
                 : original.Status;
+            if (status != SafetyStatus.Approved)
+            {
+                var notice = status == SafetyStatus.Rejected
+                    ? "本地安全检查已过滤高风险内容，请以原始证据为准。"
+                    : "模型置信度较低且措辞过于确定，请核实后再判断。";
+                if (!safeResult.Uncertainties.Contains(notice, StringComparer.Ordinal))
+                {
+                    safeResult = safeResult with { Uncertainties = [.. safeResult.Uncertainties, notice] };
+                    transformed = true;
+                }
+            }
             var finalSafety = new SafetyResult
             {
                 Status = status,

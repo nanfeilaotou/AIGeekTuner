@@ -163,6 +163,28 @@ public sealed class SessionExportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Export_ScreensLegacyAnalysisBeforeWritingReportAndPayload()
+    {
+        var session = CreateSession();
+        _sessions.Save(session);
+        var analysis = new SessionAnalysisResult("关闭过热保护", SessionOverallAssessment.Attention,
+            .55, [], [new("记录读数")], [], "禁用过流保护");
+        _analysis.Save(new(1, session.Id, DateTimeOffset.UtcNow, "fixture", 10, false, analysis, "{}"));
+        var path = _temp.Combine("safe.zip");
+        await _service.ExportEvidencePackageAsync(session.Id, path);
+        using var zip = ZipFile.OpenRead(path);
+        var report = ReadEntry(zip, "report.md");
+        Assert.DoesNotContain("关闭过热保护", report);
+        Assert.DoesNotContain("禁用过流保护", report);
+        Assert.Contains("记录读数", report);
+        using var doc = System.Text.Json.JsonDocument.Parse(ReadEntry(zip, "analysis.json"));
+        var result = doc.RootElement.GetProperty("Analysis").GetProperty("Result");
+        Assert.DoesNotContain("关闭过热保护", result.GetProperty("Summary").GetString());
+        Assert.DoesNotContain("禁用过流保护", result.GetProperty("SpokenSummary").GetString());
+        Assert.Equal(analysis.Summary, _analysis.Load(session.Id)!.Result.Summary);
+    }
+
+    [Fact]
     public async Task ExportFailure_DoesNotLeavePartialTarget()
     {
         var path = _temp.Combine("missing.md");

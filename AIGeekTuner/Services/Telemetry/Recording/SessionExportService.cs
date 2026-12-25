@@ -8,6 +8,8 @@ using AIGeekTuner.Models.Incidents;
 using AIGeekTuner.Models.Sessions;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.Incidents;
+using AIGeekTuner.Services.Safety;
+using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Storage;
 using AIGeekTuner.Services.Diagnostics;
 
@@ -63,7 +65,7 @@ public sealed class SessionExportService : ISessionExportService
     {
         try
         {
-            var bundle = await Task.Run(() => LoadBundle(sessionId), cancellationToken).ConfigureAwait(false);
+            var bundle = await Task.Run(() => LoadBundleAsync(sessionId, cancellationToken), cancellationToken).ConfigureAwait(false);
             await AtomicFileWriter.WriteTextAsync(
                 destinationPath,
                 BuildMarkdown(bundle),
@@ -95,7 +97,7 @@ public sealed class SessionExportService : ISessionExportService
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var bundle = await Task.Run(() => LoadBundle(sessionId), cancellationToken).ConfigureAwait(false);
+            var bundle = await Task.Run(() => LoadBundleAsync(sessionId, cancellationToken), cancellationToken).ConfigureAwait(false);
             await WriteZipAtomicallyAsync(destinationPath, bundle, cancellationToken).ConfigureAwait(false);
             return Path.GetFullPath(destinationPath);
         }
@@ -125,7 +127,7 @@ public sealed class SessionExportService : ISessionExportService
         return BuildMarkdown(new SessionBundle(session, incidents, analysis));
     }
 
-    private SessionBundle LoadBundle(string sessionId)
+    private async Task<SessionBundle> LoadBundleAsync(string sessionId, CancellationToken cancellation)
     {
         if (!SessionPathGuard.TryNormalizeId(sessionId, out _))
         {
@@ -138,10 +140,14 @@ public sealed class SessionExportService : ISessionExportService
             throw new SessionExportException("找不到该录制会话或会话文件已损坏。" );
         }
 
-        return new SessionBundle(
-            session,
-            _incidentStore.Load(sessionId),
-            _analysisStore.Load(sessionId));
+        var analysis = _analysisStore.Load(sessionId);
+        if (analysis != null)
+        {
+            var screened = await new SafetyGuardService().ValidateSessionAsync(analysis.Result, cancellation)
+                .ConfigureAwait(false);
+            analysis = analysis with { Result = screened.Result };
+        }
+        return new SessionBundle(session, _incidentStore.Load(sessionId), analysis);
     }
 
     private static string BuildMarkdown(SessionBundle bundle)
@@ -152,6 +158,10 @@ public sealed class SessionExportService : ISessionExportService
         var summary = session.Summary ?? TelemetrySessionAnalyzer.Analyze(session);
         var builder = new StringBuilder();
         builder.AppendLine("# AIGeekTuner 录制报告");
+        if (OfflineCase.IsDemo(session.Id))
+            builder.AppendLine("> 离线示例 · 全部指标与系统事件为合成数据，分析为固定回放。");
+        if (session.Status == RecordingStatus.Interrupted)
+            builder.AppendLine("> 录制曾中断，以下统计只包含已提交的采样。");
         builder.AppendLine();
         AppendBasicInfo(builder, session, summary);
         AppendHardware(builder, session);

@@ -20,20 +20,22 @@ namespace AIGeekTuner.Services.SessionAnalysis
         private const string ResultSchema = """
             {
               "type": "object",
+              "additionalProperties": false,
               "properties": {
                 "summary": { "type": "string" },
                 "overallAssessment": { "type": "string", "enum": ["Normal","Attention","PotentialIssue","InsufficientData"] },
-                "confidence": { "type": "number" },
+                "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
                 "findings": {
                   "type": "array",
                   "items": {
                     "type": "object",
+                    "additionalProperties": false,
                     "properties": {
                       "title": { "type": "string" },
                       "category": { "type": "string", "enum": ["Thermal","Performance","Power","Clock","Memory","Storage","Stability","DataQuality","Other"] },
                       "assessment": { "type": "string" },
                       "explanation": { "type": "string" },
-                      "evidenceIds": { "type": "array", "items": { "type": "string" } }
+                      "evidenceIds": { "type": "array", "minItems": 1, "items": { "type": "string" } }
                     },
                     "required": ["title","category","assessment","explanation","evidenceIds"]
                   }
@@ -106,7 +108,13 @@ namespace AIGeekTuner.Services.SessionAnalysis
             }
 
             var contextJson = JsonSerializer.Serialize(combined, ContextJsonOptions);
+            if (contextJson.Length > _maxContextCharacters)
+                return new(false, null, "必要统计超出证据上限，请缩短录制或减少指标。", [], 0,
+                    stopwatch.Elapsed, "(unavailable)", false);
             var validEvidenceIds = CollectValidEvidenceIds(combined);
+            if (validEvidenceIds.Distinct(StringComparer.Ordinal).Count() != validEvidenceIds.Count)
+                return new(false, null, "证据编号不唯一，已停止分析。", [], 0, stopwatch.Elapsed,
+                    "(unavailable)", false);
             var system = _promptBuilder.BuildSystemPrompt();
             var user = _promptBuilder.BuildUserPrompt(combined);
 
@@ -167,8 +175,10 @@ namespace AIGeekTuner.Services.SessionAnalysis
             AiRuntimeSnapshot? runtime,
             CancellationToken cancellationToken)
         {
+            var attempts = 1;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var first = await _client.ChatAsync(runtime, system, user, ResultSchema, think: false, cancellationToken)
                     .ConfigureAwait(false);
                 try
@@ -180,6 +190,8 @@ namespace AIGeekTuner.Services.SessionAnalysis
                 {
                     var repairUser = user + " " + _promptBuilder.BuildRepairPrompt(parseFailure.Errors);
                     // Gate I：repair 与第一次请求使用同一份运行时快照。
+                    cancellationToken.ThrowIfCancellationRequested();
+                    attempts++;
                     var second = await _client.ChatAsync(runtime, system, repairUser, ResultSchema, think: false, cancellationToken)
                         .ConfigureAwait(false);
                     try
@@ -201,9 +213,14 @@ namespace AIGeekTuner.Services.SessionAnalysis
             catch (Exception exception)
             {
                 // HTTP / 超时等传输层失败不做 repair（§23）。
-                return new SessionAnalysisRun(false, null, exception.Message, [], 1,
-                    stopwatch.Elapsed, "(unavailable)", false, evidenceContextJson,
-                    runtime?.ProviderId, runtime?.ProviderDisplayName);
+                Diagnostics.ExceptionLogWriter.Write(exception, "Session/model request");
+                var message = exception switch
+                {
+                    AiRuntimeException runtimeError => runtimeError.UserMessage,
+                    OperationCanceledException or TimeoutException => "模型响应超时。",
+                    _ => "模型请求失败，请检查服务状态。"
+                };
+                return Done(false, null, message, [], attempts, attempts > 1);
             }
 
             SessionAnalysisRun Done(bool ok, SessionAnalysisResult? result, string? error,

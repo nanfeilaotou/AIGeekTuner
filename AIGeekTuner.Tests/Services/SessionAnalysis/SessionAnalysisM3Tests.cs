@@ -164,6 +164,19 @@ namespace AIGeekTuner.Tests.Services.SessionAnalysis
         }
 
         [Fact]
+        public async Task Repair_SecondTransportFailure_ReportsBothAttemptsWithoutLeaking()
+        {
+            var client = new FakeChat(n => n == 1 ? "{" : throw new InvalidOperationException("private-detail"));
+            var service = new OllamaSessionAnalysisService(client, new SessionAnalysisPromptBuilder());
+            var run = await service.AnalyzeAsync(Context(), default);
+            Assert.False(run.Success);
+            Assert.True(run.RepairUsed);
+            Assert.Equal(2, run.RequestCount);
+            Assert.Equal(2, client.Requests);
+            Assert.DoesNotContain("private-detail", run.ErrorMessage);
+        }
+
+        [Fact]
         public async Task Repair_ValidFirst_SingleRequest()
         {
             var client = new FakeChat(_ => ValidJson());
