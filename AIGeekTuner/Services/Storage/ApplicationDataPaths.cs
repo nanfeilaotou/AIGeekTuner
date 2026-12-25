@@ -49,9 +49,18 @@ namespace AIGeekTuner.Services.Storage
                 "settings.json");
         }
 
+        internal static bool IsDemoLaunch =>
+            Environment.GetCommandLineArgs().Contains("--demo", StringComparer.OrdinalIgnoreCase);
+
         private static string? ResolveOverrideRoot()
         {
             var raw = Environment.GetEnvironmentVariable("AIGEEKTUNER_DATA_DIR");
+            if (IsDemoLaunch)
+            {
+                return Path.Combine(string.IsNullOrWhiteSpace(raw)
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                    : Path.GetFullPath(raw), "AI-GeekTuner-Demo");
+            }
             if (string.IsNullOrWhiteSpace(raw))
             {
                 return null;

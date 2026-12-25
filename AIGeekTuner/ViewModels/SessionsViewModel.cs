@@ -272,6 +272,7 @@ namespace AIGeekTuner.ViewModels
             _uiSynchronizationContext = SynchronizationContext.Current;
             _uiThreadId = Environment.CurrentManagedThreadId;
 
+            CancelAnalysisCommand = new RelayCommand(CancelAnalysis);
             AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync,
                 () => !IsAnalyzing && CurrentDetailSessionId is not null);
             ExportSessionReportCommand = new AsyncRelayCommand(
@@ -281,7 +282,7 @@ namespace AIGeekTuner.ViewModels
                 ExportEvidencePackageAsync,
                 () => _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
             PlaySpokenSummaryCommand = new RelayCommand(PlaySpokenSummary, () =>
-                !IsRecording && HasAnalysis && !string.IsNullOrWhiteSpace(SpokenSummary)
+                !IsOfflineExample && !IsRecording && HasAnalysis && !string.IsNullOrWhiteSpace(SpokenSummary)
                 && VoiceState is VoicePlaybackState.Idle or VoicePlaybackState.Error);
 
             StartRecordingCommand = new RelayCommand(StartRecording, () => !IsRecording);
@@ -457,6 +458,31 @@ namespace AIGeekTuner.ViewModels
         /// 是两个独立概念，绝不让一个属性同时承担——stop 后列表选择可以仍是旧 A，Detail 必须是 B。
         /// </summary>
         public string? CurrentDetailSessionId => _currentSessionId;
+        public bool IsOfflineExample => OfflineCase.IsDemo(CurrentDetailSessionId);
+        public string AnalyzeButtonLabel => IsOfflineExample ? "回放离线分析" : "使用当前 AI 分析";
+        private string _reportLabel = "";
+        public string ReportLabel { get => _reportLabel; private set => SetProperty(ref _reportLabel, value); }
+        public RelayCommand CancelAnalysisCommand { get; }
+
+        public async Task OpenArchivedAsync(string id)
+        {
+            var version = Interlocked.Increment(ref _sessionOperationVersion);
+            try
+            {
+                var session = await Task.Run(() => _store.LoadSummary(id));
+                if (version != Interlocked.Read(ref _sessionOperationVersion)) return;
+                if (session is null) throw new InvalidDataException();
+                HasError = false;
+                ErrorText = "";
+                ShowDetail(session);
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Timeline/open report");
+                HasError = true;
+                ErrorText = "录制无法打开，可能已删除或数据不完整。";
+            }
+        }
 
         /// <summary>更新 Detail 展示会话并刷新依赖它的命令（分析/播放/状态显示都以 Detail 会话为准）。</summary>
         private void SetCurrentDetailSession(string? sessionId)
@@ -472,6 +498,9 @@ namespace AIGeekTuner.ViewModels
             _activeAnalysisSessionId = null;
             _activeVoiceSessionId = null;
             _currentSessionId = sessionId;
+            OnPropertyChanged(nameof(CurrentDetailSessionId));
+            OnPropertyChanged(nameof(IsOfflineExample));
+            OnPropertyChanged(nameof(AnalyzeButtonLabel));
             AnalyzeCommand.NotifyCanExecuteChanged();
             ExportSessionReportCommand.NotifyCanExecuteChanged();
             ExportEvidencePackageCommand.NotifyCanExecuteChanged();
@@ -632,6 +661,10 @@ namespace AIGeekTuner.ViewModels
         /// </summary>
         private void ShowDetail(TelemetryRecordingSession session)
         {
+            var status = OfflineCase.IsDemo(session.Id) ? "离线示例 · 合成数据 · 固定响应回放"
+                : session.Status == RecordingStatus.Interrupted ? "中断恢复 · 只包含已提交采样"
+                : session.Status == RecordingStatus.Failed ? "录制异常" : "录制报告";
+            ReportLabel = $"{status}    {session.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
             BuildSummary(session);
             SetCurrentDetailSession(session.Id);
 
@@ -1204,7 +1237,9 @@ namespace AIGeekTuner.ViewModels
                 contextJson = JsonSerializer.Serialize(evidenceContext);
 
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var run = await _analysisService.AnalyzeAsync(evidenceContext, cancellation.Token);
+                var service = OfflineCase.IsDemo(targetSessionId) ? OfflineCase.Replay() : _analysisService;
+                var run = await service.AnalyzeAsync(evidenceContext, cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
                 sw.Stop();
 
                 if (!run.Success || run.Result is null)
@@ -1359,7 +1394,7 @@ namespace AIGeekTuner.ViewModels
             RefreshIncidentAiMarkers(contextJson);
 
             // V2-M4.5D：分析完成 → 自动预生成语音并按会话缓存（命中缓存则跳过）。
-            StartVoiceGenerationIfMissing();
+            if (!IsOfflineExample) StartVoiceGenerationIfMissing();
         }
 
         /// <summary>
@@ -1740,7 +1775,7 @@ namespace AIGeekTuner.ViewModels
             _ => TelemetryUnit.None,
         };
 
-        private static string MetricLabel(string metricKey) => metricKey switch
+        internal static string MetricLabel(string metricKey) => metricKey switch
         {
             "cpu.package.temperature" => "温度",
             "cpu.package.power" => "Package Power",

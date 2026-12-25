@@ -27,7 +27,7 @@ public sealed class WpfTestHost : IDisposable
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
-                Source = new Uri("pack://application:,,,/AIGeekTuner;component/Themes/BlueToolboxTheme.xaml")
+                Source = new Uri("pack://application:,,,/AIGeekTuner;component/Themes/Workbench.xaml")
             });
             _ready.SetResult(app.Dispatcher);
             app.Run();

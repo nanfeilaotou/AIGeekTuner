@@ -20,6 +20,7 @@ namespace AIGeekTuner.ViewModels
             }
 
             ShowDashboardCommand = NavigateTo(AppPage.Dashboard);
+            ShowTimelineCommand = NavigateTo(AppPage.Timeline);
             ShowHardwareCommand = NavigateTo(AppPage.Hardware);
             ShowDiagnosisCommand = NavigateTo(AppPage.Diagnosis);
             ShowSessionsCommand = NavigateTo(AppPage.Sessions);
@@ -31,6 +32,7 @@ namespace AIGeekTuner.ViewModels
         public string Title => "AI-GeekTuner";
 
         public ICommand ShowDashboardCommand { get; }
+        public ICommand ShowTimelineCommand { get; }
         public ICommand ShowHardwareCommand { get; }
         public ICommand ShowDiagnosisCommand { get; }
         public ICommand ShowSessionsCommand { get; }
@@ -52,6 +54,7 @@ namespace AIGeekTuner.ViewModels
                 AppPage.Sessions => "数据录制",
                 AppPage.Result => "诊断报告",
                 AppPage.History => "日志管理",
+                AppPage.Timeline => "历史回溯",
                 AppPage.Settings => "设置",
                 _ => string.Empty
             };

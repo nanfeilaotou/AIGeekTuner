@@ -14,6 +14,7 @@ namespace AIGeekTuner
         protected override void OnStartup(StartupEventArgs e)
         {
             StartupBreadcrumbLogger.Write("PROCESS_START");
+            Themes.Appearance.Restore();
             base.OnStartup(e);
             StartupBreadcrumbLogger.Write("APP_STARTUP");
             DispatcherUnhandledException += OnDispatcherUnhandledException;

@@ -8,25 +8,25 @@
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    Padding="{TemplateBinding Padding}">
+                    Padding="{TemplateBinding Padding}" CornerRadius="5">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
         </ControlTemplate>
 
         <Style x:Key="DiagnosisInputStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="#A62678A3"/>
-            <Setter Property="Foreground" Value="#F4FCFF"/>
-            <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="SelectionBrush" Value="#608CDFF1"/>
-            <Setter Property="BorderBrush" Value="#48B8E6F5"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="SpellCheck.IsEnabled" Value="False"/>
             <Style.Triggers>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="#B6EEFBFF"/>
-                    <Setter Property="Background" Value="#B52A759C"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.62"/>
@@ -36,17 +36,17 @@
 
         <Style x:Key="ImportButtonStyle" TargetType="Button">
             <Setter Property="Template" Value="{StaticResource DiagnosisFlatButtonTemplate}"/>
-            <Setter Property="Background" Value="#18FFFFFF"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#50C3EBF7"/>
+            <Setter Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="14,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#32FFFFFF"/>
-                    <Setter Property="BorderBrush" Value="#B7F1FCFF"/>
+                    <Setter Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.45"/>
@@ -56,8 +56,8 @@
 
         <Style x:Key="DiagnosisPrimaryButtonStyle" TargetType="Button">
             <Setter Property="Template" Value="{StaticResource DiagnosisFlatButtonTemplate}"/>
-            <Setter Property="Background" Value="#9BE8F7"/>
-            <Setter Property="Foreground" Value="#075581"/>
+            <Setter Property="Background" Value="{DynamicResource ActionBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource OnActionBrush}"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="24,11"/>
             <Setter Property="MinHeight" Value="42"/>
@@ -66,14 +66,14 @@
             <Setter Property="Cursor" Value="Hand"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#C4F3FB"/>
+                    <Setter Property="Background" Value="{DynamicResource ActionHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Background" Value="#70D7EE"/>
+                    <Setter Property="Background" Value="{DynamicResource ActionHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Background" Value="#38FFFFFF"/>
-                    <Setter Property="Foreground" Value="#80FFFFFF"/>
+                    <Setter Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                     <Setter Property="Cursor" Value="Arrow"/>
                 </Trigger>
             </Style.Triggers>
@@ -81,9 +81,9 @@
 
         <Style x:Key="DiagnosisSecondaryButtonStyle" TargetType="Button">
             <Setter Property="Template" Value="{StaticResource DiagnosisFlatButtonTemplate}"/>
-            <Setter Property="Background" Value="#0DFFFFFF"/>
-            <Setter Property="Foreground" Value="#DDF7FF"/>
-            <Setter Property="BorderBrush" Value="#48C0E9F5"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="20,10"/>
             <Setter Property="MinHeight" Value="42"/>
@@ -91,7 +91,7 @@
             <Setter Property="Cursor" Value="Hand"/>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#25FFFFFF"/>
+                    <Setter Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.38"/>
@@ -101,8 +101,8 @@
         </Style>
 
         <Style x:Key="DiagnosisStepCardStyle" TargetType="Border">
-            <Setter Property="Background" Value="#0AFFFFFF"/>
-            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundLightBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="13"/>
             <Setter Property="Opacity" Value="0.64"/>
@@ -111,7 +111,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
-    <Grid Margin="28,24,28,28">
+    <Grid Margin="26,22,26,26">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -130,7 +130,7 @@
                 <ColumnDefinition Width="0.85*"/>
             </Grid.ColumnDefinitions>
 
-            <Border Grid.Column="0" Background="#0DFFFFFF" Margin="0,0,16,0" Padding="20">
+            <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Margin="0,0,16,0" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -148,7 +148,7 @@
                         <StackPanel>
                             <TextBlock Text="故障日志" Style="{StaticResource SectionTitleStyle}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                <TextBlock Text="{Binding LogInputStatus}" Foreground="#BEE7F5" FontSize="11"
+                                <TextBlock Text="{Binding LogInputStatus}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                            TextTrimming="CharacterEllipsis" MaxWidth="480"
                                            ToolTip="{Binding LogInputStatus}"/>
                             </StackPanel>
@@ -171,9 +171,9 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="用户补充描述" Foreground="White" FontWeight="SemiBold"/>
+                        <TextBlock Text="用户补充描述" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
                         <TextBlock Grid.Column="1" Text="可选 · 例如：开启 XMP 后运行游戏约 30 分钟出现蓝屏"
-                                   Foreground="#A9DBEC" FontSize="11" Margin="10,2,0,0"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="10,2,0,0"
                                    TextTrimming="CharacterEllipsis"/>
                     </Grid>
 
@@ -198,13 +198,13 @@
                                 Style="{StaticResource DiagnosisSecondaryButtonStyle}"
                                 MinWidth="88" Margin="10,0,0,0"/>
                         <TextBlock Grid.Column="2" Text="硬件采集与 SafetyGuard 在本机完成；AI 由当前 Provider 决定"
-                                   Foreground="#9DD6E8" FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                    HorizontalAlignment="Right" VerticalAlignment="Center"/>
                     </Grid>
                 </Grid>
             </Border>
 
-            <Border Grid.Column="1" Background="#10FFFFFF" Padding="19">
+            <Border Grid.Column="1" Background="{DynamicResource CardBackgroundLightBrush}" Padding="19">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -225,27 +225,27 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel>
                             <TextBlock Text="诊断状态" Style="{StaticResource SectionTitleStyle}"/>
-                            <TextBlock Text="当前 AI 服务诊断流程" Foreground="#A9DBEC" FontSize="11" Margin="0,4,0,0"/>
+                            <TextBlock Text="当前 AI 服务诊断流程" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,4,0,0"/>
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                <TextBlock Text="当前 AI：" Foreground="#9FD9EA" FontSize="10"/>
-                                <TextBlock Text="{Binding CurrentAiDisplay}" Foreground="#C6F3FF" FontSize="10" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="当前 AI：" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"/>
+                                <TextBlock Text="{Binding CurrentAiDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </StackPanel>
-                        <Border Grid.Column="1" Background="#20FFFFFF"
-                                BorderBrush="#2FFFFFFF" BorderThickness="1" Padding="10,5">
+                        <Border Grid.Column="1" Background="{DynamicResource NavigationHoverBrush}"
+                                BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="10,5">
                             <TextBlock Text="{Binding PhaseText}" FontWeight="SemiBold">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#C6E7F2"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding PhaseText}" Value="正在分析">
-                                                <Setter Property="Foreground" Value="#B8F5FF"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding PhaseText}" Value="诊断完成">
-                                                <Setter Property="Foreground" Value="#B8F4D6"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding PhaseText}" Value="诊断失败">
-                                                <Setter Property="Foreground" Value="#FFD1D1"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -259,18 +259,18 @@
                             <Style TargetType="Border" BasedOn="{StaticResource DiagnosisStepCardStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HardwareStepStatus}" Value="读取中">
-                                        <Setter Property="Background" Value="#28A8E9F5"/>
-                                        <Setter Property="BorderBrush" Value="#A7EBFAFF"/>
+                                        <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                         <Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding HardwareStepStatus}" Value="已完成">
-                                        <Setter Property="Background" Value="#16A9F2D0"/>
-                                        <Setter Property="BorderBrush" Value="#55B8F4D6"/>
+                                        <Setter Property="Background" Value="{DynamicResource SuccessSurfaceBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
                                         <Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding HardwareStepStatus}" Value="失败">
-                                        <Setter Property="Background" Value="#20FF8F8F"/>
-                                        <Setter Property="BorderBrush" Value="#70FFC2C2"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
                                         <Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -285,20 +285,20 @@
                             <TextBlock FontSize="15" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="#9CCCDD"/>
+                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="读取中"><Setter Property="Text" Value="●"/><Setter Property="Foreground" Value="#C8F8FF"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="#B8F4D6"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="#FFD1D1"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="读取中"><Setter Property="Text" Value="●"/><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding HardwareStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/></DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
                             <StackPanel Grid.Column="1">
-                                <TextBlock Text="01  读取硬件" Foreground="White" FontWeight="SemiBold"/>
-                                <TextBlock Text="获取本机 WMI 硬件信息" Foreground="#A8D5E5" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="01  读取硬件" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                                <TextBlock Text="获取本机 WMI 硬件信息" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding HardwareStepStatus}" Foreground="#D7F6FF" VerticalAlignment="Center" FontSize="11"/>
+                            <TextBlock Grid.Column="2" Text="{Binding HardwareStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
                     </Border>
 
@@ -307,13 +307,13 @@
                             <Style TargetType="Border" BasedOn="{StaticResource DiagnosisStepCardStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding AiStepStatus}" Value="分析中">
-                                        <Setter Property="Background" Value="#28A8E9F5"/><Setter Property="BorderBrush" Value="#A7EBFAFF"/><Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding AiStepStatus}" Value="已完成">
-                                        <Setter Property="Background" Value="#16A9F2D0"/><Setter Property="BorderBrush" Value="#55B8F4D6"/><Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Background" Value="{DynamicResource SuccessSurfaceBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/><Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding AiStepStatus}" Value="失败">
-                                        <Setter Property="Background" Value="#20FF8F8F"/><Setter Property="BorderBrush" Value="#70FFC2C2"/><Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/><Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -323,20 +323,20 @@
                             <TextBlock FontSize="15" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="#9CCCDD"/>
+                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="分析中"><Setter Property="Text" Value="●"/><Setter Property="Foreground" Value="#C8F8FF"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="#B8F4D6"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="#FFD1D1"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="分析中"><Setter Property="Text" Value="●"/><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding AiStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/></DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
                             <StackPanel Grid.Column="1">
-                                <TextBlock Text="02  调用当前 AI" Foreground="White" FontWeight="SemiBold"/>
-                                <TextBlock Text="当前 Provider 生成结构化诊断" Foreground="#A8D5E5" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="02  调用当前 AI" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                                <TextBlock Text="当前 Provider 生成结构化诊断" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding AiStepStatus}" Foreground="#D7F6FF" VerticalAlignment="Center" FontSize="11"/>
+                            <TextBlock Grid.Column="2" Text="{Binding AiStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
                     </Border>
 
@@ -345,10 +345,10 @@
                             <Style TargetType="Border" BasedOn="{StaticResource DiagnosisStepCardStyle}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding SafetyStepStatus}" Value="已完成">
-                                        <Setter Property="Background" Value="#16A9F2D0"/><Setter Property="BorderBrush" Value="#55B8F4D6"/><Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Background" Value="{DynamicResource SuccessSurfaceBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/><Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding SafetyStepStatus}" Value="失败">
-                                        <Setter Property="Background" Value="#20FF8F8F"/><Setter Property="BorderBrush" Value="#70FFC2C2"/><Setter Property="Opacity" Value="1"/>
+                                        <Setter Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/><Setter Property="Opacity" Value="1"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -358,25 +358,25 @@
                             <TextBlock FontSize="15" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="#9CCCDD"/>
+                                        <Setter Property="Text" Value="○"/><Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding SafetyStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="#B8F4D6"/></DataTrigger>
-                                            <DataTrigger Binding="{Binding SafetyStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="#FFD1D1"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding SafetyStepStatus}" Value="已完成"><Setter Property="Text" Value="✓"/><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/></DataTrigger>
+                                            <DataTrigger Binding="{Binding SafetyStepStatus}" Value="失败"><Setter Property="Text" Value="×"/><Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/></DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
                             <StackPanel Grid.Column="1">
-                                <TextBlock Text="03  SafetyGuard 检查" Foreground="White" FontWeight="SemiBold"/>
-                                <TextBlock Text="本地规则复核 AI 建议" Foreground="#A8D5E5" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="03  SafetyGuard 检查" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
+                                <TextBlock Text="本地规则复核 AI 建议" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
                             </StackPanel>
-                            <TextBlock Grid.Column="2" Text="{Binding SafetyStepStatus}" Foreground="#D7F6FF" VerticalAlignment="Center" FontSize="11"/>
+                            <TextBlock Grid.Column="2" Text="{Binding SafetyStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
                     </Border>
 
-                    <Border Grid.Row="4" Height="1" Background="#20FFFFFF" Margin="0,18,0,14"/>
+                    <Border Grid.Row="4" Height="1" Background="{DynamicResource NavigationHoverBrush}" Margin="0,18,0,14"/>
                     <ProgressBar Grid.Row="5" IsIndeterminate="True"
-                                 Foreground="#B9F4FF" Background="#22FFFFFF">
+                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource NavigationHoverBrush}">
                         <ProgressBar.Style>
                             <Style TargetType="ProgressBar">
                                 <Setter Property="Visibility" Value="Hidden"/>
@@ -390,11 +390,11 @@
                     </ProgressBar>
 
                     <TextBlock Grid.Row="6" Text="{Binding StatusMessage}"
-                               Foreground="#E8FAFF" TextWrapping="Wrap"
+                               Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"
                                LineHeight="19" Margin="0,12,0,8"/>
 
-                    <Border Grid.Row="7" Background="#18FF8F8F"
-                            BorderBrush="#55FFC2C2" BorderThickness="1"
+                    <Border Grid.Row="7" Background="{DynamicResource DangerSurfaceBrush}"
+                            BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1"
                             Padding="10" MinHeight="54">
                         <Border.Style>
                             <Style TargetType="Border">
@@ -407,14 +407,14 @@
                             </Style>
                         </Border.Style>
                         <StackPanel>
-                            <TextBlock Text="诊断未完成" Foreground="#FFDADA" FontWeight="SemiBold"/>
-                            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FFF1F1"
-                                       TextWrapping="Wrap" FontSize="11" Margin="0,3,0,0"/>
+                            <TextBlock Text="诊断未完成" Foreground="{DynamicResource DangerBrush}" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}"
+                                       TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <TextBlock Grid.Row="8" Text="分析过程中不会执行任何硬件调节操作。"
-                               Foreground="#8FCADD" FontSize="10"
+                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
                                VerticalAlignment="Bottom" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
@@ -423,7 +423,7 @@
         <TextBlock Grid.Row="2"
                    Text="诊断仅提供分析建议，不会自动修改 BIOS、硬件电压或系统保护设置。"
                    Foreground="{DynamicResource SecondaryTextBrush}"
-                   FontSize="11" Margin="0,13,0,0"/>
+                   FontSize="12" Margin="0,13,0,0"/>
     </Grid>
     </ScrollViewer>
 </Page>

@@ -19,6 +19,7 @@ try
         ["soak", var seconds, var ms, var mode] when mode is "hardware" or "synthetic"
             => await RecorderExperiment.Soak(int.Parse(seconds), int.Parse(ms), mode == "synthetic"),
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
+        ["review", var output] => await WindowReview.Run(output),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
         _ => throw new ArgumentException("Usage: dotnet run --project AIGeekTuner.Lab -c Release -- analyzer")
     };

@@ -10,9 +10,9 @@
         <converters:DateTimeOffsetToLocalTimeConverter x:Key="LocalTimeConverter"/>
 
         <Style x:Key="HistoryRecordButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#0DFFFFFF"/>
-            <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Padding" Value="16,13"/>
@@ -24,16 +24,16 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
+                                Padding="{TemplateBinding Padding}" CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="RecordRoot" Property="Background" Value="#1AFFFFFF"/>
+                                <Setter TargetName="RecordRoot" Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="RecordRoot" Property="Background" Value="#24FFFFFF"/>
+                                <Setter TargetName="RecordRoot" Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="RecordRoot" Property="Opacity" Value="0.55"/>
@@ -46,9 +46,9 @@
         </Style>
 
         <Style x:Key="HistoryDeleteButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#12FFFFFF"/>
-            <Setter Property="Foreground" Value="#FFD0D0"/>
-            <Setter Property="BorderBrush" Value="#32FFB2B2"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -59,14 +59,14 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
+                                Padding="{TemplateBinding Padding}" CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="DeleteRoot" Property="Background" Value="#25FFB2B2"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="DeleteRoot" Property="Background" Value="{DynamicResource DangerSurfaceBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -78,9 +78,9 @@
         </Style>
 
         <Style x:Key="HistoryExportButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#16FFFFFF"/>
-            <Setter Property="Foreground" Value="#D9F7FF"/>
-            <Setter Property="BorderBrush" Value="#399BE8F7"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="9,6"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -91,14 +91,14 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                Padding="{TemplateBinding Padding}">
+                                Padding="{TemplateBinding Padding}" CornerRadius="5">
                             <ContentPresenter HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ExportRoot" Property="Background" Value="#2B9BE8F7"/>
-                                <Setter Property="Foreground" Value="White"/>
+                                <Setter TargetName="ExportRoot" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5"/>
@@ -110,7 +110,7 @@
         </Style>
     </Page.Resources>
 
-    <Grid Margin="28,24,28,28">
+    <Grid Margin="26,22,26,26">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -128,8 +128,8 @@
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
-                <TextBlock Text="{Binding StatusMessage}" Foreground="#C9F5E1"
-                           FontSize="11" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource SuccessBrush}"
+                           FontSize="12" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Visible"/>
@@ -149,38 +149,38 @@
             </StackPanel>
         </Grid>
 
-        <Border Grid.Row="1" Background="#18FFB0B0" Padding="14,10"
+        <Border Grid.Row="1" Background="{DynamicResource DangerSurfaceBrush}" Padding="14,10"
                 Margin="0,0,0,14" Visibility="{Binding ErrorVisibility}">
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FFF1F1"
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}"
                        TextWrapping="Wrap"/>
         </Border>
 
         <Grid Grid.Row="2">
-            <Border Background="#0DFFFFFF" Padding="28"
+            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="28"
                     Visibility="{Binding LoadingVisibility}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ProgressBar Width="190" Height="5" IsIndeterminate="True"
-                                 Foreground="#9BE8F7" Background="#24FFFFFF"/>
-                    <TextBlock Text="正在读取本地诊断记录..." Foreground="#D9F5FC"
+                                 Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource NavigationHoverBrush}"/>
+                    <TextBlock Text="正在读取本地诊断记录..." Foreground="{DynamicResource SecondaryTextBrush}"
                                Margin="0,13,0,0" HorizontalAlignment="Center"/>
                 </StackPanel>
             </Border>
 
-            <Border Background="#0DFFFFFF" Padding="28"
+            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="28"
                     Visibility="{Binding EmptyVisibility}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="▤" Foreground="#BDEFFA" FontSize="30"
+                    <TextBlock Text="▤" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="30"
                                HorizontalAlignment="Center"/>
-                    <TextBlock Text="暂无诊断历史" Foreground="White" FontSize="20"
+                    <TextBlock Text="暂无诊断历史" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="20"
                                FontWeight="SemiBold" Margin="0,13,0,0"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="完成一次 AI 智能诊断后，报告会自动保存在本机。"
-                               Foreground="#BDE4F1" Margin="0,7,0,0"
+                               Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,7,0,0"
                                HorizontalAlignment="Center"/>
                 </StackPanel>
             </Border>
 
-            <Border Background="#0DFFFFFF" Padding="18,16,18,18"
+            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="18,16,18,18"
                     Visibility="{Binding RecordsVisibility}">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -197,11 +197,11 @@
                             <ColumnDefinition Width="34"/>
                             <ColumnDefinition Width="132"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="时间 · 状态" Foreground="#A9D9E9" FontSize="11"/>
-                        <TextBlock Grid.Column="1" Text="日志名称" Foreground="#A9D9E9" FontSize="11"/>
-                        <TextBlock Grid.Column="2" Text="摘要 / 失败原因" Foreground="#A9D9E9" FontSize="11"/>
-                        <TextBlock Grid.Column="3" Text="风险等级" Foreground="#A9D9E9" FontSize="11"/>
-                        <TextBlock Grid.Column="5" Text="操作" Foreground="#A9D9E9" FontSize="11"
+                        <TextBlock Text="时间 · 状态" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                        <TextBlock Grid.Column="1" Text="日志名称" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                        <TextBlock Grid.Column="2" Text="摘要 / 失败原因" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                        <TextBlock Grid.Column="3" Text="风险等级" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                        <TextBlock Grid.Column="5" Text="操作" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                    HorizontalAlignment="Center"/>
                     </Grid>
 
@@ -232,14 +232,14 @@
 
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding CreatedAt, Converter={StaticResource LocalTimeConverter}, StringFormat={}{0:yyyy-MM-dd HH:mm}}"
-                                                               Foreground="White" FontSize="12"/>
+                                                               Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"/>
                                                     <TextBlock Text="{Binding StatusDisplay}" FontSize="10" Margin="0,3,0,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#A9F2D0"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding Succeeded}" Value="False">
-                                                                        <Setter Property="Foreground" Value="#FFB2B2"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -248,35 +248,35 @@
                                                 </StackPanel>
 
                                                 <TextBlock Grid.Column="1" Text="{Binding LogFileName}"
-                                                           Foreground="#ECF9FF" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"
                                                            VerticalAlignment="Center" Margin="0,0,18,0"/>                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,18,0">
-                                                    <TextBlock Text="{Binding Summary}" Foreground="White"
+                                                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource PrimaryTextBrush}"
                                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                                ToolTip="{Binding Summary}"/>
-                                                    <TextBlock Foreground="#A9D9E9" FontSize="10" Margin="0,3,0,0">
+                                                    <TextBlock Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Margin="0,3,0,0">
                                                         <Run Text="模型 "/><Run Text="{Binding ModelDisplay, Mode=OneWay}"/><Run Text=" · 耗时 "/><Run Text="{Binding DurationDisplay, Mode=OneWay}"/>
                                                     </TextBlock>
                                                 </StackPanel>
 
-                                                <Border Grid.Column="3" Background="#16FFFFFF"
+                                                <Border Grid.Column="3" Background="{DynamicResource CardBackgroundBrush}"
                                                         Padding="9,5" HorizontalAlignment="Left"
                                                         VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding RiskLevel}" FontWeight="Bold" FontSize="11">
+                                                    <TextBlock Text="{Binding RiskLevel}" FontWeight="Bold" FontSize="12">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#D7F6FF"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding RiskLevel}" Value="{x:Static models:DiagnosticRiskLevel.Low}">
-                                                                        <Setter Property="Foreground" Value="#A9F2D0"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding RiskLevel}" Value="{x:Static models:DiagnosticRiskLevel.Medium}">
-                                                                        <Setter Property="Foreground" Value="#FFE08A"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding RiskLevel}" Value="{x:Static models:DiagnosticRiskLevel.High}">
-                                                                        <Setter Property="Foreground" Value="#FFB07A"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding RiskLevel}" Value="{x:Static models:DiagnosticRiskLevel.Critical}">
-                                                                        <Setter Property="Foreground" Value="#FF9696"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>
@@ -284,7 +284,7 @@
                                                     </TextBlock>
                                                 </Border>
 
-                                                <TextBlock Grid.Column="4" Text="›" Foreground="#BDEFFA"
+                                                <TextBlock Grid.Column="4" Text="›" Foreground="{DynamicResource SecondaryTextBrush}"
                                                            FontSize="22" HorizontalAlignment="Right"
                                                            VerticalAlignment="Center"/>
                                             </Grid>

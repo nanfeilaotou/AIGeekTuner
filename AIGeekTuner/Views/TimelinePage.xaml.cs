@@ -1,0 +1,31 @@
+using System.Windows;
+using System.Windows.Controls;
+using AIGeekTuner.ViewModels;
+
+namespace AIGeekTuner.Views;
+
+public partial class TimelinePage : Page
+{
+    internal bool StartWithDemo { get; set; }
+
+    public TimelinePage()
+    {
+        InitializeComponent();
+        SizeChanged += (_, _) => Chart.Height = Math.Clamp(ActualHeight - 482, 148, 330);
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is not TimelineViewModel vm) return;
+        if (StartWithDemo)
+        {
+            StartWithDemo = false;
+            await vm.Demo.ExecuteAsync();
+        }
+        else await vm.RefreshAsync();
+        if (vm.Selected != null) SessionList.ScrollIntoView(vm.Selected);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs args) =>
+        (DataContext as TimelineViewModel)?.Deactivate();
+}

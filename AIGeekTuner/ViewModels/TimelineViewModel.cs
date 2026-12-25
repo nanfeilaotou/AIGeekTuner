@@ -1,0 +1,385 @@
+using System.Globalization;
+using AIGeekTuner.Commands;
+using AIGeekTuner.Models.Incidents;
+using AIGeekTuner.Models.Sessions;
+using AIGeekTuner.Models.Telemetry;
+using AIGeekTuner.Services.Diagnostics;
+using AIGeekTuner.Services.Dialogs;
+using AIGeekTuner.Services.SessionAnalysis;
+using AIGeekTuner.Services.Storage.Timeline;
+using AIGeekTuner.Services.Telemetry.Recording;
+
+namespace AIGeekTuner.ViewModels;
+
+internal sealed record TimelineRow(HistoryEntry Entry)
+{
+    public string Title => Entry.Origin == "demo" ? "示例 · 显示驱动恢复" : Entry.Start.ToLocalTime().ToString("MM-dd  HH:mm:ss");
+    public string Metadata => $"{Entry.SampleCount:N0} 帧   ·   {Entry.IncidentCount} 条事件";
+    public string State => Entry.Status switch
+    {
+        RecordingStatus.Interrupted => "中断恢复",
+        RecordingStatus.Failed => "录制失败",
+        _ when Entry.Analyzed => "已分析",
+        _ when Entry.Origin == "import" => "旧版导入",
+        _ => "已录制"
+    };
+}
+
+internal sealed record SeriesOption(MetricSeries Metric, string Title);
+
+internal sealed record TimelineEvent(WindowsIncident Incident)
+{
+    public string Time => Incident.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss");
+    public string Title => $"{SessionIncidentRow.CategoryDisplayName(Incident.Category)}  ·  {Incident.ProviderName} {Incident.EventId}";
+    public string Summary => Incident.Summary;
+}
+
+internal sealed class TimelineViewModel : ViewModelBase
+{
+    private const int PageSize = 20;
+    private readonly SessionArchive _archive;
+    private readonly IConfirmationDialogService _dialogs;
+    private readonly Stack<HistoryCursor?> _previous = new();
+    private HistoryCursor? _cursor;
+    private CancellationTokenSource? _pending;
+    private TimelineRow? _selection;
+    private SeriesOption? _series;
+    private int _pointIndex = -1;
+    private bool _updating;
+    private bool _busy;
+    private string _message = "";
+    private bool _hasNext;
+    private string? _lastId;
+    private DateTimeOffset? _focus;
+
+    public TimelineViewModel(SessionArchive archive, IConfirmationDialogService dialogs, Action<string> showDetail)
+    {
+        _archive = archive;
+        _dialogs = dialogs;
+        Refresh = new(() => RefreshAsync(reset: true));
+        ClearFilter = new(() =>
+        {
+            FromDate = UntilDate = "";
+            OnPropertyChanged(nameof(FromDate));
+            OnPropertyChanged(nameof(UntilDate));
+            return RefreshAsync(true);
+        });
+        Previous = new(() => ChangePageAsync(false), () => _previous.Count > 0 && !Busy);
+        Next = new(() => ChangePageAsync(true), () => _hasNext && !Busy);
+        Demo = new(() => RunAsync(ShowDemoAsync));
+        Import = new(() => RunAsync(ImportAsync));
+        Cleanup = new(() => RunAsync(CleanupAsync));
+        ShowReport = new(() => { if (Selected != null) showDetail(Selected.Entry.Id); }, () => Selected != null && !Busy);
+        Whole = new(() => LoadRangeAsync(null));
+        Zoom = new(() => LoadRangeAsync(Focused?.At ?? Selected?.Entry.Start));
+        Peak = new(() => { if (History?.Peak is { } peak) FocusAt(peak.At); });
+        Locate = new(item => LoadRangeAsync(item.Incident.OccurredAtUtc));
+    }
+
+    public AsyncRelayCommand Refresh { get; }
+    public AsyncRelayCommand ClearFilter { get; }
+    public AsyncRelayCommand Previous { get; }
+    public AsyncRelayCommand Next { get; }
+    public AsyncRelayCommand Demo { get; }
+    public AsyncRelayCommand Import { get; }
+    public AsyncRelayCommand Cleanup { get; }
+    public AsyncRelayCommand Whole { get; }
+    public AsyncRelayCommand Zoom { get; }
+    public AsyncRelayCommand<TimelineEvent> Locate { get; }
+    public RelayCommand Peak { get; }
+    public RelayCommand ShowReport { get; }
+
+    public string FromDate { get; set; } = "";
+    public string UntilDate { get; set; } = "";
+    public string Message { get => _message; private set { if (SetProperty(ref _message, value)) OnPropertyChanged(nameof(HasMessage)); } }
+    public bool HasMessage => Message.Length != 0;
+    public string Capacity { get; private set; } = "";
+    public bool Busy
+    {
+        get => _busy;
+        private set
+        {
+            SetProperty(ref _busy, value);
+            OnPropertyChanged(nameof(Empty));
+            Previous.NotifyCanExecuteChanged();
+            Next.NotifyCanExecuteChanged();
+            ShowReport.NotifyCanExecuteChanged();
+        }
+    }
+
+    public IReadOnlyList<TimelineRow> Rows { get; private set; } = [];
+    public IReadOnlyList<SeriesOption> Metrics { get; private set; } = [];
+    public IReadOnlyList<TimelineEvent> Events { get; private set; } = [];
+    public string EventStatus { get; private set; } = "";
+    public string PageText => $"第 {_previous.Count + 1} 页";
+    public bool Empty => !Busy && Rows.Count == 0;
+    public bool SelectedVisible => Selected != null;
+    public bool HasMetrics => Metrics.Count > 0;
+    public bool NoMetrics => !HasMetrics;
+    public bool IsDemo => Selected?.Entry.Origin == "demo";
+    public string Heading => Selected is not { Entry: var entry } ? "" :
+        $"{entry.Start.ToLocalTime():yyyy-MM-dd   HH:mm:ss} – {entry.End?.ToLocalTime():HH:mm:ss}";
+    public string Caption => Selected is null ? "" :
+        $"{(IsDemo ? OfflineCase.Label : Selected.State)}   ·   {Selected.Entry.SampleCount:N0} 帧   ·   {Selected.Entry.IntervalMs / 1000d:0.##} s 间隔";
+
+    public TimelineRow? Selected
+    {
+        get => _selection;
+        set
+        {
+            if (_updating || value == null || !SetProperty(ref _selection, value)) return;
+            _ = RunAsync((db, token) => ReadSelectionAsync(db, value, token));
+        }
+    }
+
+    public SeriesOption? SelectedMetric
+    {
+        get => _series;
+        set
+        {
+            if (_updating || value == null || !SetProperty(ref _series, value)) return;
+            Publish(null);
+            _ = LoadRangeAsync(_focus);
+        }
+    }
+
+    public MetricHistory? History { get; private set; }
+    public int PointIndex => _pointIndex;
+    public HistoryPoint? Focused => History != null && _pointIndex >= 0 && _pointIndex < History.Points.Count
+        ? History.Points[_pointIndex] : null;
+    private string Format(double? value) => value is { } v && History != null
+        ? TelemetrySessionAnalyzer.FormatValue(v, History.Series.Unit) : "—";
+    public string Average => Format(History?.Average);
+    public string Maximum => Format(History?.Peak?.Value);
+    public string P95 => Format(History?.P95);
+    public string Missing => History?.MissingPercent is { } percent ? $"{percent:0.#}%" : "—";
+    public string SourceText => History == null ? "" :
+        $"{History.Valid:N0} / {History.Total:N0} 帧有效   ·   " +
+        (History.Sources.Count == 0 ? "无有效来源" : string.Join(" / ", History.Sources)) +
+        (History.Points.Count < History.Total ? $"   ·   图中 {History.Points.Count} 点" : "");
+    public string PointText => Focused is not { } point ? "暂无读数" :
+        $"{point.At.ToLocalTime():HH:mm:ss}   ·   {(point.Value.HasValue ? Format(point.Value) : "缺测")}   {point.Source}";
+    public string WindowText => History == null ? "" :
+        $"{History.From.ToLocalTime():HH:mm:ss} – {History.Until.AddTicks(-1).ToLocalTime():HH:mm:ss}";
+
+    public void FocusPoint(int index)
+    {
+        _pointIndex = History is { Points.Count: > 0 } h ? Math.Clamp(index, 0, h.Points.Count - 1) : -1;
+        OnPropertyChanged(nameof(PointIndex));
+        OnPropertyChanged(nameof(PointText));
+    }
+
+    public void FocusAt(DateTimeOffset time)
+    {
+        if (History is not { Points.Count: > 0 } h) { FocusPoint(-1); return; }
+        var best = 0;
+        for (var i = 1; i < h.Points.Count; i++)
+            if (Math.Abs(h.Points[i].At.UtcTicks - time.UtcTicks) < Math.Abs(h.Points[best].At.UtcTicks - time.UtcTicks))
+                best = i;
+        FocusPoint(best);
+    }
+
+    private void Publish(MetricHistory? history, DateTimeOffset? cursor = null)
+    {
+        History = history;
+        foreach (var name in new[] { nameof(History), nameof(Average), nameof(Maximum), nameof(P95),
+                     nameof(Missing), nameof(SourceText), nameof(WindowText) })
+            OnPropertyChanged(name);
+        FocusAt(cursor ?? history?.Peak?.At ?? history?.From ?? DateTimeOffset.UnixEpoch);
+    }
+
+    public void Deactivate() => _pending?.Cancel();
+
+    // 快速切换指标时，旧请求即使迟到也不能覆盖新曲线。
+    private async Task RunAsync(Func<SessionDatabase, CancellationToken, Task> action)
+    {
+        _pending?.Cancel();
+        using var request = new CancellationTokenSource();
+        _pending = request;
+        Busy = true;
+        Message = "";
+        try
+        {
+            var db = await Task.Run(() => _archive.Database, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (db == null) { Message = _archive.Warning ?? "历史库暂时不可用。"; return; }
+            await action(db, request.Token);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            ExceptionLogWriter.Write(error, "Timeline/query");
+            if (!request.IsCancellationRequested) Message = "读取或写入历史库失败，请检查空间、权限后重试。";
+        }
+        finally
+        {
+            if (_pending == request)
+            {
+                _pending = null;
+                Busy = false;
+            }
+        }
+    }
+
+    public Task RefreshAsync(bool reset = false, string? prefer = null) => RunAsync(
+        (db, token) => ReadPageAsync(db, token, reset, prefer));
+
+    private async Task ReadPageAsync(SessionDatabase db, CancellationToken token, bool reset = false, string? prefer = null)
+    {
+        if (!TryDate(FromDate, out var from) || !TryDate(UntilDate, out var last)
+            || last?.Year == 9999 || from > last)
+        {
+            Message = "日期请用 yyyy-MM-dd，结束日不能早于开始日。";
+            return;
+        }
+        if (reset) { _previous.Clear(); _cursor = null; }
+        DateTimeOffset? until = last == null ? null : new DateTimeOffset(last.Value.Date.AddDays(1));
+        var cursor = _cursor;
+        var result = await Task.Run(() => (Items: db.Page(from, until, cursor, PageSize + 1),
+            Usage: db.Usage()), token);
+        token.ThrowIfCancellationRequested();
+        _hasNext = result.Items.Count > PageSize;
+        var selectedId = prefer ?? Selected?.Entry.Id;
+        _updating = true;
+        Rows = result.Items.Take(PageSize).Select(e => new TimelineRow(e)).ToArray();
+        _selection = Rows.FirstOrDefault(r => r.Entry.Id == selectedId) ?? Rows.FirstOrDefault();
+        Capacity = $"历史库  {result.Usage.UsedBytes / 1048576d:0.0} / {result.Usage.CapacityBytes / 1048576} MiB";
+        OnPropertyChanged(nameof(Capacity));
+        OnPropertyChanged(nameof(Rows));
+        OnPropertyChanged(nameof(PageText));
+        OnPropertyChanged(nameof(Selected));
+        _updating = false;
+        await ReadSelectionAsync(db, _selection, token);
+    }
+
+    private static bool TryDate(string? text, out DateTimeOffset? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var date) || date.Year < 2) return false;
+        value = new DateTimeOffset(date);
+        return true;
+    }
+
+    private Task ChangePageAsync(bool next)
+    {
+        if (next && Rows.Count > 0 && _hasNext)
+        {
+            _previous.Push(_cursor);
+            _cursor = Rows[^1].Entry.Cursor;
+        }
+        else if (!next && _previous.Count > 0) _cursor = _previous.Pop();
+        else return Task.CompletedTask;
+        return RefreshAsync();
+    }
+
+    private async Task ReadSelectionAsync(SessionDatabase db, TimelineRow? row, CancellationToken token)
+    {
+        var keep = row?.Entry.Id == _lastId ? _series?.Metric : null;
+        _lastId = row?.Entry.Id;
+        _focus = null;
+        _updating = true;
+        _series = null;
+        Metrics = [];
+        Events = [];
+        EventStatus = "";
+        Publish(null);
+        RaiseSelection();
+        _updating = false;
+        if (row == null) return;
+
+        var id = row.Entry.Id;
+        var data = await Task.Run(() => (Metrics: db.ListMetrics(id), Evidence: db.LoadIncidents(id)), token);
+        token.ThrowIfCancellationRequested();
+        _updating = true;
+        Metrics = data.Metrics.Select(m => new SeriesOption(m, Name(m, data.Metrics))).ToArray();
+        _series = Metrics.FirstOrDefault(m => m.Metric == keep)
+            ?? Metrics.FirstOrDefault(m => m.Metric.Metric == TelemetryMetricKey.GpuCoreUtilization.Value)
+            ?? Metrics.FirstOrDefault();
+        Events = data.Evidence?.Incidents.Select(i => new TimelineEvent(i)).ToArray() ?? [];
+        EventStatus = data.Evidence switch
+        {
+            null => "本次录制没有采集系统事件。",
+            { QueryStatus: not IncidentQueryStatus.Success } or { MayBeTruncated: true } => "事件查询不完整，未记录的事件无法排除。",
+            _ when Events.Count == 0 => "查询窗口内没有匹配事件。",
+            _ => "时间相近仅表示相关，不能单独证明故障原因。"
+        };
+        RaiseSelection();
+        _updating = false;
+        await ReadRangeAsync(db, null, token);
+    }
+
+    private static string Name(MetricSeries m, IReadOnlyList<MetricSeries> all)
+    {
+        var device = m.Kind switch
+        {
+            TelemetryDeviceKind.Cpu => "CPU",
+            TelemetryDeviceKind.Gpu => "GPU",
+            TelemetryDeviceKind.Memory => "内存",
+            _ => m.Name
+        };
+        if (all.Any(n => n != m && n.Kind == m.Kind && n.Metric == m.Metric))
+            device += " · " + m.DeviceKey;
+        return device + "  " + SessionsViewModel.MetricLabel(m.Metric);
+    }
+
+    private void RaiseSelection()
+    {
+        foreach (var name in new[] { nameof(Heading), nameof(Caption), nameof(SelectedVisible), nameof(IsDemo),
+                     nameof(Metrics), nameof(SelectedMetric), nameof(Events), nameof(EventStatus),
+                     nameof(HasMetrics), nameof(NoMetrics) }) OnPropertyChanged(name);
+    }
+
+    private Task LoadRangeAsync(DateTimeOffset? center) =>
+        RunAsync((db, token) => ReadRangeAsync(db, center, token));
+
+    private async Task ReadRangeAsync(SessionDatabase db, DateTimeOffset? center, CancellationToken token)
+    {
+        if (Selected?.Entry is not { } entry || SelectedMetric is not { } option) return;
+        var start = entry.Start;
+        var end = (entry.End ?? start).AddTicks(1);
+        if (center is { } point)
+        {
+            if (point.AddSeconds(-30) > start) start = point.AddSeconds(-30);
+            if (point.AddSeconds(30) < end) end = point.AddSeconds(30).AddTicks(1);
+            if (start >= end) { Message = "该事件在录制区间之外，没有对应采样。"; return; }
+        }
+        var history = await Task.Run(() => db.Range(entry.Id, option.Metric, start, end, cancellation: token), token);
+        token.ThrowIfCancellationRequested();
+        _focus = center;
+        Publish(history, center ?? Events.FirstOrDefault()?.Incident.OccurredAtUtc);
+    }
+
+    private async Task ShowDemoAsync(SessionDatabase db, CancellationToken token)
+    {
+        await Task.Run(() => OfflineCase.Seed(db), token);
+        token.ThrowIfCancellationRequested();
+        // 固定日期演示数据可能落在真实会话的第 20 页以外。直接定位到示例所在的本地日。
+        var date = OfflineCase.Start.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        FromDate = UntilDate = date;
+        OnPropertyChanged(nameof(FromDate));
+        OnPropertyChanged(nameof(UntilDate));
+        await ReadPageAsync(db, token, true, OfflineCase.Id);
+    }
+
+    private async Task ImportAsync(SessionDatabase db, CancellationToken token)
+    {
+        var result = await Task.Run(() => _archive.ImportLegacy(token), token);
+        token.ThrowIfCancellationRequested();
+        await ReadPageAsync(db, token, true);
+        Message = $"已导入 {result.Imported} 份遥测与事件，跳过 {result.Skipped} 份，失败 {result.Failed} 份。旧文件保留，AI 报告需重新生成。";
+    }
+
+    private async Task CleanupAsync(SessionDatabase db, CancellationToken token)
+    {
+        var ids = await Task.Run(() => db.Expired(DateTimeOffset.UtcNow.AddDays(-30)), token);
+        token.ThrowIfCancellationRequested();
+        if (ids.Count == 0) { Message = "没有超过 30 天的已结束会话。"; return; }
+        if (!_dialogs.Confirm("清理历史库", $"删除 30 天以前结束的 {ids.Count} 份库内录制、关联报告和语音缓存？旧版源文件会保留。操作无法撤销。")) return;
+        var deleted = await Task.Run(() => _archive.DeleteIndexed(ids), token);
+        token.ThrowIfCancellationRequested();
+        await ReadPageAsync(db, token, true);
+        Message = $"已清理 {deleted} 份录制，释放的数据库页将用于后续写入。";
+    }
+}

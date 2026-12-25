@@ -9,21 +9,21 @@
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
 
         <Style x:Key="HardwareGroupTitleStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#ECFAFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="HardwareFieldLabelStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#A9D9E9"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
 
         <Style x:Key="HardwareFieldValueStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
@@ -31,20 +31,20 @@
         </Style>
 
         <Style x:Key="HardwareFieldRowStyle" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#14FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="Padding" Value="0,8"/>
         </Style>
 
-        <Style x:Key="HardwareSpecGroupStyle" TargetType="Border">
-            <Setter Property="Background" Value="#08FFFFFF"/>
+        <Style x:Key="HardwareSpecGroupStyle" TargetType="Border" BasedOn="{StaticResource ToolCardStyle}">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundLightBrush}"/>
             <Setter Property="Padding" Value="15,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
 
-        <Style x:Key="SensorGroupStyle" TargetType="Border">
-            <Setter Property="Background" Value="#0CFFFFFF"/>
-            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+        <Style x:Key="SensorGroupStyle" TargetType="Border" BasedOn="{StaticResource ToolCardStyle}">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="Padding" Value="14,13"/>
             <Setter Property="Margin" Value="0,0,0,9"/>
@@ -56,10 +56,10 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Label}" Foreground="#B4DEEB"
-                           FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource SecondaryTextBrush}"
+                           FontSize="12" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Text="{Binding Value}"
-                           Foreground="White" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="14" FontWeight="SemiBold"
                            Margin="16,0,0,0" VerticalAlignment="Center"/>
             </Grid>
         </DataTemplate>
@@ -77,8 +77,8 @@
                         <Style TargetType="TextBlock" BasedOn="{StaticResource HardwareFieldValueStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSecondary}" Value="True">
-                                    <Setter Property="Foreground" Value="#9CCFE0"/>
-                                    <Setter Property="FontSize" Value="11"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
+                                    <Setter Property="FontSize" Value="12"/>
                                     <Setter Property="FontWeight" Value="Normal"/>
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Label}" Value="">
@@ -93,9 +93,9 @@
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type viewModels:InventoryDisplayCardViewModel}">
-            <Border Background="#08FFFFFF" Padding="12,10" Margin="0,0,0,8">
+            <Border Background="{DynamicResource CardBackgroundLightBrush}" Padding="12,10" Margin="0,0,0,8">
                 <StackPanel>
-                    <TextBlock Text="{Binding Title}" Foreground="#D9F7FF"
+                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource PrimaryTextBrush}"
                                FontSize="12" FontWeight="SemiBold" Margin="0,0,0,2"
                                Visibility="{Binding HasTitle, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     <ItemsControl ItemsSource="{Binding Rows}"/>
@@ -111,7 +111,7 @@
                             <ColumnDefinition Width="3"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Background="#70DDF5"/>
+                        <Border Background="{DynamicResource AccentBrush}"/>
                         <TextBlock Grid.Column="1" Text="{Binding Title}"
                                    Style="{StaticResource HardwareGroupTitleStyle}"
                                    Margin="9,0,0,0"/>
@@ -125,19 +125,19 @@
         <Style x:Key="DataSourceGlyphStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="#6FA9C1"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Ready">
-                    <Setter Property="Foreground" Value="#A9F2D0"/>
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Degraded">
-                    <Setter Property="Foreground" Value="#FFE08A"/>
+                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusKind}" Value="NeedsConfiguration">
-                    <Setter Property="Foreground" Value="#FFE08A"/>
+                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Error">
-                    <Setter Property="Foreground" Value="#FFD1D1"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -145,7 +145,7 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto"
                   HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="28,24,28,28">
+        <Grid Margin="26,22,26,26">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -174,10 +174,10 @@
                                 Padding="18,8" MinWidth="132"/>
                     </StackPanel>
                     <TextBlock Text="{Binding AutoRefreshSummary}"
-                               Foreground="#A9D9E9" FontSize="10"
+                               Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
                                HorizontalAlignment="Right" Margin="0,5,0,0"/>
                                 <TextBlock Text="{Binding SensorCapturedAt, StringFormat=采集时间：{0}}"
-                                           Foreground="#7FB6CB" FontSize="9"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="9"
                                            HorizontalAlignment="Right" Margin="0,2,0,0"/>
                 </StackPanel>
             </Grid>
@@ -189,7 +189,7 @@
                     <ColumnDefinition Width="0.88*" MinWidth="280"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="#0DFFFFFF" Padding="19,17,19,10">
+                <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Padding="19,17,19,10">
                     <StackPanel>
                         <Grid Margin="0,0,0,13">
                             <Grid.ColumnDefinitions>
@@ -198,10 +198,10 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="详细硬件规格" Style="{StaticResource SectionTitleStyle}"/>
-                            <Border Grid.Column="1" Height="1" Background="#20FFFFFF"
+                            <Border Grid.Column="1" Height="1" Background="{DynamicResource NavigationHoverBrush}"
                                     Margin="14,0" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="2" Text="Windows WMI"
-                                       Foreground="#9FD9EA" FontSize="10"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
                                        VerticalAlignment="Center"/>
                         </Grid>
 
@@ -228,7 +228,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="CPU"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -279,7 +279,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="GPU"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -306,7 +306,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="主板"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -341,7 +341,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="内存"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -393,7 +393,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="磁盘"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -418,7 +418,7 @@
                                         <ColumnDefinition Width="3"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Border Background="#70DDF5"/>
+                                    <Border Background="{DynamicResource AccentBrush}"/>
                                     <TextBlock Grid.Column="1" Text="操作系统"
                                                Style="{StaticResource HardwareGroupTitleStyle}"
                                                Margin="9,0,0,0"/>
@@ -455,13 +455,13 @@
                         </Border>
 
                         <TextBlock Text="{Binding DetectedAt, StringFormat=静态规格检测时间：{0}}"
-                                   Foreground="#92CDDF" FontSize="10"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
                                    HorizontalAlignment="Right" Margin="0,0,2,2"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="2" Background="#12FFFFFF"
+                <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}"
                         Padding="18,17" VerticalAlignment="Top">
                     <StackPanel>
                         <Grid Margin="0,0,0,13">
@@ -472,20 +472,20 @@
                             <StackPanel>
                                 <TextBlock Text="实时状态" Style="{StaticResource SectionTitleStyle}"/>
                                 <TextBlock Text="{Binding SensorStatus}"
-                                           Foreground="#B5E3F0" FontSize="10"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
                                            TextWrapping="Wrap" Margin="0,4,10,0"/>
                             </StackPanel>
                             <Ellipse Grid.Column="1" Width="9" Height="9"
                                      VerticalAlignment="Top" Margin="8,5,0,0">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="#6FA9C1"/>
+                                        <Setter Property="Fill" Value="{DynamicResource MutedTextBrush}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsSensorRefreshing}" Value="True">
-                                                <Setter Property="Fill" Value="#FFE08A"/>
+                                                <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HasLiveCards}" Value="True">
-                                                <Setter Property="Fill" Value="#A9F2D0"/>
+                                                <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -494,17 +494,17 @@
                         </Grid>
 
                         <!-- V2-M1 数据源状态（紧凑区） -->
-                        <Border Background="#08FFFFFF" Padding="13,10" Margin="0,0,0,9"
+                        <Border Background="{DynamicResource CardBackgroundLightBrush}" Padding="13,10" Margin="0,0,0,9"
                                 Visibility="{Binding HasDataSources, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,6">
-                                    <TextBlock Text="数据源" Foreground="#9FD9EA"
-                                               FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="数据源" Foreground="{DynamicResource SecondaryTextBrush}"
+                                               FontSize="12" FontWeight="SemiBold"/>
                                     <Button Content="查看数据源详情"
                                             Click="OnShowDataSourcesDetail"
                                             HorizontalAlignment="Right"
                                             Background="Transparent" BorderThickness="0"
-                                            Foreground="#7FB6CB" FontSize="10" Cursor="Hand"/>
+                                            Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Cursor="Hand"/>
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding DataSources}">
                                     <ItemsControl.ItemTemplate>
@@ -513,11 +513,11 @@
                                                 <TextBlock Text="{Binding StatusGlyph}"
                                                            Style="{StaticResource DataSourceGlyphStyle}"/>
                                                 <TextBlock Text="{Binding SourceName}"
-                                                           Foreground="#ECFAFF" FontSize="11"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                            FontWeight="SemiBold" Margin="8,0,0,0"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding DetailLine}"
-                                                           Foreground="#A9D9E9" FontSize="10"
+                                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
                                                            TextTrimming="CharacterEllipsis"
                                                            MaxWidth="190" Margin="10,0,0,0"
                                                            VerticalAlignment="Center"
@@ -539,7 +539,7 @@
                                     <Border Style="{StaticResource SensorGroupStyle}">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Title}"
-                                                       Foreground="#D9F7FF" FontSize="12"
+                                                       Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                        FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <ItemsControl ItemsSource="{Binding Meters}">
                                                 <ItemsControl.ItemTemplate>
@@ -547,10 +547,10 @@
                                                         <StackPanel Margin="0,4,0,2">
                                                             <Grid>
                                                                 <TextBlock Text="{Binding Label}"
-                                                                           Foreground="#B4DEEB" FontSize="11"/>
+                                                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
                                                                 <TextBlock Text="{Binding CurrentText}"
                                                                            HorizontalAlignment="Right"
-                                                                           Foreground="White" FontSize="12"
+                                                                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                                            FontWeight="SemiBold"/>
                                                             </Grid>
                                                             <controls:LiveMetricMeter
@@ -561,7 +561,7 @@
                                                                 ScaleMax="{Binding ScaleMax}"
                                                                 Height="12" Margin="0,3,0,0"/>
                                                             <TextBlock HorizontalAlignment="Right" FontSize="9"
-                                                                       Foreground="#A9D9E9" Margin="0,2,0,0"
+                                                                       Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0"
                                                                        ToolTip="低/高值为本次实时监测期间 AIGeekTuner 观察到的范围。">
                                                                 <Run Text="低 "/><Run Text="{Binding LowText, Mode=OneWay}"/><Run Text="  高 "/><Run Text="{Binding HighText, Mode=OneWay}"/>
                                                             </TextBlock>
@@ -574,13 +574,13 @@
                                                     <DataTemplate>
                                                         <Grid Margin="0,3,0,0">
                                                             <TextBlock Text="{Binding Label}"
-                                                                       Foreground="#B4DEEB" FontSize="11"/>
+                                                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
                                                             <StackPanel Orientation="Horizontal"
                                                                         HorizontalAlignment="Right">
                                                                 <TextBlock Text="{Binding Current}"
-                                                                           Foreground="White" FontSize="12"
+                                                                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                                            FontWeight="SemiBold"/>
-                                                                <TextBlock FontSize="9" Foreground="#A9D9E9"
+                                                                <TextBlock FontSize="9" Foreground="{DynamicResource MutedTextBrush}"
                                                                            VerticalAlignment="Bottom" Margin="6,0,0,1"
                                                                            ToolTip="低/高值为本次实时监测期间 AIGeekTuner 观察到的范围。">
                                                                     <Run Text="低 "/><Run Text="{Binding Low, Mode=OneWay}"/><Run Text="  高 "/><Run Text="{Binding High, Mode=OneWay}"/>
@@ -594,7 +594,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding}"
-                                                                   Foreground="#A9D9E9" FontSize="10"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
                                                                    Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
@@ -606,7 +606,7 @@
                         </ItemsControl>
 
 
-                        <Border Background="#0CFFFFFF" Padding="18,24"
+                        <Border Background="{DynamicResource CardBackgroundBrush}" Padding="18,24"
                                 MinHeight="170">
                             <Border.Style>
                                 <Style TargetType="Border">
@@ -619,22 +619,22 @@
                                 </Style>
                             </Border.Style>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="◌" Foreground="#A9D9E9" FontSize="25"
+                                <TextBlock Text="◌" Foreground="{DynamicResource MutedTextBrush}" FontSize="25"
                                            HorizontalAlignment="Center"/>
                                 <TextBlock Text="暂无实时遥测数据。"
-                                           Foreground="White" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"
                                            TextAlignment="Center" Margin="0,10,0,0"/>
                                 <TextBlock Text="请确认 HWiNFO / AIDA64 数据源运行中；静态硬件规格不受影响。"
-                                           Foreground="#A9D9E9" FontSize="10"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
                                            HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="#09FFFFFF" BorderBrush="#16FFFFFF"
+                        <Border Background="{DynamicResource CardBackgroundLightBrush}" BorderBrush="{DynamicResource PanelBorderBrush}"
                                 BorderThickness="0,1,0,0" Padding="0,12,0,0"
                                 Margin="0,11,0,0">
                             <TextBlock Text="部分传感器可能需要管理员权限才能读取；未读取到的字段不会使用默认值填充。"
-                                       Foreground="#A9D9E9" FontSize="10"
+                                       Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
                                        TextWrapping="Wrap" LineHeight="16"/>
                         </Border>
                     </StackPanel>

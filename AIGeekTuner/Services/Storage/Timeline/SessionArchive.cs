@@ -191,7 +191,7 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
             cancellation.ThrowIfCancellationRequested();
             try
             {
-                if (db.Contains(item.Id)) { skipped++; continue; }
+                if (db.Contains(item.Id) || SessionAnalysis.OfflineCase.IsDemo(item.Id)) { skipped++; continue; }
                 var session = _files.Load(item.Id) ?? throw new InvalidDataException();
                 if (session.Status == RecordingStatus.Recording || session.CompletedAtUtc == null
                     || session.Samples is null || session.Events is null

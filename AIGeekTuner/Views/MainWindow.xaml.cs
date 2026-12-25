@@ -50,6 +50,7 @@ namespace AIGeekTuner
         private readonly ITelemetryHub _telemetryHub;
         private readonly ITelemetryRecordingService _recordingService;
         private readonly SessionsViewModel _sessionsViewModel;
+        private readonly TimelineViewModel _timeline;
         private readonly LiveTelemetryCoordinator _liveTelemetryCoordinator;
         private readonly IDiagnosisService _diagnosisService;
         private readonly IDiagnosisHistoryService _diagnosisHistoryService;
@@ -83,6 +84,7 @@ namespace AIGeekTuner
             _normalWidth = Width;
             _normalHeight = Height;
             UpdateCaptionGlyphs();
+            SetThemeLabel();
 
             var applicationDataPaths = ApplicationDataPaths.Default;
             _httpClient = ProviderHttpClient.Create();
@@ -264,13 +266,28 @@ namespace AIGeekTuner
                 safetyService);
 
             _navigationService = new FrameNavigationService(MainFrame, CreatePage);
+            _timeline = new TimelineViewModel(sessionStore, _confirmationDialogService,
+                id => _navigationService.NavigateTo(AppPage.Sessions, id));
             var mainWindowViewModel = new MainWindowViewModel(_navigationService);
             DataContext = mainWindowViewModel;
             // Route startup through the same command path as sidebar navigation so
             // CurrentPageName/CurrentPageDisplayName are initialized for the caption.
-            mainWindowViewModel.ShowDashboardCommand.Execute(null);
+            if (ApplicationDataPaths.IsDemoLaunch)
+                _navigationService.NavigateTo(AppPage.Timeline, true);
+            else
+                mainWindowViewModel.ShowDashboardCommand.Execute(null);
             StartupBreadcrumbLogger.Write("DASHBOARD_NAVIGATED");
             StartupBreadcrumbLogger.Write("MAINWINDOW_CTOR_END");
+        }
+
+        private void SetThemeLabel() =>
+            ThemeToggle.Content = Themes.Appearance.IsDark ? "切换到浅色主题" : "切换到深色主题";
+
+        private async void ThemeToggle_Click(object sender, RoutedEventArgs e)
+        {
+            ThemeToggle.IsEnabled = false;
+            try { await Themes.Appearance.ToggleAsync(); }
+            finally { SetThemeLabel(); ThemeToggle.IsEnabled = true; }
         }
 
         private void MinimizeButton_Click(object sender, RoutedEventArgs e) =>
@@ -463,9 +480,13 @@ namespace AIGeekTuner
                         _reportExportService,
                         _latestDiagnosisState)
                 },
+                AppPage.Timeline => new TimelinePage
+                {
+                    DataContext = _timeline, StartWithDemo = parameter is true
+                },
                 AppPage.Sessions => new SessionsPage
                 {
-                    DataContext = _sessionsViewModel
+                    DataContext = _sessionsViewModel, RequestedId = parameter as string
                 },
                 AppPage.Settings => new SettingsPage
                 {

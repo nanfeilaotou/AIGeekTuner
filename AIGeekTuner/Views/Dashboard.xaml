@@ -3,7 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Title="Dashboard" Background="Transparent">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="28,24,28,28">
+        <Grid Margin="26,22,26,26">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -42,7 +42,7 @@
                         <TextBlock Text="{Binding Hardware.UptimeDisplay}" Style="{StaticResource InfoValueStyle}"
                                    FontSize="15" Margin="0,8,0,0"/>
                         <TextBlock Text="{Binding Hardware.LastBootDisplay}" Foreground="{DynamicResource MutedTextBrush}"
-                                   FontSize="11" Margin="0,5,0,0"/>
+                                   FontSize="12" Margin="0,5,0,0"/>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -76,7 +76,7 @@
                                             <ColumnDefinition Width="150"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.ColumnSpan="2" BorderBrush="#4D9BDD" BorderThickness="0,0,0,1"/>
+                                        <Border Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1"/>
                                         <TextBlock Text="{Binding Label}"
                                                    Foreground="{DynamicResource AccentBrush}"
                                                    FontWeight="SemiBold" Margin="0,14"
@@ -114,15 +114,15 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Row="0" Grid.ColumnSpan="2" BorderBrush="#4D9BDD" BorderThickness="0,0,0,1"/>
+                            <Border Grid.Row="0" Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1"/>
                             <TextBlock Grid.Row="0" Text="CPU" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,14"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Hardware.CpuName}" Style="{StaticResource InfoValueStyle}" Margin="0,14"/>
 
-                            <Border Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="#4D9BDD" BorderThickness="0,0,0,1"/>
+                            <Border Grid.Row="1" Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1"/>
                             <TextBlock Grid.Row="1" Text="GPU" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,14"/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Hardware.GpuNames}" Style="{StaticResource InfoValueStyle}" Margin="0,14"/>
 
-                            <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="#4D9BDD" BorderThickness="0,0,0,1"/>
+                            <Border Grid.Row="2" Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1"/>
                             <TextBlock Grid.Row="2" Text="Memory" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,14"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource InfoValueStyle}" Margin="0,14">
                                 <Run Text="{Binding Hardware.MemoryCapacity, Mode=OneWay}"/><Run Text="  ·  "/>
@@ -130,7 +130,7 @@
                                 <Run Text="{Binding Hardware.MemorySpeeds, Mode=OneWay}"/>
                             </TextBlock>
 
-                            <Border Grid.Row="3" Grid.ColumnSpan="2" BorderBrush="#4D9BDD" BorderThickness="0,0,0,1"/>
+                            <Border Grid.Row="3" Grid.ColumnSpan="2" BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,0,1"/>
                             <TextBlock Grid.Row="3" Text="Motherboard" Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" Margin="0,14"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Hardware.Motherboard}" Style="{StaticResource InfoValueStyle}" Margin="0,14"/>
 

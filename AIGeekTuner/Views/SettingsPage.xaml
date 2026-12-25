@@ -9,36 +9,36 @@
         <Style x:Key="SettingsCardStyle" TargetType="Border"
                BasedOn="{StaticResource ToolCardStyle}">
             <Setter Property="Padding" Value="20"/>
-            <Setter Property="Background" Value="#12FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}"/>
         </Style>
 
         <Style x:Key="SettingsRowStyle" TargetType="Border">
-            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="0,0,0,1"/>
             <Setter Property="Padding" Value="0,11"/>
         </Style>
 
         <Style x:Key="SettingsValueStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
         <Style x:Key="SettingsHintStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#ABDCEA"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="LineHeight" Value="17"/>
         </Style>
 
         <!-- 输入框：沿用诊断页输入的配色语言，仅调整内边距适配行高 -->
         <Style x:Key="SettingsInputStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="#A62678A3"/>
-            <Setter Property="Foreground" Value="#F4FCFF"/>
-            <Setter Property="CaretBrush" Value="White"/>
-            <Setter Property="SelectionBrush" Value="#608CDFF1"/>
-            <Setter Property="BorderBrush" Value="#48B8E6F5"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8,5"/>
             <Setter Property="FontSize" Value="13"/>
@@ -46,8 +46,8 @@
             <Setter Property="MinHeight" Value="34"/>
             <Style.Triggers>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter Property="BorderBrush" Value="#B6EEFBFF"/>
-                    <Setter Property="Background" Value="#B52A759C"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                    <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
                 </Trigger>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Opacity" Value="0.62"/>
@@ -55,129 +55,26 @@
             </Style.Triggers>
         </Style>
 
-        <!-- 可编辑模型下拉：紧凑深色模板（仅覆盖此页），支持手输/下拉/键盘 -->
-        <Style x:Key="ModelComboStyle" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#F4FCFF"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="IsEditable" Value="True"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="MinHeight" Value="34"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ComboBox">
-                        <Grid>
-                            <ToggleButton x:Name="ToggleButton"
-                                          Focusable="False"
-                                          ClickMode="Press"
-                                          Background="#A62678A3"
-                                          BorderBrush="#48B8E6F5"
-                                          BorderThickness="1"
-                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-                                <ToggleButton.Template>
-                                    <ControlTemplate TargetType="ToggleButton">
-                                        <Border x:Name="Root"
-                                                Background="{TemplateBinding Background}"
-                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                BorderThickness="{TemplateBinding BorderThickness}"
-                                                CornerRadius="2">
-                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                  Margin="0,0,10,0" Data="M0,0 L4,4 8,0 Z"
-                                                  Fill="#BEE7F5"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Root" Property="Background" Value="#B52A759C"/>
-                                                <Setter TargetName="Root" Property="BorderBrush" Value="#B6EEFBFF"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </ToggleButton.Template>
-                            </ToggleButton>
-
-                            <!-- 非编辑态（selection-only）的选中内容展示：
-                                 默认模板靠它显示 SelectedItem/DisplayMemberPath 结果；
-                                 旧模板缺失导致闭合状态永远空白（V2-M5.1A.1 修复）。 -->
-                            <ContentPresenter x:Name="ContentSite"
-                                              IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                                              ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
-                                              Margin="8,0,26,0"
-                                              VerticalAlignment="Center"
-                                              TextElement.Foreground="#F4FCFF"
-                                              TextElement.FontSize="13"/>
-
-                            <TextBox x:Name="PART_EditableTextBox"
-                                     Margin="6,4,26,4"
-                                     Background="Transparent"
-                                     Foreground="#F4FCFF"
-                                     CaretBrush="White"
-                                     BorderThickness="0"
-                                     VerticalAlignment="Center"
-                                     Visibility="Collapsed"/>
-
-                            <Popup x:Name="Popup"
-                                   Placement="Bottom"
-                                   AllowsTransparency="True"
-                                   IsOpen="{TemplateBinding IsDropDownOpen}"
-                                   PopupAnimation="Fade">
-                                <Border Background="#123B63"
-                                        BorderBrush="#48B8E6F5"
-                                        BorderThickness="1"
-                                        CornerRadius="2"
-                                        MinWidth="{TemplateBinding ActualWidth}"
-                                        MaxHeight="220">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                        <ItemsPresenter/>
-                                    </ScrollViewer>
-                                </Border>
-                            </Popup>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsEditable" Value="True">
-                                <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
-                                <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="ItemContainerStyle">
-                <Setter.Value>
-                    <Style TargetType="ComboBoxItem">
-                        <Setter Property="Foreground" Value="#F4FCFF"/>
-                        <Setter Property="Padding" Value="10,7"/>
-                        <Setter Property="Background" Value="#123B63"/>
-                        <Style.Triggers>
-                            <Trigger Property="IsHighlighted" Value="True">
-                                <Setter Property="Background" Value="#2A759C"/>
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <Style x:Key="StatusTextStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="Foreground" Value="#C6EEFA"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Success">
-                    <Setter Property="Foreground" Value="#A9F2D0"/>
+                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Warning">
-                    <Setter Property="Foreground" Value="#FFE08A"/>
+                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding StatusKind}" Value="Error">
-                    <Setter Property="Foreground" Value="#FFD1D1"/>
+                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="SettingsToggleStyle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="#245A8E"/>
-            <Setter Property="Foreground" Value="#C6EEFA"/>
+            <Setter Property="Background" Value="{DynamicResource SwitchTrackBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Template">
@@ -188,7 +85,7 @@
                                     HorizontalAlignment="Left" VerticalAlignment="Center"
                                     CornerRadius="11" Background="{TemplateBinding Background}">
                                 <Ellipse x:Name="Thumb" Width="16" Height="16"
-                                         Fill="White" Margin="3"
+                                         Fill="{DynamicResource SwitchThumbBrush}" Margin="3"
                                          HorizontalAlignment="Left"/>
                             </Border>
                             <TextBlock x:Name="StateText" Text="关闭"
@@ -198,10 +95,10 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="#67D6ED"/>
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource ActionBrush}"/>
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="StateText" Property="Text" Value="开启"/>
-                                <Setter TargetName="StateText" Property="Foreground" Value="#A9F2D0"/>
+                                <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Track" Property="Opacity" Value="0.88"/>
@@ -220,7 +117,7 @@
                   HorizontalScrollBarVisibility="Disabled"
                   LostKeyboardFocus="SettingsInput_LostKeyboardFocus"
                   PreviewKeyDown="SettingsInput_PreviewKeyDown">
-        <Grid Margin="28,24,28,28">
+        <Grid Margin="26,22,26,26">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -260,7 +157,7 @@
                                            VerticalAlignment="Center"/>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                                     <TextBlock Text="● 当前正在使用"
-                                               Foreground="#7BE8A8" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource SuccessBrush}" FontSize="12" FontWeight="Bold"
                                                VerticalAlignment="Center" Margin="0,0,8,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
@@ -328,21 +225,21 @@
                                         Padding="12,6" Margin="0,0,8,0"
                                         ToolTip="从预设新建 Provider 草稿">
                                     <Button.ContextMenu>
-                                        <ContextMenu Background="#123B63" BorderBrush="#48B8E6F5">
+                                        <ContextMenu Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}">
                                             <MenuItem Header="Ollama"
                                                       Command="{Binding Providers.CreateOllamaProviderCommand}"
-                                                      Foreground="#F4FCFF"/>
+                                                      Foreground="{DynamicResource PrimaryTextBrush}"/>
                                             <MenuItem Header="LM Studio"
                                                       Command="{Binding Providers.CreateLmStudioProviderCommand}"
-                                                      Foreground="#F4FCFF"/>
+                                                      Foreground="{DynamicResource PrimaryTextBrush}"/>
                                             <MenuItem Header="自定义 OpenAI Compatible"
                                                       Command="{Binding Providers.CreateCustomProviderCommand}"
-                                                      Foreground="#F4FCFF"/>
+                                                      Foreground="{DynamicResource PrimaryTextBrush}"/>
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                 </Button>
                                 <TextBlock Grid.Column="3" Text="有未保存更改"
-                                           Foreground="#FFE08A" FontSize="12"
+                                           Foreground="{DynamicResource WarningBrush}" FontSize="12"
                                            VerticalAlignment="Center" Margin="0,0,10,0">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
@@ -430,8 +327,8 @@
                                                 Padding="12,6"/>
                                     </Grid>
                                     <PasswordBox x:Name="ProviderApiKeyBox"
-                                                 Background="#A62678A3" Foreground="#F4FCFF"
-                                                 CaretBrush="White" BorderBrush="#48B8E6F5"
+                                                 Background="{DynamicResource InputBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                                 CaretBrush="{DynamicResource PrimaryTextBrush}" BorderBrush="{DynamicResource ControlBorderBrush}"
                                                  BorderThickness="1" Padding="8,5" MinHeight="34"
                                                  Margin="150,8,0,0"
                                                  Visibility="{Binding Providers.IsKeyEditorVisible, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -504,7 +401,7 @@
                             </Border>
 
                             <Expander x:Name="AdvancedExpander"
-                                      Margin="0,8,0,0" Header="高级设置" Foreground="#ABDCEA" FontSize="12">
+                                      Margin="0,8,0,0" Header="高级设置" Foreground="{DynamicResource MutedTextBrush}" FontSize="12">
                                 <StackPanel Margin="0,6,0,0">
                                     <Border Style="{StaticResource SettingsRowStyle}">
                                         <StackPanel>
@@ -592,7 +489,7 @@
                             <TextBox Grid.Column="1"
                                      Style="{StaticResource SettingsInputStyle}"
                                      Text="{Binding TimeoutSecondsText, UpdateSourceTrigger=PropertyChanged}"/>
-                            <TextBlock Grid.Column="2" Text="秒" Foreground="#ABDCEA"
+                            <TextBlock Grid.Column="2" Text="秒" Foreground="{DynamicResource MutedTextBrush}"
                                        VerticalAlignment="Center" Margin="10,0,0,0"/>
                         </Grid>
                     </Border>
@@ -609,7 +506,7 @@
                                 <TextBox Grid.Column="1"
                                          Style="{StaticResource SettingsInputStyle}"
                                          Text="{Binding MaxLogLengthText, UpdateSourceTrigger=PropertyChanged}"/>
-                                <TextBlock Grid.Column="2" Text="字符" Foreground="#ABDCEA"
+                                <TextBlock Grid.Column="2" Text="字符" Foreground="{DynamicResource MutedTextBrush}"
                                            VerticalAlignment="Center" Margin="10,0,0,0"/>
                             </Grid>
                             <TextBlock Text="发送给 AI 分析的最大日志文本长度（超出部分保留开头与结尾）。文件大小限制与此无关。"
@@ -731,30 +628,30 @@
                                                    FontSize="12" VerticalAlignment="Center">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="#6FA9C1"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}"/>
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding StatusKind}" Value="Ready">
-                                                            <Setter Property="Foreground" Value="#A9F2D0"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding StatusKind}" Value="Degraded">
-                                                            <Setter Property="Foreground" Value="#FFE08A"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding StatusKind}" Value="NeedsConfiguration">
-                                                            <Setter Property="Foreground" Value="#FFE08A"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
                                                         </DataTrigger>
                                                         <DataTrigger Binding="{Binding StatusKind}" Value="Error">
-                                                            <Setter Property="Foreground" Value="#FFD1D1"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
                                         <TextBlock Text="{Binding SourceName}"
-                                                   Foreground="#ECFAFF" FontSize="12"
+                                                   Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                    FontWeight="SemiBold" Margin="9,0,0,0"
                                                    VerticalAlignment="Center"/>
                                         <TextBlock Text="{Binding DetailLine}"
-                                                   Foreground="#ABDCEA" FontSize="11"
+                                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                                    TextWrapping="Wrap" Margin="14,0,0,0"
                                                    VerticalAlignment="Center" MaxWidth="430"/>
                                     </StackPanel>
@@ -796,7 +693,7 @@
                             <TextBlock Text="本地数据目录" Style="{StaticResource InfoLabelStyle}" Margin="0,0,0,4"/>
                             <TextBlock Text="{Binding LocalDataDirectory}"
                                        Style="{StaticResource SettingsValueStyle}"
-                                       FontFamily="Consolas" FontSize="11"/>
+                                       FontFamily="Consolas" FontSize="12"/>
                             <Button Content="打开本地数据目录"
                                     Command="{Binding OpenDataDirectoryCommand}"
                                     Style="{StaticResource SecondaryButtonStyle}"
@@ -821,10 +718,10 @@
                         <StackPanel>
                             <Grid>
                                 <TextBlock Text="关于软件" Style="{StaticResource SectionTitleStyle}"/>
-                                <Border HorizontalAlignment="Right" Background="#1BFFFFFF"
+                                <Border HorizontalAlignment="Right" Background="{DynamicResource CardBackgroundBrush}"
                                         Padding="9,4" VerticalAlignment="Top">
                                     <TextBlock Text="{x:Static diagnostics:ApplicationVersionInfo.DisplayText}"
-                                               Foreground="#DDF8FF" FontWeight="Bold"/>
+                                               Foreground="{DynamicResource SecondaryTextBrush}" FontWeight="Bold"/>
                                 </Border>
                             </Grid>
                             <TextBlock Text="AI PC 硬件故障辅助诊断工具。硬件采集与 SafetyGuard 在本机完成；若使用云端 AI Provider，诊断上下文将发送至所配置的 Provider。"

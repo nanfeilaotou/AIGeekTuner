@@ -1,0 +1,34 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F5F7F9"/>
+    <SolidColorBrush x:Key="ShellBackgroundBrush" Color="#EDF1F4"/>
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="CardBackgroundLightBrush" Color="#F3F6F8"/>
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#DCE3E8"/>
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#C7D1D9"/>
+    <SolidColorBrush x:Key="NavigationHoverBrush" Color="#E0E7EB"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#D5EDE8"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#006B60"/>
+    <SolidColorBrush x:Key="ActionBrush" Color="#00786B"/>
+    <SolidColorBrush x:Key="ActionHoverBrush" Color="#006357"/>
+    <SolidColorBrush x:Key="OnActionBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#172431"/>
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#405365"/>
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#586B7A"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FCFDFE"/>
+    <SolidColorBrush x:Key="InputTextBrush" Color="#192733"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#955200"/>
+    <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FFF3DA"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#B22E3F"/>
+    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FCEAEC"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#0B7552"/>
+    <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#E0F5EC"/>
+    <SolidColorBrush x:Key="ChartBrush" Color="#087C72"/>
+    <SolidColorBrush x:Key="ChartFillBrush" Color="#1A168677"/>
+    <SolidColorBrush x:Key="ChartReferenceBrush" Color="#4A6BBD"/>
+    <SolidColorBrush x:Key="GridLineBrush" Color="#E0E7EA"/>
+    <SolidColorBrush x:Key="SwitchTrackBrush" Color="#7C8D99"/>
+    <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="FocusBrush" Color="#345BC5"/>
+</ResourceDictionary>

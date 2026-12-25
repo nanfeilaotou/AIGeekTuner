@@ -8,6 +8,7 @@ namespace AIGeekTuner.Services.Navigation
         Sessions,
         Result,
         History,
-        Settings
+        Settings,
+        Timeline
     }
 }

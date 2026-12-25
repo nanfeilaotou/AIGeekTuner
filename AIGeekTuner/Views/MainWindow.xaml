@@ -10,7 +10,8 @@
         WindowStyle="SingleBorderWindow"
         ResizeMode="CanResize"
         Background="{DynamicResource AppBackgroundBrush}"
-        FontFamily="Microsoft YaHei UI"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown"
         StateChanged="Window_StateChanged"
@@ -23,14 +24,24 @@
                             CornerRadius="8"
                             UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
+    <Window.InputBindings>
+        <KeyBinding Gesture="Alt+D1" Command="{Binding ShowDashboardCommand}"/>
+        <KeyBinding Gesture="Alt+D2" Command="{Binding ShowHardwareCommand}"/>
+        <KeyBinding Gesture="Alt+D3" Command="{Binding ShowSessionsCommand}"/>
+        <KeyBinding Gesture="Alt+D4" Command="{Binding ShowTimelineCommand}"/>
+        <KeyBinding Gesture="Alt+D5" Command="{Binding ShowDiagnosisCommand}"/>
+        <KeyBinding Gesture="Alt+D6" Command="{Binding ShowResultCommand}"/>
+        <KeyBinding Gesture="Alt+D7" Command="{Binding ShowHistoryCommand}"/>
+        <KeyBinding Gesture="Alt+D8" Command="{Binding ShowSettingsCommand}"/>
+    </Window.InputBindings>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="208"/>
+            <ColumnDefinition Width="182"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="{DynamicResource ShellBackgroundBrush}"
-                BorderBrush="#3378BB" BorderThickness="0,0,1,0">
+                BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -38,45 +49,45 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel Grid.Row="0" Margin="22,28,18,28">
-                    <TextBlock Text="AI-GeekTuner" FontSize="21" FontWeight="Bold"
-                               Foreground="White"/>
-                    <TextBlock Text="AI 硬件诊断工具箱" FontSize="11"
-                               Foreground="{DynamicResource AccentBrush}" Margin="0,5,0,0"/>
+                <StackPanel Margin="18,22,10,28" Orientation="Horizontal">
+                    <Border Background="{DynamicResource ActionBrush}" CornerRadius="8" Width="30" Height="30">
+                        <Path Stroke="{DynamicResource OnActionBrush}" StrokeThickness="2.1"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M0,9 H5 L8,2 12,16 15,9 H20" Width="21" Height="18"/>
+                    </Border>
+                    <TextBlock Text="AIGeekTuner" FontSize="17" Margin="9,0,0,0" FontWeight="SemiBold"
+                               Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel x:Name="NavigationItems" Grid.Row="1" Margin="10,0">
-                    <TextBlock Text="工具箱" Foreground="{DynamicResource MutedTextBrush}"
-                               FontSize="11" Margin="12,0,0,10"/>
-                    <Button Content="▣   仪表盘" Command="{Binding ShowDashboardCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Dashboard" Margin="0,2"/>
-                    <Button Content="▤   硬件信息" Command="{Binding ShowHardwareCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Hardware" Margin="0,2"/>
-                    <Button Content="✦   AI 智能诊断" Command="{Binding ShowDiagnosisCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Diagnosis" Margin="0,2"/>
-                    <Button Content="◉   数据录制" Command="{Binding ShowSessionsCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Sessions" Margin="0,2"/>
-                    <Button Content="▧   诊断报告" Command="{Binding ShowResultCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Result" Margin="0,2"/>
-                    <Button Content="▤   日志管理" Command="{Binding ShowHistoryCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="History" Margin="0,2"/>
-                    <Button Content="⚙   设置" Command="{Binding ShowSettingsCommand}"
-                            Style="{StaticResource NavigationSelectedableStyle}"
-                            Tag="Settings" Margin="0,2"/>
+                    <TextBlock Text="系统监测" Foreground="{DynamicResource MutedTextBrush}"
+                               FontSize="12" Margin="14,2,0,8"/>
+                    <Button Content="仪表盘" Command="{Binding ShowDashboardCommand}" Tag="Dashboard"
+                            ToolTip="Alt + 1" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Button Content="硬件信息" Command="{Binding ShowHardwareCommand}" Tag="Hardware"
+                            ToolTip="Alt + 2" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Button Content="数据录制" Command="{Binding ShowSessionsCommand}" Tag="Sessions"
+                            ToolTip="Alt + 3" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Button Content="历史回溯" Command="{Binding ShowTimelineCommand}" Tag="Timeline"
+                            ToolTip="Alt + 4" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <TextBlock Text="日志分析" Foreground="{DynamicResource MutedTextBrush}"
+                               FontSize="12" Margin="14,25,0,8"/>
+                    <Button Content="AI 日志诊断" Command="{Binding ShowDiagnosisCommand}" Tag="Diagnosis"
+                            ToolTip="Alt + 5" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Button Content="诊断报告" Command="{Binding ShowResultCommand}" Tag="Result"
+                            ToolTip="Alt + 6" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Button Content="日志管理" Command="{Binding ShowHistoryCommand}" Tag="History"
+                            ToolTip="Alt + 7" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
+                    <Border Height="1" Background="{DynamicResource PanelBorderBrush}" Margin="12,21,12,15"/>
+                    <Button Content="设置" Command="{Binding ShowSettingsCommand}" Tag="Settings"
+                            ToolTip="Alt + 8" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
                 </StackPanel>
 
-                <StackPanel Grid.Row="2" Margin="22,18,18,22">
-                    <Border Height="1" Background="#3978B5" Margin="0,0,0,14"/>
-                    <TextBlock Text="LOCAL HARDWARE · AI ASSISTED" FontSize="9"
-                               Foreground="{DynamicResource MutedTextBrush}"/>
-                    <TextBlock Text="{x:Static diagnostics:ApplicationVersionInfo.FooterText}" FontSize="11"
-                               Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,0,0"/>
+                <StackPanel Grid.Row="2" Margin="20,12,12,18">
+                    <Button x:Name="ThemeToggle" Click="ThemeToggle_Click" Style="{StaticResource QuietButtonStyle}"
+                            Padding="0,4" HorizontalAlignment="Left" ToolTip="仅切换本应用的明暗主题"/>
+                    <TextBlock Text="{x:Static diagnostics:ApplicationVersionInfo.FooterText}" FontSize="12"
+                               Foreground="{DynamicResource MutedTextBrush}" Margin="0,6,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -90,12 +101,12 @@
             <Border x:Name="TitleBar"
                     Grid.Row="0"
                     Background="{DynamicResource PanelBackgroundBrush}"
-                    BorderBrush="#24FFFFFF"
+                    BorderBrush="{DynamicResource PanelBorderBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="16,0,0,0"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Grid>
-                    <TextBlock Text="{Binding CurrentPageDisplayName}"
+                    <TextBlock Text="{Binding CurrentPageDisplayName, StringFormat=工作台   /   {0}}"
                                Foreground="{DynamicResource PrimaryTextBrush}"
                                FontSize="13"
                                FontWeight="SemiBold"

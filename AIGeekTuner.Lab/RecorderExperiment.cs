@@ -23,6 +23,39 @@ internal static class RecorderExperiment
         }
     }
 
+    // 长时间实验按真实时钟调度。每 10 分钟注入一帧缺测，每 5 分钟切换一次来源。
+    private sealed class StabilityHub : ITelemetryHub
+    {
+        private int _sequence;
+        private readonly TelemetryDeviceIdentity _cpu = TelemetryDeviceIdentity.Cpu("Synthetic CPU");
+        private readonly TelemetryDeviceIdentity _gpu = TelemetryDeviceIdentity.GpuByIndex(0, "Synthetic GPU");
+
+        public Task<TelemetrySnapshot> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var at = DateTimeOffset.UtcNow;
+            var n = ++_sequence;
+            var source = n / 300 % 2 == 0 ? TelemetrySourceKind.HwInfo : TelemetrySourceKind.Aida64;
+            var wave = Math.Sin(n / 40d);
+            TelemetryReading Reading(TelemetryDeviceIdentity device, TelemetryMetricKey metric,
+                TelemetryUnit unit, double value) => new(metric, value, unit, device, source, metric.Value, "synthetic", at);
+            TelemetryReading[] rows = n % 600 == 0 ? [] :
+            [
+                Reading(_cpu, TelemetryMetricKey.CpuTotalUtilization, TelemetryUnit.Percent, 55 + 33 * wave),
+                Reading(_cpu, TelemetryMetricKey.CpuPackagePower, TelemetryUnit.Watt, 70 + 20 * wave),
+                Reading(_cpu, TelemetryMetricKey.CpuPackageTemperature, TelemetryUnit.Celsius, 66 + 11 * wave),
+                Reading(_cpu, TelemetryMetricKey.CpuClock, TelemetryUnit.Megahertz, 2800 + 800 * wave),
+                Reading(_gpu, TelemetryMetricKey.GpuCoreUtilization, TelemetryUnit.Percent, 30 + 20 * wave),
+                Reading(_gpu, TelemetryMetricKey.GpuCoreTemperature, TelemetryUnit.Celsius, 56 + 10 * wave),
+                Reading(_gpu, TelemetryMetricKey.GpuBoardPower, TelemetryUnit.Watt, 50 + 20 * wave),
+                Reading(_gpu, TelemetryMetricKey.GpuMemoryUsed, TelemetryUnit.Byte, 1_000_000_000 + 30_000_000 * wave)
+            ];
+            return Task.FromResult(new TelemetrySnapshot(at, rows,
+                [new(source, rows.Length == 0 ? TelemetrySourceStatus.Unavailable : TelemetrySourceStatus.Ready,
+                    "synthetic", rows.Length, at, rows.Length)], []));
+        }
+    }
+
     public static async Task Child()
     {
         var root = Environment.GetEnvironmentVariable("AIGEEKTUNER_DATA_DIR");
@@ -83,7 +116,7 @@ internal static class RecorderExperiment
         if (seconds is < 10 or > 28800 || intervalMs is < 1000 or > 5000)
             throw new ArgumentOutOfRangeException(nameof(seconds));
         var archive = new SessionArchive(ApplicationDataPaths.Default);
-        ITelemetryHub hub = synthetic ? new FixtureHub() : TelemetryHub.CreateDefault();
+        ITelemetryHub hub = synthetic ? new StabilityHub() : TelemetryHub.CreateDefault();
         var recorder = new TelemetryRecordingService(hub, archive);
         using var process = Process.GetCurrentProcess();
         var points = new List<object>();
@@ -118,6 +151,13 @@ internal static class RecorderExperiment
             || saved.Samples.Count == 0 || recorder.LastError != null)
             throw new InvalidDataException("录制无法完整回读。");
 
+        var empty = saved.Samples.Count(s => s.Readings.Count == 0);
+        var reachedLimit = saved.Samples.Count == TelemetryRecordingService.MaxSamples;
+        if (synthetic && (empty != saved.Samples.Count / 600 ||
+            saved.Summary!.Statistics.Any(s => s.SampleCount != saved.Samples.Count - empty)
+            || (seconds >= 21900 && intervalMs == 1000 && !reachedLimit)))
+            throw new InvalidDataException("长录制未达到上限或缺测统计有误。");
+
         var intervals = saved.Samples.Zip(saved.Samples.Skip(1),
             (a, b) => (b.CapturedAtUtc - a.CapturedAtUtc).TotalMilliseconds).Order().ToArray();
         var costs = saved.Samples.Select(s => (double)s.ReadDurationMs).Order().ToArray();
@@ -125,7 +165,9 @@ internal static class RecorderExperiment
         {
             type = synthetic ? "synthetic" : "hardware",
             seconds, intervalMs, captured = saved.Samples.Count,
-            empty = saved.Samples.Count(s => s.Readings.Count == 0),
+            empty, reachedLimit, recordedSeconds = saved.Summary!.Duration.TotalSeconds,
+            finalState = saved.Status.ToString(), sourceChanges = saved.Events.Count(e =>
+                e.Type == TelemetrySessionEventType.MetricSourceChanged),
             measurements = saved.Samples.Sum(s => s.Readings.Count),
             gapsOver1p5Intervals = intervals.Count(g => g > intervalMs * 1.5),
             maxGapMs = intervals.DefaultIfEmpty().Max(),

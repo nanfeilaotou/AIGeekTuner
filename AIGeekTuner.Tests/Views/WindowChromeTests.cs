@@ -57,7 +57,7 @@ public sealed class WindowChromeTests(WpfTestHost host)
         Assert.DoesNotContain("WindowCaptionCloseButtonStyle", xaml);
 
         var theme = File.ReadAllText(FindRepositoryFile(
-            Path.Combine("AIGeekTuner", "Themes", "BlueToolboxTheme.xaml")));
+            Path.Combine("AIGeekTuner", "Themes", "Workbench.xaml")));
         Assert.Contains("<Setter Property=\"Width\" Value=\"46\"/>", theme);
         Assert.Contains("<Setter Property=\"Height\" Value=\"40\"/>", theme);
         Assert.Contains("<Setter Property=\"Margin\" Value=\"0\"/>", theme);
@@ -327,7 +327,7 @@ public sealed class WindowChromeTests(WpfTestHost host)
     public void CaptionButtonStyle_DoesNotDependOnSidebarMoveHover()
     {
         var theme = File.ReadAllText(FindRepositoryFile(
-            Path.Combine("AIGeekTuner", "Themes", "BlueToolboxTheme.xaml")));
+            Path.Combine("AIGeekTuner", "Themes", "Workbench.xaml")));
         var captionStart = theme.IndexOf("x:Key=\"WindowCaptionButtonStyle\"", StringComparison.Ordinal);
         Assert.True(captionStart >= 0);
         Assert.DoesNotContain(
@@ -339,7 +339,7 @@ public sealed class WindowChromeTests(WpfTestHost host)
     public void NavigationHover_IsSuppressedOnlyWhileWindowMoves()
     {
         var theme = File.ReadAllText(FindRepositoryFile(
-            Path.Combine("AIGeekTuner", "Themes", "BlueToolboxTheme.xaml")));
+            Path.Combine("AIGeekTuner", "Themes", "Workbench.xaml")));
 
         Assert.Contains("WindowMoveState.IsMoving", theme);
         Assert.Contains("Path=IsMouseOver", theme);

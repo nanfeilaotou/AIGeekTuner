@@ -9,6 +9,8 @@ namespace AIGeekTuner.Views
     {
         private readonly DispatcherTimer _uiTimer;
 
+        internal string? RequestedId { get; set; }
+
         public SessionsPage()
         {
             InitializeComponent();
@@ -25,7 +27,7 @@ namespace AIGeekTuner.Views
                     viewModel.RefreshLive();
                 }
             };
-            Loaded += (_, _) =>
+            Loaded += async (_, _) =>
             {
                 _uiTimer.Start();
                 AttachConfirmation(DataContext as SessionsViewModel);
@@ -35,6 +37,12 @@ namespace AIGeekTuner.Views
                 if (DataContext is SessionsViewModel enteredViewModel)
                 {
                     enteredViewModel.OnPageEntered();
+                    if (RequestedId is { } id)
+                    {
+                        RequestedId = null;
+                        await enteredViewModel.OpenArchivedAsync(id);
+                        if (IsLoaded) ContentScroll.ScrollToTop();
+                    }
                 }
             };
             Unloaded += (_, _) =>
