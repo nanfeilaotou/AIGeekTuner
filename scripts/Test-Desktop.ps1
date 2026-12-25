@@ -12,6 +12,8 @@ public static class WindowProbe
 {
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
 }
 '@
 }
@@ -54,6 +56,8 @@ try {
     if ($window.Current.ProcessId -ne $app.Id) { throw '主窗口不属于本次进程。' }
     $dpi = [WindowProbe]::GetDpiForWindow($handle)
     $screens = [WindowProbe]::GetSystemMetrics(80)
+    $perMonitor = [WindowProbe]::AreDpiAwarenessContextsEqual(
+        [WindowProbe]::GetWindowDpiAwarenessContext($handle), [IntPtr]::new(-4))
     Invoke-DesktopButton '定位事件'
     Invoke-DesktopButton '切换到深色主题'
     Invoke-DesktopButton '诊断与报告   →'
@@ -97,7 +101,7 @@ with sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True) as
         & $interpreter -X utf8 -c $verify $db
         if ($LASTEXITCODE) { throw '关闭窗口时录制未完整持久化。' }
     }
-    [pscustomobject]@{ dpi = $dpi; screens = $screens; demo = 'passed'; exit = $app.ExitCode } | ConvertTo-Json
+    [pscustomobject]@{ dpi = $dpi; perMonitorV2 = $perMonitor; screens = $screens; demo = 'passed'; exit = $app.ExitCode } | ConvertTo-Json
 } finally {
     if ($null -ne $app -and -not $app.HasExited) {
         $null = $app.CloseMainWindow()

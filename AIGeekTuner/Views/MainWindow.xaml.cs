@@ -82,6 +82,11 @@ namespace AIGeekTuner
         {
             StartupBreadcrumbLogger.Write("MAINWINDOW_CTOR_BEGIN");
             InitializeComponent();
+            // 等 WPF 完成新 DPI 布局后再按当前工作区计算原生框架补偿。
+            DpiChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                if (IsLoaded) UpdateMaximizedFrameMargin();
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
             StartupBreadcrumbLogger.Write("INITIALIZE_COMPONENT_DONE");
             _normalWidth = Width;
             _normalHeight = Height;
