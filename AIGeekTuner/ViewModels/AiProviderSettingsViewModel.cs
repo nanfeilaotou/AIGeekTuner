@@ -268,6 +268,9 @@ namespace AIGeekTuner.ViewModels
         // ---- V2-M5.1B（Gate M）：“当前使用”的 Provider 状态 ----
 
         /// <summary>“当前使用 AI”展示行，例如 “LM Studio · qwen2.5-coder:14b”；无可用 Provider 时为“尚未配置”。</summary>
+        private string _activeOrigin = "";
+        public string ActiveOrigin { get => _activeOrigin; private set => SetProperty(ref _activeOrigin, value); }
+
         public string ActiveProviderDisplay
         {
             get => _activeProviderDisplay;
@@ -630,6 +633,9 @@ namespace AIGeekTuner.ViewModels
         private void RefreshActiveProviderState()
         {
             var resolved = _manager?.ResolveActiveProvider();
+            // 只展示来源，不把用户信息、路径、查询参数或凭据带入标题。
+            ActiveOrigin = Uri.TryCreate(resolved?.BaseUrl, UriKind.Absolute, out var uri)
+                ? $"{uri.Scheme}://{uri.Authority}" : "";
             ActiveProviderDisplay = resolved is null
                 ? "尚未配置"
                 : resolved.DisplayName + " · " + resolved.DefaultModelId;

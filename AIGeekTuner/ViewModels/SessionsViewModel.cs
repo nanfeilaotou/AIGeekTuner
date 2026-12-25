@@ -239,6 +239,7 @@ namespace AIGeekTuner.ViewModels
         public string PageHeading => IsDetailMode ? "录制报告" : IsRecordMode ? "数据录制" : "最近录制";
         public string PageHint => IsDetailMode ? "悬停查看引用原文和数值，点击引用回到时间轴。模型自评仅供参考。"
             : IsRecordMode ? "记录传感器读数，在历史回溯中对照系统事件。" : "显示最近 20 份录制，更多记录可在历史回溯中筛选。";
+        public string IntervalHint => $"每 {_settingsService.Current.RecordingIntervalMs / 1000d:0.#} 秒采样一次，最多 {TelemetryRecordingService.MaxSamples:N0} 帧。";
         public bool IsRecordMode => PageMode == SessionPageMode.Record;
         public bool IsHistoryMode => PageMode == SessionPageMode.History;
         public bool IsDetailMode => PageMode == SessionPageMode.Detail;
@@ -667,6 +668,8 @@ namespace AIGeekTuner.ViewModels
         /// </summary>
         public void OnPageEntered()
         {
+            OnPropertyChanged(nameof(IntervalHint));
+            SyncFromRecorder();
             if (IsRecording)
             {
                 PageMode = SessionPageMode.Record;

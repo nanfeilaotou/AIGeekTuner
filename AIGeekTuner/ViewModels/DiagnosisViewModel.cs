@@ -128,6 +128,8 @@ namespace AIGeekTuner.ViewModels
         public string? ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
         public bool HasError { get => _hasError; private set => SetProperty(ref _hasError, value); }
 
+        public AiProviderSettingsViewModel? Providers => _aiProviderSettings;
+
         public string CurrentAiDisplay => _aiProviderSettings?.ActiveProviderDisplay
             ?? "当前 AI Provider（请在设置中配置）";
 

@@ -73,7 +73,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="诊断报告" Style="{StaticResource PageTitleStyle}"/>
-                    <TextBlock Text="结构化 AI 硬件诊断结果与本机 SafetyGuard 审核状态"
+                    <TextBlock Text="最近一次日志诊断的结论、引用和安全检查。"
                                Style="{StaticResource PageSubtitleStyle}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right">
@@ -94,7 +94,7 @@
             </Grid>
 
             <Border Grid.Row="1" Visibility="{Binding EmptyVisibility}"
-                    Background="{DynamicResource CardBackgroundBrush}" MinHeight="360" Padding="28">
+                    Style="{StaticResource ToolCardStyle}" MinHeight="360" Padding="28">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
                     <Border Width="52" Height="52" Background="{DynamicResource NavigationHoverBrush}" Margin="0,0,0,16">
                         <TextBlock Text="▧" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="26"
@@ -102,12 +102,14 @@
                     </Border>
                     <TextBlock Text="暂无诊断报告" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="20"
                                FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                    <TextBlock Text="请先前往 AI 智能诊断页面完成一次分析。报告在本机生成；无法验证的内容不会作为事实展示。"
+                    <TextBlock Text="先分析一份故障日志，或前往历史回溯查看已保存的录制。"
                                Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" TextAlignment="Center"
                                LineHeight="20" Margin="0,9,0,20"/>
-                    <Button Content="前往 AI 智能诊断"
-                            Command="{Binding StartNewDiagnosisCommand}"
-                            Style="{StaticResource ReportActionButtonStyle}"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="日志诊断" Command="{Binding StartNewDiagnosisCommand}" Style="{StaticResource TechButtonStyle}"/>
+                        <Button Content="历史回溯" Margin="10,0,0,0" Style="{StaticResource SecondaryButtonStyle}"
+                                Command="{Binding DataContext.ShowTimelineCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

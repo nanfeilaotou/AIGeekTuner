@@ -60,7 +60,7 @@ internal static class WindowReview
             await Task.Delay(100);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             window.UpdateLayout();
-            if (frame.Content is not (TimelinePage or SessionsPage))
+            if (frame.Content is not (TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage))
                 throw new InvalidOperationException("非示例页面禁止公开捕获。");
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);
@@ -83,6 +83,26 @@ internal static class WindowReview
         await ((SettingsViewModel)settings.DataContext).CommitAutoSaveAsync();
         if (((SettingsViewModel)settings.DataContext).HardwareRefreshIntervalMs != 5000 || record.SelectedIndex != 1)
             throw new InvalidOperationException("刷新间隔没有独立生效。");
+        await Capture("settings-new");
+        shell.ShowDiagnosisCommand.Execute(null);
+        await Until(() => frame.Content is DiagnosisPage);
+        var diagnosis = (DiagnosisViewModel)((Page)frame.Content).DataContext;
+        diagnosis.FaultLogText = "[离线输入示例 · 合成日志]\n20:43:29  GPU sensor available\n" +
+            "20:43:30  Sampling gap\n20:43:33  Display 4101 error\n20:43:36  Sampling resumed";
+        diagnosis.UserDescription = "离线示例。屏幕短暂黑屏后恢复，想知道哪些记录还需要核对。";
+        await diagnosis.PreviewCommand.ExecuteAsync();
+        if (!diagnosis.PreviewVisible) throw new InvalidOperationException("未显示预览。");
+        await Capture("log-preview");
+        shell.ShowResultCommand.Execute(null);
+        await Until(() => frame.Content is ResultPage);
+        await Capture("result-empty");
+        shell.ShowHistoryCommand.Execute(null);
+        await Until(() => frame.Content is DiagnosisHistoryPage);
+        await Capture("history-empty");
+        shell.ShowSessionsCommand.Execute(null);
+        await Until(() => frame.Content is SessionsPage);
+        // 新录制页面与仪表盘复用真实实时预览。只测布局，不截取本机数值。
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
         shell.ShowTimelineCommand.Execute(null);
         await Until(() => frame.Content is TimelinePage { DataContext: TimelineViewModel { Busy: false } });
         var vm = (TimelineViewModel)((Page)frame.Content).DataContext;

@@ -124,7 +124,7 @@
             </Grid.RowDefinitions>
             <StackPanel>
                 <TextBlock Text="日志管理" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="保存在本机的 AI 硬件诊断记录；点击成功记录可重新打开完整报告"
+                <TextBlock Text="这里保存日志诊断结果。要查看录制会话，请打开历史回溯。"
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
@@ -141,12 +141,10 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Button Content="清空历史"
-                        Command="{Binding ClearAllCommand}"
-                        Style="{StaticResource HistoryDeleteButtonStyle}"
-                        Padding="12,5" Margin="12,0,0,0"
-                        HorizontalAlignment="Left"/>
             </StackPanel>
+            <Button Content="清空历史" Command="{Binding ClearAllCommand}"
+                    Visibility="{Binding RecordsVisibility}" Style="{StaticResource HistoryDeleteButtonStyle}"
+                    Padding="12,6" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
 
         <Border Grid.Row="1" Background="{DynamicResource DangerSurfaceBrush}" Padding="14,10"
@@ -156,7 +154,7 @@
         </Border>
 
         <Grid Grid.Row="2">
-            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="28"
+            <Border Style="{StaticResource ToolCardStyle}" Padding="28"
                     Visibility="{Binding LoadingVisibility}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <ProgressBar Width="190" Height="5" IsIndeterminate="True"
@@ -166,7 +164,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="28"
+            <Border Style="{StaticResource ToolCardStyle}" Padding="28"
                     Visibility="{Binding EmptyVisibility}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <TextBlock Text="▤" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="30"
@@ -174,9 +172,11 @@
                     <TextBlock Text="暂无诊断历史" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="20"
                                FontWeight="SemiBold" Margin="0,13,0,0"
                                HorizontalAlignment="Center"/>
-                    <TextBlock Text="完成一次 AI 智能诊断后，报告会自动保存在本机。"
+                    <TextBlock Text="启用自动保存后，可在这里重新打开日志诊断报告。"
                                Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,7,0,0"
                                HorizontalAlignment="Center"/>
+                    <Button Command="{Binding DataContext.ShowDiagnosisCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                            Content="导入日志" Margin="0,18,0,0" HorizontalAlignment="Center" Style="{StaticResource TechButtonStyle}"/>
                 </StackPanel>
             </Border>
 

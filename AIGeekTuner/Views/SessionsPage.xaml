@@ -28,15 +28,20 @@
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
 
-            <!-- V2-M4.5E Gate C：常驻紧凑操作栏——任何状态下都能离开当前视图，用户不会被围住 -->
-            <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" Padding="12,8" Margin="0,0,0,12"
-                    CornerRadius="4">
+            <Border Grid.Row="1" Padding="0,0,0,4" Margin="0,0,0,12">
                 <WrapPanel>
-                    <!-- 录制中文案自动变为“返回当前录制”（Gate I），只切视图不二次启动 -->
-                    <Button Content="{Binding NewRecordingButtonText}"
-                            Command="{Binding OpenRecordViewCommand}"
-                            Style="{StaticResource TechButtonStyle}" Padding="16,7" MinWidth="120"
-                            Margin="0,0,10,0"/>
+                    <Button Content="{Binding NewRecordingButtonText}" Command="{Binding OpenRecordViewCommand}"
+                            Padding="16,7" MinWidth="120" Margin="0,0,10,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsRecordMode}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                     <Button Content="历史记录"
                             Command="{Binding OpenHistoryViewCommand}"
                             Style="{StaticResource SecondaryButtonStyle}" Padding="16,7" MinWidth="100"/>
@@ -67,18 +72,45 @@
             <StackPanel Grid.Row="3" Visibility="{Binding IsRecordMode, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="正在保存录制并关联 Windows 事件…" Foreground="{DynamicResource AccentBrush}"
                            Visibility="{Binding IsFinalizing, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10"/>
-                <!-- 未录制 -->
-                <Border Style="{StaticResource CardStyle}"
-                        Visibility="{Binding HasEmptyState, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <TextBlock Text="诊断录制" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="15" FontWeight="SemiBold"/>
-                        <TextBlock Text="记录一段硬件运行状态，用于分析温度、负载、频率和数据源变化。"
-                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,4,0,10"/>
-                        <Button Content="开始录制" Command="{Binding StartRecordingCommand}"
-                                Style="{StaticResource TechButtonStyle}" Padding="20,9" MinWidth="140"
-                                HorizontalAlignment="Left"/>
-                    </StackPanel>
-                </Border>
+                <StackPanel Visibility="{Binding HasEmptyState, Converter={StaticResource BoolToVis}}">
+                    <Border Style="{StaticResource CardStyle}" Padding="20,18">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="新录制" Style="{StaticResource SectionTitleStyle}"/>
+                                <TextBlock Text="{Binding IntervalHint}" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,6,0,4"/>
+                                <TextBlock Text="可切换页面。停止后会自动汇总读数并查询相邻的 Windows 事件。" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="开始录制" Command="{Binding StartRecordingCommand}"
+                                    Style="{StaticResource TechButtonStyle}" Padding="20,9" MinWidth="134" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <Grid Margin="0,5,0,8">
+                        <TextBlock Text="采集预览" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
+                        <Button Content="调整采样间隔" HorizontalAlignment="Right" Style="{StaticResource QuietButtonStyle}"
+                                Command="{Binding DataContext.ShowSettingsCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    </Grid>
+                    <ContentControl Content="{Binding DataContext.Hardware.Overview, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    ContentTemplate="{StaticResource OverviewStrip}"/>
+                    <TextBlock Margin="2,10,0,18" Foreground="{DynamicResource MutedTextBrush}"
+                               Text="{Binding DataContext.Hardware.Overview.Status, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                    <Border Style="{StaticResource CardStyle}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="打开历史回溯" Style="{StaticResource SecondaryButtonStyle}"
+                                    Command="{Binding DataContext.ShowTimelineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    VerticalAlignment="Center"/>
+                            <StackPanel Margin="0,0,10,0">
+                                <TextBlock Text="回看已保存的数据" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                <TextBlock Margin="0,5,0,0" Text="选择时段和指标，定位事件或查看离线示例。AI 分析需手动发起。"
+                                           TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
 
                 <!-- 录制中（内容不变：时长 / samples / current readings / 停止并分析） -->
                 <Border Style="{StaticResource CardStyle}"
@@ -97,10 +129,22 @@
                                     HorizontalAlignment="Right"/>
                         </Grid>
                         <TextBlock Foreground="{DynamicResource MutedTextBrush}" FontSize="12">
-                            <Run Text="Samples: "/><Run Text="{Binding SamplesText, Mode=OneWay}"/>
-                            <Run Text="    Interval: "/><Run Text="{Binding IntervalText, Mode=OneWay}"/>
+                            <Run Text="采样帧数  "/><Run Text="{Binding SamplesText, Mode=OneWay}"/>
+                            <Run Text="    采样间隔  "/><Run Text="{Binding IntervalText, Mode=OneWay}"/>
                         </TextBlock>
-                        <ItemsControl ItemsSource="{Binding LiveMetrics}" Margin="0,10,0,0">
+                        <Grid Margin="0,18,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="100"/>
+                                <ColumnDefinition Width="100"/>
+                                <ColumnDefinition Width="100"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="设备与指标" Style="{StaticResource InfoLabelStyle}"/>
+                            <TextBlock Grid.Column="1" Text="当前" Style="{StaticResource InfoLabelStyle}"/>
+                            <TextBlock Grid.Column="2" Text="最低" Style="{StaticResource InfoLabelStyle}"/>
+                            <TextBlock Grid.Column="3" Text="最高" Style="{StaticResource InfoLabelStyle}"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding LiveMetrics}" Margin="0,5,0,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,3">
@@ -110,7 +154,7 @@
                                             <ColumnDefinition Width="100"/>
                                             <ColumnDefinition Width="100"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Label}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
+                                        <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
                                         <TextBlock Grid.Column="1" Text="{Binding Current}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12" FontWeight="SemiBold"/>
                                         <TextBlock Grid.Column="2" Text="{Binding Min}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
                                         <TextBlock Grid.Column="3" Text="{Binding Max}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>

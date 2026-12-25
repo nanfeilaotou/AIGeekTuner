@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:AIGeekTuner.Controls"
                     xmlns:behaviors="clr-namespace:AIGeekTuner.Views.Behaviors">
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Light.xaml"/>
@@ -163,6 +164,27 @@
         <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="Padding" Value="18"/>
     </Style>
+
+    <DataTemplate x:Key="OverviewStrip">
+        <Border Style="{StaticResource ToolCardStyle}" Padding="4,16">
+            <ItemsControl ItemsSource="{Binding Metrics}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="16,0">
+                            <TextBlock Text="{Binding Title}" Style="{StaticResource InfoLabelStyle}"/>
+                            <TextBlock Text="{Binding Value}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,8"
+                                       Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            <controls:LiveMetricMeter Current="{Binding Level}" Height="10" ScaleMax="100"/>
+                            <TextBlock Text="{Binding Source}" Style="{StaticResource InfoLabelStyle}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+    </DataTemplate>
 
     <Style x:Key="TechButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource ActionBrush}"/>

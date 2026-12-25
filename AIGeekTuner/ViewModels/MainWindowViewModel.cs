@@ -9,10 +9,11 @@ namespace AIGeekTuner.ViewModels
         private readonly INavigationService _navigationService;
         private AppPage? _currentPage;
 
-        public MainWindowViewModel(INavigationService navigationService)
+        public MainWindowViewModel(INavigationService navigationService, HardwareInfoViewModel? hardware = null)
         {
             ArgumentNullException.ThrowIfNull(navigationService);
             _navigationService = navigationService;
+            Hardware = hardware;
 
             if (navigationService is IPageNavigationNotifications notifications)
             {
@@ -28,6 +29,8 @@ namespace AIGeekTuner.ViewModels
             ShowHistoryCommand = NavigateTo(AppPage.History);
             ShowSettingsCommand = NavigateTo(AppPage.Settings);
         }
+
+        public HardwareInfoViewModel? Hardware { get; }
 
         public string Title => "AI-GeekTuner";
 

@@ -273,7 +273,7 @@ namespace AIGeekTuner
             _timeline = new TimelineViewModel(sessionStore, _confirmationDialogService,
                 id => _navigationService.NavigateTo(AppPage.Sessions, id));
             _sessionsViewModel.ShowEvidence = target => _navigationService.NavigateTo(AppPage.Timeline, target);
-            var mainWindowViewModel = new MainWindowViewModel(_navigationService);
+            var mainWindowViewModel = new MainWindowViewModel(_navigationService, _hardwareInfoViewModel);
             DataContext = mainWindowViewModel;
             // Route startup through the same command path as sidebar navigation so
             // CurrentPageName/CurrentPageDisplayName are initialized for the caption.

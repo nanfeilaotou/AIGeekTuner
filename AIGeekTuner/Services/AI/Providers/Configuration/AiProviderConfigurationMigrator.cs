@@ -18,7 +18,9 @@ namespace AIGeekTuner.Services.AI.Providers.Configuration
             var profile = new AiProviderProfile
             {
                 Id = AiProviderPresets.OllamaPresetId,
-                DisplayName = "Ollama（从旧设置迁移）",
+                DisplayName = legacyOllamaOptions.BaseUrl == OllamaOptions.DefaultBaseUrl
+                    && legacyOllamaOptions.ModelName == OllamaOptions.DefaultModelName
+                        ? "Ollama（本机预设）" : "Ollama（从旧设置迁移）",
                 Kind = AiProviderKind.OllamaNative,
                 BaseUrl = string.IsNullOrWhiteSpace(legacyOllamaOptions.BaseUrl)
                     ? AiProviderPresets.OllamaDefaultBaseUrl

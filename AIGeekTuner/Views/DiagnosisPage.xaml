@@ -105,7 +105,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="13"/>
-            <Setter Property="Opacity" Value="0.64"/>
+            <Setter Property="Opacity" Value="0.88"/>
         </Style>
     </Page.Resources>
 
@@ -120,7 +120,7 @@
 
         <StackPanel Grid.Row="0" Margin="0,0,0,18">
             <TextBlock Text="AI 智能诊断" Style="{StaticResource PageTitleStyle}"/>
-            <TextBlock Text="导入故障日志，由当前 AI 服务分析并经过本机 SafetyGuard 检查"
+            <TextBlock Text="导入故障日志，由当前 AI 服务分析，再由本机规则复核。"
                        Style="{StaticResource PageSubtitleStyle}"/>
         </StackPanel>
 
@@ -231,26 +231,31 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="5"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="64"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,18">
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <TextBlock Text="诊断状态" Style="{StaticResource SectionTitleStyle}"/>
-                            <TextBlock Text="当前 AI 服务诊断流程" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,4,0,0"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                <TextBlock Text="当前 AI：" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"/>
-                                <TextBlock Text="{Binding CurrentAiDisplay}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="诊断状态" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                            <TextBlock Text="{Binding Providers.ActiveProviderDisplay}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                       FontSize="12" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Providers.ActiveProviderDisplay}"/>
+                            <TextBlock Text="{Binding Providers.ActiveOrigin}" Foreground="{DynamicResource AccentBrush}"
+                                       FontSize="12" TextWrapping="Wrap" MaxHeight="54" Margin="0,3,0,0"
+                                       ToolTip="{Binding Providers.ActiveOrigin}"/>
                         </StackPanel>
-                        <Border Grid.Column="1" Background="{DynamicResource NavigationHoverBrush}"
-                                BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="10,5">
-                            <TextBlock Text="{Binding PhaseText}" FontWeight="SemiBold">
+                        <Border Grid.Column="1" VerticalAlignment="Center" Background="{DynamicResource CardBackgroundLightBrush}"
+                                BorderBrush="{DynamicResource PanelBorderBrush}" BorderThickness="1" Padding="8,4" CornerRadius="5">
+                            <TextBlock Text="{Binding PhaseText}" FontWeight="SemiBold" FontSize="12" MaxWidth="100" TextWrapping="Wrap">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
@@ -313,7 +318,7 @@
                             </TextBlock>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="01  读取硬件" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
-                                <TextBlock Text="获取本机 WMI 硬件信息" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="获取本机 WMI 硬件信息" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,3,0,0"/>
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding HardwareStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
@@ -351,7 +356,7 @@
                             </TextBlock>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="02  调用当前 AI" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
-                                <TextBlock Text="当前 Provider 生成结构化诊断" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="生成结构化诊断" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,3,0,0"/>
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding AiStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
@@ -385,7 +390,7 @@
                             </TextBlock>
                             <StackPanel Grid.Column="1">
                                 <TextBlock Text="03  SafetyGuard 检查" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="SemiBold"/>
-                                <TextBlock Text="本地规则复核 AI 建议" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10" Margin="0,3,0,0"/>
+                                <TextBlock Text="本地规则复核 AI 建议" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="0,3,0,0"/>
                             </StackPanel>
                             <TextBlock Grid.Column="2" Text="{Binding SafetyStepStatus}" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" FontSize="12"/>
                         </Grid>
@@ -396,7 +401,7 @@
                                  Foreground="{DynamicResource AccentBrush}" Background="{DynamicResource NavigationHoverBrush}">
                         <ProgressBar.Style>
                             <Style TargetType="ProgressBar">
-                                <Setter Property="Visibility" Value="Hidden"/>
+                                <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsLoading}" Value="True">
                                         <Setter Property="Visibility" Value="Visible"/>
@@ -415,7 +420,7 @@
                             Padding="10" MinHeight="54">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Visibility" Value="Hidden"/>
+                                <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasError}" Value="True">
                                         <Setter Property="Visibility" Value="Visible"/>
@@ -431,7 +436,7 @@
                     </Border>
 
                     <TextBlock Grid.Row="8" Text="分析过程中不会执行任何硬件调节操作。"
-                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
+                               Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                VerticalAlignment="Bottom" TextWrapping="Wrap"/>
                 </Grid>
             </Border>
