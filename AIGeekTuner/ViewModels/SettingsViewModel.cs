@@ -29,6 +29,8 @@ namespace AIGeekTuner.ViewModels
         private readonly DiagnosticConfigurationStore _configurationStore;
         private readonly ILocalDataDirectoryService _localDataDirectoryService;
         private readonly ITelemetryHub? _telemetryHub;
+        private readonly ILiveTelemetrySource? _liveSource;
+        internal event Action<ApplicationSettings>? SettingsApplied;
         private readonly IFileDialogService? _fileDialogs;
         private readonly IConfirmationDialogService? _confirmationDialog;
         private readonly ApplicationSettingsPortabilityService? _settingsPortability;
@@ -53,6 +55,8 @@ namespace AIGeekTuner.ViewModels
         private string _maxLogLengthText;
         private bool _autoSaveDiagnosisHistory;
         private int _recordingIntervalMs;
+        private int _hardwareRefreshIntervalMs;
+        private bool _hardwareAutoRefresh;
         private bool _voiceEnabled;
         private string _voiceEndpoint = string.Empty;
         private string _voiceReferenceAudioPath = string.Empty;
@@ -74,12 +78,14 @@ namespace AIGeekTuner.ViewModels
             IFileDialogService? fileDialogs = null,
             ApplicationSettingsPortabilityService? settingsPortability = null,
             AiProviderConfigurationPortabilityService? providerPortability = null,
-            IConfirmationDialogService? confirmationDialog = null)
+            IConfirmationDialogService? confirmationDialog = null,
+            ILiveTelemetrySource? liveSource = null)
         {
             _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
             _configurationStore = configurationStore ?? throw new ArgumentNullException(nameof(configurationStore));
             _localDataDirectoryService = localDataDirectoryService ?? throw new ArgumentNullException(nameof(localDataDirectoryService));
             _telemetryHub = telemetryHub;
+            _liveSource = liveSource;
             _fileDialogs = fileDialogs;
             _confirmationDialog = confirmationDialog;
             _settingsPortability = settingsPortability;
@@ -97,6 +103,8 @@ namespace AIGeekTuner.ViewModels
                 _maxLogLengthText = current.MaxFaultLogCharacters.ToString("N0");
                 _autoSaveDiagnosisHistory = current.AutoSaveDiagnosisHistory;
                 _recordingIntervalMs = current.RecordingIntervalMs;
+                _hardwareAutoRefresh = current.HardwareAutoRefresh;
+                _hardwareRefreshIntervalMs = current.HardwareRefreshIntervalMs;
                 _voiceEnabled = current.Voice.Enabled;
                 _voiceEndpoint = current.Voice.Endpoint;
                 _voiceReferenceAudioPath = current.Voice.ReferenceAudioPath;
@@ -119,8 +127,8 @@ namespace AIGeekTuner.ViewModels
                 RefreshDataSourceStatusesAsync,
                 () => !IsRefreshingDataSources);
 
-            // 打开设置页时自动检测一次；hub 未注入（旧测试/无遥测场景）时静默跳过。
-            if (_telemetryHub is not null)
+            // 启动时已有轮询器。设置页展示时复用快照，避免首轮同时争用硬件。
+            if (_telemetryHub is not null && _liveSource == null)
             {
                 _ = RefreshDataSourceStatusesAsync();
             }
@@ -168,7 +176,12 @@ namespace AIGeekTuner.ViewModels
                     return;
                 }
 
-                var snapshot = await hub.ReadAsync();
+                var snapshot = _liveSource is { IsRunning: true } live ? live.LatestSnapshot : await hub.ReadAsync();
+                if (snapshot == null)
+                {
+                    DataSourceStatusLine = "首帧尚未到达，请稍后刷新。";
+                    return;
+                }
                 DataSourceStatuses.Clear();
                 foreach (var report in snapshot.Sources)
                 {
@@ -215,6 +228,18 @@ namespace AIGeekTuner.ViewModels
         {
             get => _recordingIntervalMs;
             set { if (SetProperty(ref _recordingIntervalMs, value)) CommitAutoSaveImmediately(); }
+        }
+
+        public bool HardwareAutoRefresh
+        {
+            get => _hardwareAutoRefresh;
+            set { if (SetProperty(ref _hardwareAutoRefresh, value)) CommitAutoSaveImmediately(); }
+        }
+
+        public int HardwareRefreshIntervalMs
+        {
+            get => _hardwareRefreshIntervalMs;
+            set { if (SetProperty(ref _hardwareRefreshIntervalMs, value)) CommitAutoSaveImmediately(); }
         }
 
         public bool VoiceEnabled
@@ -366,14 +391,14 @@ namespace AIGeekTuner.ViewModels
         {
             try
             {
-                await previous.ConfigureAwait(false);
+                await previous;
             }
             catch
             {
                 // 上一轮失败已经体现在状态条；本轮继续按当前草稿尝试。
             }
 
-            await RunAutoSaveCoreAsync().ConfigureAwait(false);
+            await RunAutoSaveCoreAsync();
         }
 
         private async Task RunAutoSaveCoreAsync()
@@ -393,6 +418,7 @@ namespace AIGeekTuner.ViewModels
                 // V2-M5.1B（Gate N）：旧 Ollama 字段不再来自 UI——保存时原样带回旧值，保持升级兼容。
                 await _settingsService.SaveAsync(settings);
                 ReplaceRuntimeConfiguration(settings);
+                SettingsApplied?.Invoke(settings);
 
                 SetStatus(SettingsStatusKind.Success, "已自动保存，下一次诊断立即生效。");
             }
@@ -427,6 +453,7 @@ namespace AIGeekTuner.ViewModels
             IsSaving = true;
             try
             {
+                await CommitAutoSaveAsync();
                 await _settingsPortability.ExportAsync(path);
                 SetStatus(SettingsStatusKind.Success, "应用设置已导出；Provider 配置请在下方单独导出。");
             }
@@ -470,9 +497,11 @@ namespace AIGeekTuner.ViewModels
             IsSaving = true;
             try
             {
+                await CommitAutoSaveAsync();
                 var result = await _settingsPortability.ImportAsync(path);
                 ApplySettingsToDraft(result.Settings);
                 ReplaceRuntimeConfiguration(result.Settings);
+                SettingsApplied?.Invoke(result.Settings);
                 var warning = result.Warnings.Count == 0
                     ? string.Empty
                     : " " + string.Join(" ", result.Warnings);
@@ -593,6 +622,8 @@ namespace AIGeekTuner.ViewModels
             _maxLogLengthText = settings.MaxFaultLogCharacters.ToString("N0");
             _autoSaveDiagnosisHistory = settings.AutoSaveDiagnosisHistory;
             RecordingIntervalMs = settings.RecordingIntervalMs;
+            HardwareAutoRefresh = settings.HardwareAutoRefresh;
+            HardwareRefreshIntervalMs = settings.HardwareRefreshIntervalMs;
             VoiceEnabled = settings.Voice.Enabled;
             VoiceEndpoint = settings.Voice.Endpoint;
             VoiceReferenceAudioPath = settings.Voice.ReferenceAudioPath;
@@ -694,8 +725,8 @@ namespace AIGeekTuner.ViewModels
                     GptModelPath = previous.Voice.GptModelPath,
                     SovitsModelPath = previous.Voice.SovitsModelPath,
                 },
-                HardwareAutoRefresh = previous.HardwareAutoRefresh,
-                HardwareRefreshIntervalMs = previous.HardwareRefreshIntervalMs
+                HardwareAutoRefresh = HardwareAutoRefresh,
+                HardwareRefreshIntervalMs = HardwareRefreshIntervalMs
             };
 
             var errors = ApplicationSettingsValidator.Validate(settings);

@@ -130,7 +130,7 @@
 
             <StackPanel Grid.Row="0" Margin="0,0,0,20">
                 <TextBlock Text="设置" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="配置 AI 服务提供方与诊断参数；更改自动保存，下一次诊断立即生效"
+                <TextBlock Text="常规设置自动保存。AI 服务的修改需单独保存并启用。"
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
 
@@ -515,6 +515,27 @@
                     </Border>
 
                     <Border Style="{StaticResource SettingsRowStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="130"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="硬件自动刷新" Style="{StaticResource InfoLabelStyle}" VerticalAlignment="Center"/>
+                            <ToggleButton Grid.Column="1" IsChecked="{Binding HardwareAutoRefresh}" Style="{StaticResource SettingsToggleStyle}"
+                                          AutomationProperties.Name="硬件自动刷新" HorizontalAlignment="Left"/>
+                            <ComboBox Grid.Column="2" HorizontalAlignment="Left" Width="142" IsEditable="False" x:Name="HardwareIntervalCombo"
+                                      IsEnabled="{Binding HardwareAutoRefresh}" Style="{StaticResource ModelComboStyle}"
+                                      SelectedValuePath="Tag" SelectedValue="{Binding HardwareRefreshIntervalMs, Mode=TwoWay}"
+                                      AutomationProperties.Name="硬件刷新间隔">
+                                <ComboBoxItem Tag="1000" Content="每 1 秒"/>
+                                <ComboBoxItem Tag="2000" Content="每 2 秒"/>
+                                <ComboBoxItem Tag="5000" Content="每 5 秒"/>
+                            </ComboBox>
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingsRowStyle}">
                         <StackPanel>
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -525,7 +546,7 @@
                                 <ComboBox Grid.Column="1" HorizontalAlignment="Left" MinWidth="140"
                                           x:Name="RecordingIntervalCombo"
                                           Style="{StaticResource ModelComboStyle}" IsEditable="False"
-                                          SelectionChanged="RecordingInterval_SelectionChanged">
+                                          SelectedValuePath="Tag" SelectedValue="{Binding RecordingIntervalMs, Mode=TwoWay}">
                                     <ComboBoxItem Tag="1000" Content="1 秒"/>
                                     <ComboBoxItem Tag="2000" Content="2 秒（推荐）"/>
                                     <ComboBoxItem Tag="5000" Content="5 秒"/>

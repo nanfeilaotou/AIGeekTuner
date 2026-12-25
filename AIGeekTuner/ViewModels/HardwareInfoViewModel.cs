@@ -13,7 +13,7 @@ using AIGeekTuner.Services.Telemetry.Recording;
 
 namespace AIGeekTuner.ViewModels
 {
-    public sealed class HardwareInfoViewModel : ViewModelBase
+    public sealed class HardwareInfoViewModel : ViewModelBase, IDisposable
     {
         private readonly IHardwareDetectionService _hardwareDetectionService;
         private readonly IHardwareSensorService _hardwareSensorService;
@@ -86,21 +86,7 @@ namespace AIGeekTuner.ViewModels
             if (liveTelemetrySource is not null)
             {
                 _liveSource = liveTelemetrySource;
-                _liveSource.SnapshotUpdated += s =>
-                {
-                    // 事件契约：后台线程触发（§15）。范围跟踪自身线程安全，
-                    // 可即时记录；显示更新必须调度回 UI 线程改 ObservableCollection。
-                    _rangeTracker.Update(s);
-                    var dispatcher = System.Windows.Application.Current?.Dispatcher;
-                    if (dispatcher is null || dispatcher.CheckAccess())
-                    {
-                        ApplyTelemetrySnapshot(s);
-                    }
-                    else
-                    {
-                        dispatcher.BeginInvoke(() => ApplyTelemetrySnapshot(s));
-                    }
-                };
+                _liveSource.SnapshotUpdated += QueueSnapshot;
             }
             _refreshSensorsCommand = new AsyncRelayCommand(
                 RefreshSensorsAsync,
@@ -117,6 +103,46 @@ namespace AIGeekTuner.ViewModels
             }
 
             _ = LoadAsync();
+        }
+
+        private TelemetrySnapshot? _pending;
+        private bool _disposed;
+        private DashboardSnapshot _overview = DashboardSnapshot.Create(TelemetrySnapshot.Empty(default));
+        public DashboardSnapshot Overview { get => _overview; private set => SetProperty(ref _overview, value); }
+
+        // 统计消费每一帧，展示只排队一次。在 Dispatcher 忙碌时用最新快照覆盖待展示帧。
+        private void QueueSnapshot(TelemetrySnapshot snapshot)
+        {
+            if (_disposed) return;
+            _rangeTracker.Update(snapshot);
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                ApplyTelemetrySnapshot(snapshot);
+                return;
+            }
+            if (Interlocked.Exchange(ref _pending, snapshot) != null) return;
+            dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                var latest = Interlocked.Exchange(ref _pending, null);
+                if (!_disposed && latest != null && _liveSource is { IsRunning: true })
+                    ApplyTelemetrySnapshot(latest);
+            });
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            if (_liveSource != null) _liveSource.SnapshotUpdated -= QueueSnapshot;
+            StopUptimeClock();
+            Interlocked.Exchange(ref _pending, null);
+        }
+
+        internal void RefreshPaused()
+        {
+            AutoRefreshSummary = "自动刷新已关闭";
+            SensorStatus = "自动刷新已暂停，显示上次读取结果。";
+            Overview = Overview with { Status = "自动刷新已暂停，以下为上次读数。" };
         }
 
         public string DeviceModel { get => _deviceModel; private set => SetProperty(ref _deviceModel, value); }
@@ -267,6 +293,11 @@ namespace AIGeekTuner.ViewModels
 
             _hasInitializedSensors = true;
             // Gate D：Hardware 实时监测开始 → 范围从零开始观察。
+            if (_liveSource is { IsRunning: true })
+            {
+                if (_liveSource.LatestSnapshot is { } latest) ApplyTelemetrySnapshot(latest);
+                return;
+            }
             _rangeTracker.Reset();
             await RefreshSensorsAsync();
         }
@@ -306,8 +337,21 @@ namespace AIGeekTuner.ViewModels
             SensorStatus = "正在刷新实时传感器...";
             try
             {
-                var snapshot = await _hardwareSensorService.ReadAsync();
-                ApplySensorSnapshot(snapshot);
+                if (_telemetryHub != null)
+                {
+                    // 录制中只查看镜像，不与录制器争用 Provider。普通手动刷新也只读一次 Hub。
+                    var snapshot = _liveSource is { IsRunning: true, Mode: LiveTelemetrySourceMode.Recorder }
+                        ? _liveSource.LatestSnapshot : await _telemetryHub.ReadAsync();
+                    if (snapshot == null) { SensorStatus = "等待录制器首帧…"; return; }
+                    if (snapshot.Sources.Any(s => s.Status == TelemetrySourceStatus.Busy)
+                        && _liveSource?.LatestSnapshot is { } cached) snapshot = cached;
+                    _rangeTracker.Update(snapshot);
+                    ApplyTelemetrySnapshot(snapshot);
+                }
+                else
+                {
+                    ApplySensorSnapshot(await _hardwareSensorService.ReadAsync());
+                }
             }
             catch
             {
@@ -320,34 +364,14 @@ namespace AIGeekTuner.ViewModels
             {
                 IsSensorRefreshing = false;
             }
-
-            // 统一遥测层：与 V1 传感区并行展示；任何外部源失败都不影响上面已渲染的数据。
-            await RefreshTelemetryAsync();
-        }
-
-        private async Task RefreshTelemetryAsync()
-        {
-            if (_telemetryHub is null)
-            {
-                return;
-            }
-
-            try
-            {
-                var snapshot = await _telemetryHub.ReadAsync();
-                ApplyTelemetrySnapshot(snapshot);
-            }
-            catch
-            {
-                // Hub 契约上不抛业务异常；此处仅为防御性兜底，
-                // 绝不清空 V1 SensorGroups 的既有展示。
-                DataSources.Clear();
-                HasDataSources = false;
-            }
         }
 
         private void ApplyTelemetrySnapshot(TelemetrySnapshot snapshot)
         {
+            Overview = DashboardSnapshot.Create(snapshot);
+            HasSensorData = snapshot.CanonicalReadings.Count > 0;
+            SensorStatus = HasSensorData ? $"已读取 {snapshot.CanonicalReadings.Count} 项实时指标" : "本轮未读取到有效指标";
+            SensorCapturedAt = snapshot.CapturedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
             DataSources.Clear();
             foreach (var report in snapshot.Sources)
             {
@@ -403,6 +427,7 @@ namespace AIGeekTuner.ViewModels
             var cards = HardwareLiveViewBuilder.Build(snapshot, _rangeTracker, _inventoryMemoryModules);
 
             LiveCards.Clear();
+            if (!HasSensorData) { HasLiveCards = false; return; }
             foreach (var card in cards)
             {
                 LiveCards.Add(new LiveDeviceCardViewModel(

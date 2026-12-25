@@ -51,6 +51,7 @@ namespace AIGeekTuner
         private readonly ITelemetryRecordingService _recordingService;
         private readonly SessionsViewModel _sessionsViewModel;
         private readonly TimelineViewModel _timeline;
+        private readonly SessionArchive _archive;
         private readonly LiveTelemetryCoordinator _liveTelemetryCoordinator;
         private readonly IDiagnosisService _diagnosisService;
         private readonly IDiagnosisHistoryService _diagnosisHistoryService;
@@ -111,7 +112,7 @@ namespace AIGeekTuner
             _telemetryHub = TelemetryHub.CreateDefault();
 
             // V2-M2：Recorder 单实例服务——生命周期独立于页面（§33）。
-            var sessionStore = new SessionArchive(applicationDataPaths);
+            var sessionStore = _archive = new SessionArchive(applicationDataPaths);
             _recordingService = new TelemetryRecordingService(_telemetryHub, sessionStore);
             var liveTelemetry = new LiveTelemetryCoordinator(_telemetryHub, _recordingService);
 
@@ -225,7 +226,8 @@ namespace AIGeekTuner
                     aiProviderStore,
                     providerCredentialStore,
                     applicationDataPaths.AiProvidersFilePath),
-                _confirmationDialogService);
+                _confirmationDialogService, liveTelemetry);
+            _settingsViewModel.SettingsApplied += ApplyRefreshSettings;
             _voiceHttpClient = ProviderHttpClient.Create(GptSoVitsVoiceSynthesisService.MaxResponseBytes);
             var voiceService = new GptSoVitsVoiceSynthesisService(_voiceHttpClient);
             var wavPlayback = new SoundPlayerWavPlaybackService();
@@ -413,12 +415,34 @@ namespace AIGeekTuner
                     }));
         }
 
+        private async void ApplyRefreshSettings(ApplicationSettings settings)
+        {
+            if (_liveTelemetryCoordinator.IsRunning == settings.HardwareAutoRefresh &&
+                (!settings.HardwareAutoRefresh || _liveTelemetryCoordinator.IntervalMs == settings.HardwareRefreshIntervalMs))
+                return;
+            try
+            {
+                await _liveTelemetryCoordinator.StopAsync();
+                if (!IsLoaded || !ReferenceEquals(_applicationSettingsService.Current, settings)) return;
+                if (settings.HardwareAutoRefresh)
+                    _liveTelemetryCoordinator.Start(settings.HardwareRefreshIntervalMs);
+                else
+                    _hardwareInfoViewModel.RefreshPaused();
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Telemetry/refresh settings");
+            }
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             _windowChromeHitTestRouter?.Dispose();
             _windowChromeHitTestRouter = null;
 
             // V2-M3.2：先停实时轮询再收尾录制，避免镜像模式下双路径并发。
+            _settingsViewModel.SettingsApplied -= ApplyRefreshSettings;
+            _hardwareInfoViewModel.Dispose();
             _liveTelemetryCoordinator.Dispose();
 
             // 录制中的会话 best-effort 收尾（§34）：不阻塞退出超过 5 秒。
@@ -443,7 +467,8 @@ namespace AIGeekTuner
             {
                 AppPage.Dashboard => new Dashboard
                 {
-                    DataContext = new DashboardViewModel(_hardwareInfoViewModel)
+                    DataContext = new DashboardViewModel(_hardwareInfoViewModel, _archive, _sessionsViewModel,
+                        _navigationService)
                 },
                 AppPage.Hardware => new HardwareInfoPage
                 {

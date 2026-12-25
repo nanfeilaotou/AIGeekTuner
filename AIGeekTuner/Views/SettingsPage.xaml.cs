@@ -7,7 +7,6 @@ namespace AIGeekTuner.Views
 {
     public partial class SettingsPage : Page
     {
-        private bool _syncingIntervalCombo;
         private bool _syncingProviderKeyBox;
         private AiProviderSettingsViewModel? _providersViewModel;
 
@@ -16,13 +15,24 @@ namespace AIGeekTuner.Views
             InitializeComponent();
             Loaded += (_, _) =>
             {
-                SyncIntervalFromVm();
                 BindProviderKeyBox();
+                if (DataContext is SettingsViewModel vm && vm.RefreshDataSourcesCommand.CanExecute(null))
+                    vm.RefreshDataSourcesCommand.Execute(null);
             };
             DataContextChanged += (_, _) =>
             {
-                SyncIntervalFromVm();
-                BindProviderKeyBox();
+                if (IsLoaded) BindProviderKeyBox();
+            };
+            Unloaded += (_, _) =>
+            {
+                if (_providersViewModel != null)
+                {
+                    _providersViewModel.ApiKeyInputReset -= ClearProviderApiKeyBox;
+                    _providersViewModel.SetApiKeyInput(null);
+                    _providersViewModel = null;
+                }
+                ClearProviderApiKeyBox();
+                if (DataContext is SettingsViewModel vm) _ = vm.CommitAutoSaveAsync();
             };
         }
 
@@ -83,48 +93,12 @@ namespace AIGeekTuner.Views
             }
         }
 
-        private void SyncIntervalFromVm()
-        {
-            if (DataContext is not SettingsViewModel viewModel)
-            {
-                return;
-            }
-
-            _syncingIntervalCombo = true;
-            foreach (ComboBoxItem item in RecordingIntervalCombo.Items)
-            {
-                if (item.Tag?.ToString() == viewModel.RecordingIntervalMs.ToString())
-                {
-                    RecordingIntervalCombo.SelectedItem = item;
-                    break;
-                }
-            }
-
-            _syncingIntervalCombo = false;
-        }
-
-        private void RecordingInterval_SelectionChanged(
-            object sender, SelectionChangedEventArgs e)
-        {
-            if (_syncingIntervalCombo)
-            {
-                return;
-            }
-
-            if (DataContext is SettingsViewModel viewModel
-                && RecordingIntervalCombo.SelectedItem is ComboBoxItem item
-                && int.TryParse(item.Tag?.ToString(), out var interval))
-            {
-                viewModel.RecordingIntervalMs = interval;
-            }
-        }
-
         // M5.2G：文本/数字草稿在失焦时立即尝试提交（合法 → 自动保存；
         // 非法 → 保持草稿与错误状态，不覆盖最后有效值）。
         private void SettingsInput_LostKeyboardFocus(
             object sender, KeyboardFocusChangedEventArgs e)
         {
-            if (sender is TextBox)
+            if (e.OldFocus is TextBox)
             {
                 _ = (DataContext as SettingsViewModel)?.CommitAutoSaveAsync();
             }
@@ -132,7 +106,7 @@ namespace AIGeekTuner.Views
 
         private void SettingsInput_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && sender is TextBox)
+            if (e.Key == Key.Enter && e.OriginalSource is TextBox)
             {
                 _ = (DataContext as SettingsViewModel)?.CommitAutoSaveAsync();
             }

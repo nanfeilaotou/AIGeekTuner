@@ -27,3 +27,4 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
 R3 主体已提交。剩余报告依据、布局复核、仪表盘，再做后端和评测。
 R3 已完成引用定位。继续仪表盘、订阅与采样去重优化。
+R3 可用。下一步进入可选 FastAPI 服务，严禁使用现有模型密钥、真实诊断数据外发或全局安装。

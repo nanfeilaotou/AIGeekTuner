@@ -72,6 +72,17 @@ internal static class WindowReview
             captures.Add(name);
         }
 
+        shell.ShowSettingsCommand.Execute(null);
+        await Until(() => frame.Content is SettingsPage);
+        var settings = (SettingsPage)frame.Content;
+        var refresh = (ComboBox)settings.FindName("HardwareIntervalCombo");
+        var record = (ComboBox)settings.FindName("RecordingIntervalCombo");
+        if (record.SelectedIndex != 1 || refresh.SelectedIndex != 1)
+            throw new InvalidOperationException($"刷新间隔初始选择异常 {refresh.SelectedIndex}/{record.SelectedIndex}");
+        refresh.SelectedIndex = 2;
+        await ((SettingsViewModel)settings.DataContext).CommitAutoSaveAsync();
+        if (((SettingsViewModel)settings.DataContext).HardwareRefreshIntervalMs != 5000 || record.SelectedIndex != 1)
+            throw new InvalidOperationException("刷新间隔没有独立生效。");
         shell.ShowTimelineCommand.Execute(null);
         await Until(() => frame.Content is TimelinePage { DataContext: TimelineViewModel { Busy: false } });
         var vm = (TimelineViewModel)((Page)frame.Content).DataContext;
@@ -82,7 +93,8 @@ internal static class WindowReview
         await vm.Locate.ExecuteAsync(vm.Events.Single());
         if (vm.History?.Total != 61 || vm.Focused?.Value != null || vm.Focused is null)
             throw new InvalidOperationException("缺测时间定位错误。");
-        Appearance.Apply(true);
+        ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => Appearance.IsDark);
         await Capture("timeline-dark");
         window.Width = 1024;
         window.Height = 680;
@@ -97,7 +109,8 @@ internal static class WindowReview
         await report.AnalyzeCommand.ExecuteAsync();
         if (!report.HasAnalysis || report.Findings.Count == 0) throw new InvalidOperationException(report.AnalysisError);
         await Capture("report-min");
-        Appearance.Apply(false);
+        ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => !Appearance.IsDark);
         window.Width = 1180;
         window.Height = 760;
         await Capture("report-light");

@@ -49,7 +49,9 @@ namespace AIGeekTuner.Configuration
             if (!AllowedRecordingIntervalsMs.Contains(settings.HardwareRefreshIntervalMs))
             {
                 errors.Add("硬件页刷新间隔只允许 1000 / 2000 / 5000 毫秒。");
-            }            if (!AllowedRecordingIntervalsMs.Contains(settings.RecordingIntervalMs))
+            }
+
+            if (!AllowedRecordingIntervalsMs.Contains(settings.RecordingIntervalMs))
             {
                 errors.Add("诊断录制采样间隔只允许 1000 / 2000 / 5000 毫秒。");
             }

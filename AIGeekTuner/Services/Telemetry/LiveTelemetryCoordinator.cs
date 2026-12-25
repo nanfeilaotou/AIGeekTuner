@@ -80,7 +80,13 @@ namespace AIGeekTuner.Services.Telemetry
 
         public int IntervalMs
         {
-            get { lock (_gate) return _intervalMs; }
+            get
+            {
+                lock (_gate)
+                    return _mode == LiveTelemetrySourceMode.Recorder && IsRecording
+                        ? _recorder?.LiveSnapshot?.RequestedIntervalMs ?? _intervalMs
+                        : _intervalMs;
+            }
         }
 
         public TelemetrySnapshot? LatestSnapshot
@@ -303,7 +309,6 @@ namespace AIGeekTuner.Services.Telemetry
                 }
 
                 _mode = LiveTelemetrySourceMode.Recorder;
-                _intervalMs = _recorder?.LiveSnapshot?.RequestedIntervalMs ?? _intervalMs;
                 generation = _generation;
             }
 

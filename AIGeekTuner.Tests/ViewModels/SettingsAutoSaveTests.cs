@@ -33,6 +33,26 @@ public class SettingsAutoSaveTests : IDisposable
     // ---- 9) 开关变更自动持久化 ----
 
     [Fact]
+    public async Task RefreshInterval_PersistsIndependentlyOfRecording()
+    {
+        var vm = CreateViewModel();
+        var applied = new List<ApplicationSettings>();
+        vm.SettingsApplied += applied.Add;
+        vm.HardwareRefreshIntervalMs = 5000;
+        vm.HardwareAutoRefresh = false;
+        await vm.CommitAutoSaveAsync();
+        Assert.Equal(2, applied.Count);
+        Assert.Same(_settingsService.Current, applied[^1]);
+        Assert.False(_settingsService.Current.HardwareAutoRefresh);
+        Assert.Equal(5000, _settingsService.Current.HardwareRefreshIntervalMs);
+        Assert.Equal(2000, _settingsService.Current.RecordingIntervalMs);
+        vm.HardwareRefreshIntervalMs = 50;
+        await vm.CommitAutoSaveAsync();
+        Assert.Equal(2, applied.Count);
+        Assert.Equal(5000, _settingsService.Current.HardwareRefreshIntervalMs);
+    }
+
+    [Fact]
     public async Task ToggleChange_AutoSavesImmediately()
     {
         var viewModel = CreateViewModel();
