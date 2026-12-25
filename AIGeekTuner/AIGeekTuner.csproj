@@ -40,7 +40,7 @@
     <None Update="KnowledgeBase\*.json"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
-    <None Include="..\README.md"
+    <None Include="..\docs\QUICKSTART.md"
           Link="README.md"
           CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\docs\RELEASE.md"

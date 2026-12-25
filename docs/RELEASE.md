@@ -1,97 +1,47 @@
-# AIGeekTuner 2.0.0 — Windows Release 说明
+# AIGeekTuner 2.1.0 · Windows 交付说明
 
-## 支持范围与运行方式
+本文件描述本地构建的 win-x64 自包含版本，不表示已在 GitHub 发布或签名。旧版说明保存在 Git 基线 6cc7191 中。
 
-首个 Release 仅承诺 **Windows 10/11 x64（win-x64）**。不承诺 Windows x86、Windows ARM64、Linux 或 macOS。
+## 启动与可选组件
 
-发布包采用 **self-contained .NET 8 WPF**。目标机器不需要另外安装 .NET Desktop Runtime；必须完整解压 ZIP 后运行 `AIGeekTuner.exe`，不能只复制 `bin/Release` 中的 exe，也不能从 ZIP 内直接运行。
+Windows 10/11 x64。完整解压到新建目录后运行 AIGeekTuner.exe。包内含 .NET 8 WPF 运行时、SQLite 原生库及应用依赖，不能单独复制 EXE。未配置代码签名，安装与运行遵守所在环境的安全策略。无需以管理员身份运行演示。
 
-应用数据不会写入发布目录，而是写入 `%LOCALAPPDATA%\AI-GeekTuner`。其中包括设置、Provider 配置、由 Windows DPAPI 保护的 Provider 凭据、诊断历史、Sessions、导出报告和仅含异常元数据的本地日志。
+| 入口 | 使用条件 |
+| --- | --- |
+| 离线演示 | 命令行参数 `--demo` 使用独立演示目录，直接打开标注的合成案例。普通启动也可以点「离线示例」 |
+| 硬件查看 | 本机清单依赖 Windows 接口。内置 LibreHardwareMonitor 分开枚举 CPU 与 GPU，部分设备可能缺少传感器 |
+| 外部遥测 | HWiNFO 需已运行并启用共享内存，AIDA64 需启用 WMI Sensor Values。两者均可缺省 |
+| 日志或录制 AI | 桌面直连需配置并激活 Ollama 或 OpenAI 兼容服务。模型和密钥不随包分发。服务端回放与队列需要源码目录里的可选 Python 服务 |
+| 语音 | 可选 GPT-SoVITS API v2 与有效参考音频。音频路径需能在服务端访问，应用不会主动上传该文件 |
 
-## 可选依赖与降级行为
+应用不安装驱动或修改系统服务。请勿为了读取更多传感器降低系统安全设置。真实模型的输出质量、不同硬件和不同系统权限需要分别验证。
 
-应用的静态硬件信息、导航和本地历史不依赖下列外部组件。缺少组件或权限时，对应能力应显示为未检测到、需要配置、部分可用或操作失败，不应导致应用退出。
+## 数据目录与升级
 
-| 能力 | 可选依赖与要求 | 缺少时的行为 |
-| --- | --- | --- |
-| 内置实时传感器 | LibreHardwareMonitor 0.9.6；某些主板/CPU 低层传感器还取决于 PawnIO、硬件驱动和系统权限 | 保留应用与其它来源；相关指标可能为空或该来源显示错误/不可用。不要为此关闭 Windows 安全能力 |
-| AIDA64 | 用户自行安装并运行；在 `File → Preferences → Hardware Monitoring → External Applications` 启用 `WMI Sensor Values` | 未运行显示未检测到；已运行但未导出显示需要配置 |
-| HWiNFO | 用户自行安装并运行 Sensors；启用 `Shared Memory Support` | 未运行显示未检测到；已运行但无共享内存显示需要配置。免费版连续共享时限由 HWiNFO 自身决定，本应用不规避 |
-| AI 诊断 | 已保存并激活的 Ollama Native 或 OpenAI-compatible Provider，以及可用模型 | 应用仍可浏览本地功能；诊断/Session AI 显示未配置、连接失败、鉴权失败、模型不可用或超时 |
-| Session 语音 | 可选 GPT-SoVITS HTTP 服务、有效参考音频路径和可用的 Windows 音频输出设备/权限 | 文本分析与 Session 持久化不受影响；语音生成或播放显示失败/未配置，可重试 |
+- 正常模式使用 `%LOCALAPPDATA%\AI-GeekTuner`，`--demo` 使用 `%LOCALAPPDATA%\AI-GeekTuner-Demo`。QA 可通过进程级 AIGEEKTUNER_DATA_DIR 指定隔离根；--demo 会在其下再使用 AI-GeekTuner-Demo 子目录。
+- 2.1 使用 Timeline/timeline.sqlite。首次打开会创建表和版本记录。旧 Sessions 目录保留，在「历史回溯」中可显式导入遥测和事件。原始文件不删除，旧分析不直接迁入，若需旧报告请先导出。清理导入副本不会清理原版源文件。
+- 正常停止会补齐剩余批次并计算报告，窗口关闭时异步等待收尾，最长约 5 秒。进程异常退出只承诺尝试找回最后成功提交的部分，不能保证断电零丢失。手动停止后才查询相邻 Windows 事件。受权限、事件日志写入时间和通道上限影响，事件列表可能为空或不完整。
+- 主库预计最多 512 MiB，WAL 和 JSON、日志、语音、导出物另计。使用清理功能前先导出有价值的会话。删除使页可复用，不保证主文件立即变小。如果回退至 JSON，请在「数据录制 → 历史记录」里查看。
+- 密钥使用 Windows DPAPI 存放在本地，设置和 Provider 可移植配置不应包含密钥。普通录制、诊断日志、录制证据和导出报告可能含有设备与用户信息。向外部服务提交或分享前先核对内容及目的地址。
 
-### GPT-SoVITS 配置
+## 构建与验证
 
-GPT-SoVITS 是可选依赖。fresh install 不包含开发者参考音频路径、GPT 权重路径或 SoVITS 权重路径；默认不会主动切换权重，而是使用 GPT-SoVITS 服务当前已经加载的模型。
-
-可在 Settings 中配置 Endpoint、Reference Audio Path、Reference Audio Transcript、Reference Audio Language（`zh` / `ja` / `en`）和 Speed Factor。Reference Audio Path 必须对 GPT-SoVITS 服务进程可见：服务在本机运行时可以填写本机路径，服务在另一台电脑上运行时不能假设 AIGeekTuner 本机路径会自动上传。
-
-`PromptLang` 表示参考音频语言；Spoken Summary 正文当前固定使用 `text_lang = zh` 合成。成功生成的 `voice.wav` 按 Session / analysis identity 持久缓存，页面切换和程序重启后可以复用，删除 Session 时对应缓存会被清理。GPT-SoVITS 配置失败或服务离线不影响 Session 文本分析、Session 持久化或 Evidence。
-
-PawnIO 不是应用启动前置条件。它缺失时，LibreHardwareMonitor 仍按其自身支持范围工作，但需要低层访问的传感器可能不可见。不要通过关闭驱动签名、Defender、SmartScreen、内存完整性或其它 Windows 安全能力来换取更多传感器数据。
-
-### Intel GPU / LibreHardwareMonitor 限制
-
-当前固定使用分离的 CPU 与 GPU LibreHardwareMonitor 实例，以避开 LibreHardwareMonitor 0.9.6 已知的 Intel GPU 组合枚举风险。Intel 集成显卡可能只有部分指标或没有实时指标；本版本不承诺完整的 Intel GPU/LHM 覆盖，也不会把缺失值伪造成有效读数。
-
-## AI 数据发送目标
-
-AI 请求只发送到用户当前保存并激活的 Provider `BaseUrl`：
-
-- Ollama Native 使用其 `/api/chat`；OpenAI-compatible Provider 使用其 `/chat/completions`。
-- 诊断请求可能包含用户导入/粘贴的故障日志、用户描述、已采集的硬件上下文和相关证据。
-- Session AI 请求可能包含已 finalize 的 Session 遥测摘要、事件证据和分析上下文。
-- 使用 `localhost` Provider 时请求留在本机；使用局域网或互联网 URL 时，上述上下文会发送到该地址，并受该服务的日志、保留和隐私政策约束。
-- API Key 只用于其配置的同源 Provider 请求，使用 Windows DPAPI 本地保存，不随 Settings、Provider 或 Evidence 导出。
-
-因此，本应用不做“所有处理完全本地”或“绝对隐私”的承诺。发送前请确认 Provider 地址及其运营方。
-
-## Session AI SafetyGuard 与语音
-
-Provider 返回的 Session AI 内容会先经过本地 SafetyGuard。危险电压、禁用保护机制等建议会被拦截或改写；页面展示、持久化的最终安全内容以及由其生成的 TTS 文本保持一致。已完成的 `voice.wav` 缓存在对应 `Sessions/{id}` 内，切换页面或重新打开 Session 会复用；只有删除该 Session 才清理对应语音。
-
-## 录制持久化语义
-
-当前语义是：**正常 Stop/Finalize 后持久化**。点击停止并完成 Finalize 后，`session.json` 与后续证据/分析文件写入 `%LOCALAPPDATA%\AI-GeekTuner\Sessions\{id}`。
-
-当前不是 crash-safe / BSOD black-box recorder。异常断电、蓝屏、进程崩溃或强制结束进程，可能丢失当前尚未 finalize 的整个 Session；不要把它当作取证级飞行记录器。
-
-## 可复现发布命令
-
-在仓库根目录运行：
+在仓库根目录使用 PowerShell 7.4+。
 
 ```powershell
-dotnet test AIGeekTuner.sln -c Release
-dotnet publish AIGeekTuner/AIGeekTuner.csproj -p:PublishProfile=win-x64-self-contained -o artifacts/publish/AIGeekTuner-2.0.0-win-x64
+dotnet restore AIGeekTuner.sln
+dotnet test AIGeekTuner.Tests -c Release -a x64
+dotnet publish AIGeekTuner/AIGeekTuner.csproj -c Release -p:PublishProfile=win-x64-self-contained -o artifacts/publish/AIGeekTuner-2.1.0-win-x64
 ```
 
-发布目录应包含以下交付内容：
+若已有发布目录，请使用全新的输出目录，避免遗留文件混入。完整验证命令为 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`，需提前创建 backend/.venv。仅在可交互 Windows 桌面上运行 -Desktop。测试脚本不会推送代码或创建 Release。
 
-- `AIGeekTuner.exe`
-- `AIGeekTuner.dll`、`.deps.json`、`.runtimeconfig.json`
-- publish 生成的 .NET/WPF 运行时与第三方依赖文件（必须整体保留）
-- `KnowledgeBase/*.json`
-- `README.md`
-- `RELEASE.md`
+## 回退
 
-发布目录不应包含 `settings.json`、`ai-providers.json`、`credentials.json`、`.env`、用户 Sessions、Logs、开发缓存、PDB、源码或个人绝对路径配置。
+1. 先退出所有应用实例，备份完整数据目录，包括数据库配套文件和旧版 JSON。不要直接覆盖当前工作区或在数据库活动时只复制主文件。
+2. 二进制回退可使用原有 2.0 包，在独立目录运行。代码回退可在仓库根目录执行 `git worktree add --detach ../AIGeekTuner-v2.0 6cc7191`，目标必须是不存在的新目录。保留 2.1 功能分支以便比较。
+3. 旧版无法读取 2.1 的数据库。请保留新库和重要会话的导出物。在两个程序版本交替使用时给回退版指定单独的进程级数据根，避免改写同一套配置。没有自动向下迁移。
 
-## 干净 Windows 验收清单
+## 验收边界
 
-- [ ] 使用未安装 .NET Desktop Runtime 的 Windows 10/11 x64 测试机，完整解压 ZIP。
-- [ ] 不关闭 Defender、SmartScreen、内存完整性或驱动签名策略；验证包来源与 SHA-256 后按组织策略运行。
-- [ ] 首次启动能进入主界面，不要求 PawnIO、AIDA64、HWiNFO、Ollama、云端 Provider、GPT-SoVITS 或音频设备。
-- [ ] `%LOCALAPPDATA%\AI-GeekTuner` 在需要时创建，发布目录保持只读也能运行。
-- [ ] AIDA64/HWiNFO 均未安装时，来源状态明确为未检测到；其它页面仍可使用。
-- [ ] 安装但未开启 AIDA64 WMI / HWiNFO Shared Memory 时，状态明确提示需要配置。
-- [ ] PawnIO 不存在或传感器权限不足时，LHM 失败被隔离，应用和静态硬件信息仍可使用。
-- [ ] 未配置 AI Provider 时，诊断与 Session AI 给出可操作提示；配置 Ollama 与 OpenAI-compatible Provider 后分别验证成功、超时、服务离线和鉴权失败。
-- [ ] 验证 OpenAI-compatible Provider 的实际请求只到保存的 `BaseUrl`，跨源重定向不携带凭据。
-- [ ] 无音频输出设备、禁止相关权限、GPT-SoVITS 离线或参考音频无效时，语音失败不影响 Session 文本与持久化。
-- [ ] 开始录制后正常 Stop/Finalize，重启应用仍能打开 Session；强制结束进程的未 finalize Session 不作为可恢复承诺。
-- [ ] Session AI 的页面内容、保存内容与最终 TTS 文本均为 SafetyGuard 后的版本。
-- [ ] 切换页面与重启应用后复用已完成语音；生成中的旧 TTS 不覆盖新 Session；删除 Session 后对应语音被清理。
-- [ ] Windows Event Log 无权限、部分通道不可用或事件过多时，Session 仍完成，UI 显示降级/截断状态。
-- [ ] 检查显示缩放、窗口最小化/最大化、导航、滚轮、关闭时后台任务退出。
-
-当前发布包未配置代码签名；是否允许运行由目标机器/组织的 Windows 策略决定。不要要求用户绕过安全策略。
+开发机上验证了自包含包与演示、关窗和回环 API。尚未在未安装任何 .NET 运行时的干净机器、真实异构双屏、全部外部传感器和真实模型组合上验收。
