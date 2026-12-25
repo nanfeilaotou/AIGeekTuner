@@ -65,7 +65,8 @@ internal sealed partial class SessionDatabase
         using var reader = command.ExecuteReader();
         var rows = new List<WindowsIncident>();
         while (reader.Read()) rows.Add(Parse<WindowsIncident>(reader.GetString(0)));
-        return header with { Incidents = rows };
+        var result = header with { Incidents = rows };
+        return ArchiveValidation.Incidents(result) ? result : null;
     }
 
     public bool HasAnalysis(string id)
@@ -85,7 +86,7 @@ internal sealed partial class SessionDatabase
             "SELECT envelope FROM diagnoses JOIN sessions USING(sid) WHERE id=$id", ("$id", id));
         if (query.ExecuteScalar() is not string json) return null;
         var envelope = Parse<SessionAnalysisEnvelope>(json);
-        return envelope.SessionId == id ? envelope : null;
+        return envelope.SessionId == id && ArchiveValidation.Analysis(envelope) ? envelope : null;
     }
 
     public void SaveAnalysis(SessionAnalysisEnvelope envelope)

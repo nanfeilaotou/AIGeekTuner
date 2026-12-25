@@ -94,6 +94,8 @@ internal sealed partial class SessionDatabase
             };
         }
 
+        if (session.Summary != null && (!ArchiveValidation.Summary(session.Summary) || session.Summary.SampleCount != count))
+            throw new InvalidDataException("录制摘要不完整。");
         if (summaryOnly && session.Summary != null) return session;
         using var readEvents = Command(db, tx,
             "SELECT payload FROM session_events WHERE sid=$sid ORDER BY ordinal", ("$sid", sid));

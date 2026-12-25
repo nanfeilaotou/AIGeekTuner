@@ -75,7 +75,7 @@ namespace AIGeekTuner.Services.Incidents
             {
                 var envelope = JsonSerializer.Deserialize<SessionIncidentEnvelope>(
                     File.ReadAllText(file), SerializerOptions);
-                return envelope is not null
+                return Storage.ArchiveValidation.Incidents(envelope)
                     && string.Equals(envelope.SessionId, sessionId, StringComparison.Ordinal)
                     && string.Equals(Path.GetFileName(directory), envelope.SessionId, StringComparison.Ordinal)
                     ? envelope

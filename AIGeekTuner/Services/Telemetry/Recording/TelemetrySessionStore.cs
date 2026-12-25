@@ -121,7 +121,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 {
                     using var stream = File.OpenRead(file);
                     var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(stream, SerializerOptions);
-                    if (session is not null
+                    if (ArchiveValidation.Session(session)
                         && string.Equals(session.Id, normalizedId, StringComparison.Ordinal))
                     {
                         sessions.Add(session);
@@ -160,7 +160,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             {
                 using var stream = File.OpenRead(file);
                 var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(stream, SerializerOptions);
-                return session is not null
+                return ArchiveValidation.Session(session)
                     && string.Equals(session.Id, sessionId, StringComparison.Ordinal)
                     && string.Equals(
                         Path.GetFileName(directory),

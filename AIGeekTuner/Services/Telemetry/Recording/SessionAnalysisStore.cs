@@ -212,7 +212,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 if (!File.Exists(file)) return null;
                 var wrapped = JsonSerializer.Deserialize<EnvelopeFile>(File.ReadAllText(file), SerializerOptions);
                 var analysis = wrapped?.Analysis;
-                return analysis is not null
+                return Storage.ArchiveValidation.Analysis(analysis)
                     && string.Equals(analysis.SessionId, sessionId, StringComparison.Ordinal)
                     && string.Equals(Path.GetFileName(directory), analysis.SessionId, StringComparison.Ordinal)
                     ? analysis

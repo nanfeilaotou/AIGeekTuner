@@ -193,10 +193,7 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
             {
                 if (db.Contains(item.Id) || SessionAnalysis.OfflineCase.IsDemo(item.Id)) { skipped++; continue; }
                 var session = _files.Load(item.Id) ?? throw new InvalidDataException();
-                if (session.Status == RecordingStatus.Recording || session.CompletedAtUtc == null
-                    || session.Samples is null || session.Events is null
-                    || session.Samples.Any(r => r?.Readings == null || r.Readings.Any(p =>
-                        p?.Device == null || string.IsNullOrWhiteSpace(p.MetricKey?.Value))))
+                if (session.Status == RecordingStatus.Recording || session.CompletedAtUtc == null)
                     throw new InvalidDataException("旧会话字段缺失。");
                 // 使用确定性原始数据重算统计。不把未经再次校验的旧模型输出迁入库。
                 session = session with { Summary = TelemetrySessionAnalyzer.Analyze(session) };
