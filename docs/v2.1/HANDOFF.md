@@ -24,3 +24,4 @@ R0 基线与审计。先检查录制关闭、落盘恢复、并发、隐私与�
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
 R0 结束，基线参见 TEST-REPORT、AUDIT 与 results/analyzer-before.json。R1 先修实际 RID 源码查找和 STA 生命周期，再修录制、I/O 与请求边界。
+R1 测试基础设施已修复。RecorderLifecycleTests 初始 4 项失败，包含并发停止时同一会话保存 3 次。

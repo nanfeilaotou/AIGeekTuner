@@ -51,24 +51,6 @@ namespace AIGeekTuner.Tests.Views
             Assert.Single(Regex.Matches(xaml, "数据录制"));
         }
 
-        private static string FindRepositoryFile(string relativePath)
-        {
-            // 测试输出目录：&lt;repo&gt;/AIGeekTuner.Tests/bin/&lt;cfg&gt;/&lt;tfm&gt; → 上溯 4 层到仓库根。
-            var candidate = AppContext.BaseDirectory;
-            for (var i = 0; i < 6; i++)
-            {
-                var probe = Path.GetFullPath(Path.Combine(candidate, relativePath));
-                if (File.Exists(probe))
-                {
-                    return probe;
-                }
-
-                candidate = Path.GetDirectoryName(candidate)!;
-            }
-
-            throw new FileNotFoundException(
-                $"无法在仓库中定位 {relativePath}（导航 smoke 测试依赖源码布局）。");
-        }
     }
 }
 

@@ -19,7 +19,7 @@ namespace AIGeekTuner.Tests.Views;
 /// 原生窗口管理断言对跨测试状态敏感，全部收敛在一个 STA 测试内。
 /// </summary>
 [Collection("WpfSmoke")]
-public sealed class WindowStyleOwnershipTests
+public sealed class WindowStyleOwnershipTests(WpfTestHost host)
 {
     private const int GWLStyle = -16;
     private const int GWLExStyle = -20;
@@ -96,95 +96,81 @@ public sealed class WindowStyleOwnershipTests
     // ---- 行为 STA：style bits + system menu 全程 invariant ----
 
     [Fact]
-    public void WindowStyle_WpfOwnedBitsAndSystemMenu_InvariantAcrossLifecycle()
+    public async Task WindowStyle_WpfOwnedBitsAndSystemMenu_InvariantAcrossLifecycle()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
+            var window = new MainWindow();
+            window.Show();
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+
+            // 初始：WPF CanResize 自持标准 bits；无手工 patch 痕迹。
+            AssertStyleBits(hwnd, "startup");
+            AssertScMinimizeEnabled(hwnd, "startup");
+
+            // navigation ×21：system menu 与 style bits 不漂移。
+            var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
+            var commands = new[]
             {
-                EnsureThemeResources();
-                var window = new MainWindow();
-                window.Show();
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-
-                // 初始：WPF CanResize 自持标准 bits；无手工 patch 痕迹。
-                AssertStyleBits(hwnd, "startup");
-                AssertScMinimizeEnabled(hwnd, "startup");
-
-                // navigation ×21：system menu 与 style bits 不漂移。
-                var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
-                var commands = new[]
+                viewModel.ShowHardwareCommand,
+                viewModel.ShowDiagnosisCommand,
+                viewModel.ShowSessionsCommand,
+                viewModel.ShowResultCommand,
+                viewModel.ShowHistoryCommand,
+                viewModel.ShowSettingsCommand,
+                viewModel.ShowDashboardCommand
+            };
+            for (var round = 0; round < 3; round++)
+            {
+                foreach (var command in commands)
                 {
-                    viewModel.ShowHardwareCommand,
-                    viewModel.ShowDiagnosisCommand,
-                    viewModel.ShowSessionsCommand,
-                    viewModel.ShowResultCommand,
-                    viewModel.ShowHistoryCommand,
-                    viewModel.ShowSettingsCommand,
-                    viewModel.ShowDashboardCommand
-                };
-                for (var round = 0; round < 3; round++)
-                {
-                    foreach (var command in commands)
-                    {
-                        command.Execute(null);
-                        window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                        AssertStyleBits(hwnd, $"navigation r{round}");
-                        AssertScMinimizeEnabled(hwnd, $"navigation r{round}");
-                    }
-                }
-
-                // 无 resize hit 区域：四边/四角 hit test 不得返回 size 边。
-                AssertNoResizeHitRegions(window, hwnd);
-
-                // 拖动等价扰动 ×20（WM_WINDOWPOSCHANGED churn）后不变。
-                for (var i = 0; i < 20; i++)
-                {
-                    var dx = i % 2 == 0 ? 6 : -6;
-                    NativeSetWindowPos(hwnd, dx, 0);
+                    command.Execute(null);
                     window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                    AssertStyleBits(hwnd, $"move {i}");
-                    AssertScMinimizeEnabled(hwnd, $"move {i}");
+                    AssertStyleBits(hwnd, $"navigation r{round}");
+                    AssertScMinimizeEnabled(hwnd, $"navigation r{round}");
                 }
-
-                // 自定义 maximize / restore（不依赖手工 MAXBOX）。
-                WindowChromeController.ToggleMaximize(window);
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                Assert.Equal(WindowState.Maximized, window.WindowState);
-                AssertStyleBits(hwnd, "maximized");
-                AssertScMinimizeEnabled(hwnd, "maximized");
-                WindowChromeController.ToggleMaximize(window);
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
-
-                // minimize / restore ×20：SC_MINIMIZE 始终 enabled。
-                for (var i = 0; i < 20; i++)
-                {
-                    WindowChromeController.Minimize(window);
-                    WaitForIconic(hwnd, expected: true);
-                    SendMessage(hwnd, 0x0112 /* WM_SYSCOMMAND */, new IntPtr(0xF120 /* SC_RESTORE */), IntPtr.Zero);
-                    WaitForIconic(hwnd, expected: false);
-                    AssertStyleBits(hwnd, $"min/restore {i}");
-                    AssertScMinimizeEnabled(hwnd, $"min/restore {i}");
-                }
-
-                window.Close();
             }
-            catch (Exception exception)
+
+            // 无 resize hit 区域：四边/四角 hit test 不得返回 size 边。
+            AssertNoResizeHitRegions(window, hwnd);
+
+            // 拖动等价扰动 ×20（WM_WINDOWPOSCHANGED churn）后不变。
+            for (var i = 0; i < 20; i++)
             {
-                failure = exception;
+                var dx = i % 2 == 0 ? 6 : -6;
+                NativeSetWindowPos(hwnd, dx, 0);
+                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+                AssertStyleBits(hwnd, $"move {i}");
+                AssertScMinimizeEnabled(hwnd, $"move {i}");
             }
-        });
 
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(180)), "window style ownership test 超时");
-        Assert.Null(failure);
+            // 自定义 maximize / restore（不依赖手工 MAXBOX）。
+            WindowChromeController.ToggleMaximize(window);
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            AssertStyleBits(hwnd, "maximized");
+            AssertScMinimizeEnabled(hwnd, "maximized");
+            WindowChromeController.ToggleMaximize(window);
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
+
+            // minimize / restore ×20：SC_MINIMIZE 始终 enabled。
+            for (var i = 0; i < 20; i++)
+            {
+                WindowChromeController.Minimize(window);
+                WaitForIconic(hwnd, expected: true);
+                SendMessage(hwnd, 0x0112 /* WM_SYSCOMMAND */, new IntPtr(0xF120 /* SC_RESTORE */), IntPtr.Zero);
+                WaitForIconic(hwnd, expected: false);
+                AssertStyleBits(hwnd, $"min/restore {i}");
+                AssertScMinimizeEnabled(hwnd, $"min/restore {i}");
+            }
+
+            window.Close();
+        }, 180);
     }
 
     private static void AssertStyleBits(IntPtr hwnd, string phase)
@@ -263,37 +249,4 @@ public sealed class WindowStyleOwnershipTests
         Assert.Equal(expected, IsIconic(hwnd));
     }
 
-    private static void EnsureThemeResources()
-    {
-        var app = Application.Current ?? new Application();
-        if (app.Resources.MergedDictionaries.Any(d =>
-                d.Source?.OriginalString.Contains("BlueToolboxTheme", StringComparison.OrdinalIgnoreCase) == true))
-        {
-            return;
-        }
-
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri(
-                "pack://application:,,,/AIGeekTuner;component/Themes/BlueToolboxTheme.xaml",
-                UriKind.Absolute)
-        });
-    }
-
-    private static string FindRepositoryFile(string relativePath)
-    {
-        var candidate = AppContext.BaseDirectory;
-        for (var i = 0; i < 6; i++)
-        {
-            var probe = Path.GetFullPath(Path.Combine(candidate, relativePath));
-            if (File.Exists(probe))
-            {
-                return probe;
-            }
-
-            candidate = Path.GetDirectoryName(candidate)!;
-        }
-
-        throw new FileNotFoundException($"无法定位测试文件 {relativePath}");
-    }
 }

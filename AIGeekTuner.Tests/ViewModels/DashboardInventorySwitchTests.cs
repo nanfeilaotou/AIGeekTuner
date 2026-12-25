@@ -191,21 +191,5 @@ namespace AIGeekTuner.Tests.ViewModels
             }
         }
 
-        private static string FindRepositoryFile(string relativePath)
-        {
-            var candidate = AppContext.BaseDirectory;
-            for (var i = 0; i < 6; i++)
-            {
-                var probe = Path.GetFullPath(Path.Combine(candidate, relativePath));
-                if (File.Exists(probe))
-                {
-                    return probe;
-                }
-
-                candidate = Path.GetDirectoryName(candidate)!;
-            }
-
-            throw new FileNotFoundException($"无法定位测试文件 {relativePath}");
-        }
     }
 }

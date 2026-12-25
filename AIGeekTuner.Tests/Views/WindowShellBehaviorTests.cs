@@ -17,7 +17,7 @@ namespace AIGeekTuner.Tests.Views;
 /// 收敛在一个 STA 测试内（单窗口单线程，按真实使用顺序推进）。
 /// </summary>
 [Collection("WpfSmoke")]
-public sealed class WindowShellBehaviorTests
+public sealed class WindowShellBehaviorTests(WpfTestHost host)
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }
@@ -148,91 +148,77 @@ public sealed class WindowShellBehaviorTests
     // ---- 真窗口 STA：完整外壳契约（单窗口单线程顺序推进）----
 
     [Fact]
-    public void WindowShell_MaximizeWorkArea_TaskbarAndRestoreContract()
+    public async Task WindowShell_MaximizeWorkArea_TaskbarAndRestoreContract()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                EnsureThemeResources();
-                var window = new MainWindow();
-                window.Show();
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-                var work = GetWorkAreaRect(hwnd);
+            var window = new MainWindow();
+            window.Show();
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            var work = GetWorkAreaRect(hwnd);
 
-                // (6) 仍是适合任务栏的顶层窗口：未 owned、任务栏可见、
-                // 且带 WS_MINIMIZEBOX / WS_MAXIMIZEBOX（shell 点击行为依据）。
-                Assert.Null(window.Owner);
-                Assert.True(window.ShowInTaskbar);
-                var style = GetWindowLong(hwnd, GWLStyle);
-                Assert.True((style & WsMinimizeBox) != 0, "WS_MINIMIZEBOX missing");
-                Assert.True((style & WsMaximizeBox) != 0, "WS_MAXIMIZEBOX missing");
+            // (6) 仍是适合任务栏的顶层窗口：未 owned、任务栏可见、
+            // 且带 WS_MINIMIZEBOX / WS_MAXIMIZEBOX（shell 点击行为依据）。
+            Assert.Null(window.Owner);
+            Assert.True(window.ShowInTaskbar);
+            var style = GetWindowLong(hwnd, GWLStyle);
+            Assert.True((style & WsMinimizeBox) != 0, "WS_MINIMIZEBOX missing");
+            Assert.True((style & WsMaximizeBox) != 0, "WS_MAXIMIZEBOX missing");
 
-                // (2)(5) 最大化 = 可见内容精确填充当前显示器工作区：SingleBorder
-                // 窗口 rect 会被系统外扩隐藏 frame，由根布局 margin 补偿回来；
-                // 断言对象是根内容在屏幕上的物理 bounds。
-                WindowChromeController.ToggleMaximize(window);
-                WaitForWindowRect(hwnd, r => r.Right > r.Left && r.Bottom > r.Top);
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                var root = Assert.IsType<System.Windows.Controls.Grid>(window.Content);
-                var contentTl = root.PointToScreen(new Point(0, 0));
-                var contentBr = root.PointToScreen(new Point(root.ActualWidth, root.ActualHeight));
-                Assert.Equal(work.Left, (int)Math.Round(contentTl.X));
-                Assert.Equal(work.Top, (int)Math.Round(contentTl.Y));
-                Assert.Equal(work.Right, (int)Math.Round(contentBr.X));
-                // 任务栏遮挡回归锁：内容底部不得超过工作区底部。
-                Assert.True(contentBr.Y <= work.Bottom,
-                    $"maximized content bottom {contentBr.Y} overlaps taskbar (work bottom {work.Bottom})");
-                Assert.Equal(WindowState.Maximized, window.WindowState);
+            // (2)(5) 最大化 = 可见内容精确填充当前显示器工作区：SingleBorder
+            // 窗口 rect 会被系统外扩隐藏 frame，由根布局 margin 补偿回来；
+            // 断言对象是根内容在屏幕上的物理 bounds。
+            WindowChromeController.ToggleMaximize(window);
+            WaitForWindowRect(hwnd, r => r.Right > r.Left && r.Bottom > r.Top);
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            var root = Assert.IsType<System.Windows.Controls.Grid>(window.Content);
+            var contentTl = root.PointToScreen(new Point(0, 0));
+            var contentBr = root.PointToScreen(new Point(root.ActualWidth, root.ActualHeight));
+            Assert.Equal(work.Left, (int)Math.Round(contentTl.X));
+            Assert.Equal(work.Top, (int)Math.Round(contentTl.Y));
+            Assert.Equal(work.Right, (int)Math.Round(contentBr.X));
+            // 任务栏遮挡回归锁：内容底部不得超过工作区底部。
+            Assert.True(contentBr.Y <= work.Bottom,
+                $"maximized content bottom {contentBr.Y} overlaps taskbar (work bottom {work.Bottom})");
+            Assert.Equal(WindowState.Maximized, window.WindowState);
 
-                // (7)(8) 任务栏点击 = shell 发送标准 SC_MINIMIZE / SC_RESTORE。
-                SendMessage(hwnd, WmSysCommand, new IntPtr(ScMinimize), IntPtr.Zero);
-                WaitForIconic(hwnd, expected: true);
-                Assert.Equal(WindowState.Minimized, window.WindowState);
+            // (7)(8) 任务栏点击 = shell 发送标准 SC_MINIMIZE / SC_RESTORE。
+            SendMessage(hwnd, WmSysCommand, new IntPtr(ScMinimize), IntPtr.Zero);
+            WaitForIconic(hwnd, expected: true);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
 
-                SendMessage(hwnd, WmSysCommand, new IntPtr(ScRestore), IntPtr.Zero);
-                WaitForIconic(hwnd, expected: false);
-                Assert.Equal(WindowState.Maximized, window.WindowState);
+            SendMessage(hwnd, WmSysCommand, new IntPtr(ScRestore), IntPtr.Zero);
+            WaitForIconic(hwnd, expected: false);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
 
-                // (9) 自定义标题栏最小化按钮走同一标准路径。
-                WindowChromeController.Minimize(window);
-                WaitForIconic(hwnd, expected: true);
-                Assert.Equal(WindowState.Minimized, window.WindowState);
+            // (9) 自定义标题栏最小化按钮走同一标准路径。
+            WindowChromeController.Minimize(window);
+            WaitForIconic(hwnd, expected: true);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
 
-                // 最小化前是 Maximized：原生 restore 语义 = 回到最小化前的
-                // 最大化状态（SW_RESTORE），再经 toggle 回 Normal 固定尺寸。
-                WindowChromeController.ToggleMaximize(window);
-                WaitForIconic(hwnd, expected: false);
-                Assert.Equal(WindowState.Maximized, window.WindowState);
+            // 最小化前是 Maximized：原生 restore 语义 = 回到最小化前的
+            // 最大化状态（SW_RESTORE），再经 toggle 回 Normal 固定尺寸。
+            WindowChromeController.ToggleMaximize(window);
+            WaitForIconic(hwnd, expected: false);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
 
-                // (1)(3)(10) 还原回固定 1180x760；close/maximize 无回归。
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
+            // (1)(3)(10) 还原回固定 1180x760；close/maximize 无回归。
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
 
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Maximized, window.WindowState);
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
 
-                window.Close();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(120)), "window shell contract test 超时");
-        Assert.Null(failure);
+            window.Close();
+        }, 120);
     }
 
     private static RECT GetWorkAreaRect(IntPtr hwnd)
@@ -272,37 +258,4 @@ public sealed class WindowShellBehaviorTests
         Assert.Equal(expected, IsIconic(hwnd));
     }
 
-    private static void EnsureThemeResources()
-    {
-        var app = Application.Current ?? new Application();
-        if (app.Resources.MergedDictionaries.Any(d =>
-                d.Source?.OriginalString.Contains("BlueToolboxTheme", StringComparison.OrdinalIgnoreCase) == true))
-        {
-            return;
-        }
-
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri(
-                "pack://application:,,,/AIGeekTuner;component/Themes/BlueToolboxTheme.xaml",
-                UriKind.Absolute)
-        });
-    }
-
-    private static string FindRepositoryFile(string relativePath)
-    {
-        var candidate = AppContext.BaseDirectory;
-        for (var i = 0; i < 6; i++)
-        {
-            var probe = Path.GetFullPath(Path.Combine(candidate, relativePath));
-            if (File.Exists(probe))
-            {
-                return probe;
-            }
-
-            candidate = Path.GetDirectoryName(candidate)!;
-        }
-
-        throw new FileNotFoundException($"无法定位测试文件 {relativePath}");
-    }
 }

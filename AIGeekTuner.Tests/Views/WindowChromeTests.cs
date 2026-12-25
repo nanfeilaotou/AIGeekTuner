@@ -13,13 +13,8 @@ using Xunit;
 
 namespace AIGeekTuner.Tests.Views;
 
-[CollectionDefinition("WpfSmoke", DisableParallelization = true)]
-public sealed class WpfSmokeCollection
-{
-}
-
 [Collection("WpfSmoke")]
-public sealed class WindowChromeTests
+public sealed class WindowChromeTests(WpfTestHost host)
 {
     [Fact]
     public void MainWindowXaml_UsesWindowChromeAndCustomCaption()
@@ -70,101 +65,74 @@ public sealed class WindowChromeTests
     }
 
     [Fact]
-    public void MainWindow_ConstructsOnStaThread()
+    public async Task MainWindow_ConstructsOnStaThread()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                EnsureThemeResources();
-                var window = new MainWindow();
-                Assert.Equal(WindowStyle.SingleBorderWindow, window.WindowStyle);
-                Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
-                Assert.Equal(1024, window.MinWidth);
-                Assert.Equal(680, window.MinHeight);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
-                Assert.IsType<Border>(window.FindName("TitleBar"));
-                Assert.NotNull(window.FindName("MinimizeButton"));
-                Assert.NotNull(window.FindName("MaximizeButton"));
-                Assert.NotNull(window.FindName("CloseButton"));
-                var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
-                Assert.Equal("仪表盘", viewModel.CurrentPageDisplayName);
+            var window = new MainWindow();
+            Assert.Equal(WindowStyle.SingleBorderWindow, window.WindowStyle);
+            Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
+            Assert.Equal(1024, window.MinWidth);
+            Assert.Equal(680, window.MinHeight);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
+            Assert.IsType<Border>(window.FindName("TitleBar"));
+            Assert.NotNull(window.FindName("MinimizeButton"));
+            Assert.NotNull(window.FindName("MaximizeButton"));
+            Assert.NotNull(window.FindName("CloseButton"));
+            var viewModel = Assert.IsType<MainWindowViewModel>(window.DataContext);
+            Assert.Equal("仪表盘", viewModel.CurrentPageDisplayName);
 
-                window.Show();
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
-                var routerField = typeof(MainWindow).GetField(
-                    "_windowChromeHitTestRouter",
-                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                var router = Assert.IsType<WindowChromeHitTestRouter>(routerField?.GetValue(window));
-                Assert.True(router.IsAttached);
-                var frame = Assert.IsType<Frame>(window.FindName("MainFrame"));
-                var dashboardPage = Assert.IsType<AIGeekTuner.Views.Dashboard>(frame.Content);
-                var dashboardTitle = FindVisual<TextBlock>(dashboardPage,
-                    block => block.Text == "仪表盘");
-                Assert.NotNull(dashboardTitle);
-                Assert.True(WindowDragHitTest.IsDraggableFrom(dashboardTitle, window));
+            window.Show();
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(DispatcherPriority.ContextIdle, new Action(() => { }));
+            var routerField = typeof(MainWindow).GetField(
+                "_windowChromeHitTestRouter",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var router = Assert.IsType<WindowChromeHitTestRouter>(routerField?.GetValue(window));
+            Assert.True(router.IsAttached);
+            var frame = Assert.IsType<Frame>(window.FindName("MainFrame"));
+            var dashboardPage = Assert.IsType<AIGeekTuner.Views.Dashboard>(frame.Content);
+            var dashboardTitle = FindVisual<TextBlock>(dashboardPage,
+                block => block.Text == "仪表盘");
+            Assert.NotNull(dashboardTitle);
+            Assert.True(WindowDragHitTest.IsDraggableFrom(dashboardTitle, window));
 
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Maximized, window.WindowState);
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
 
-                // Even if code temporarily changes bounds, the Normal restore
-                // contract remains the original 1180x760 DIP design size.
-                window.Width = 900;
-                window.Height = 700;
-                WindowChromeController.ToggleMaximize(window);
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(1180, window.Width);
-                Assert.Equal(760, window.Height);
-                window.Close();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "MainWindow 构造超时");
-        Assert.Null(failure);
+            // Even if code temporarily changes bounds, the Normal restore
+            // contract remains the original 1180x760 DIP design size.
+            window.Width = 900;
+            window.Height = 700;
+            WindowChromeController.ToggleMaximize(window);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(1180, window.Width);
+            Assert.Equal(760, window.Height);
+            window.Close();
+        }, 60);
     }
 
     [Fact]
-    public void CaptionActions_MinimizeMaximizeRestoreDeterministically()
+    public async Task CaptionActions_MinimizeMaximizeRestoreDeterministically()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                var window = new Window { WindowState = WindowState.Normal };
+            var window = new Window { WindowState = WindowState.Normal };
 
-                WindowChromeController.Minimize(window);
-                Assert.Equal(WindowState.Minimized, window.WindowState);
+            WindowChromeController.Minimize(window);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
 
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Maximized, window.WindowState);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Maximized, window.WindowState);
 
-                WindowChromeController.ToggleMaximize(window);
-                Assert.Equal(WindowState.Normal, window.WindowState);
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "caption action test 超时");
-        Assert.Null(failure);
+            WindowChromeController.ToggleMaximize(window);
+            Assert.Equal(WindowState.Normal, window.WindowState);
+        }, 60);
     }
 
     [Fact]
@@ -176,61 +144,35 @@ public sealed class WindowChromeTests
     }
 
     [Fact]
-    public void DwmCornerHelper_FailureIsNonFatalAndRequiresAnHwnd()
+    public async Task DwmCornerHelper_FailureIsNonFatalAndRequiresAnHwnd()
     {
         Assert.False(WindowCornerController.TryApplyRoundedCorners(IntPtr.Zero));
 
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                var window = new Window();
-                Assert.False(WindowCornerController.TryApplyRoundedCorners(window));
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "DWM corner test 超时");
-        Assert.Null(failure);
+            var window = new Window();
+            Assert.False(WindowCornerController.TryApplyRoundedCorners(window));
+        }, 60);
     }
 
     [Fact]
-    public void NativeHitTestRouter_LeavesClientContentAsClient()
+    public async Task NativeHitTestRouter_LeavesClientContentAsClient()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                var root = new Grid();
-                var background = new Border();
-                var button = new Button();
-                root.Children.Add(background);
-                root.Children.Add(button);
+            var root = new Grid();
+            var background = new Border();
+            var button = new Button();
+            root.Children.Add(background);
+            root.Children.Add(button);
 
-                Assert.Equal(
-                    WindowChromeHitTestRouter.HtClient,
-                    WindowChromeHitTestRouter.Classify(background, root).ToInt32());
-                Assert.Equal(
-                    WindowChromeHitTestRouter.HtClient,
-                    WindowChromeHitTestRouter.Classify(button, root).ToInt32());
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "native hit-test router test 超时");
-        Assert.Null(failure);
+            Assert.Equal(
+                WindowChromeHitTestRouter.HtClient,
+                WindowChromeHitTestRouter.Classify(background, root).ToInt32());
+            Assert.Equal(
+                WindowChromeHitTestRouter.HtClient,
+                WindowChromeHitTestRouter.Classify(button, root).ToInt32());
+        }, 60);
     }
 
     [Fact]
@@ -261,32 +203,19 @@ public sealed class WindowChromeTests
     }
 
     [Fact]
-    public void WindowMoveState_IsInheritableToSidebarControls()
+    public async Task WindowMoveState_IsInheritableToSidebarControls()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                var window = new Window();
-                var button = new Button();
-                window.Content = button;
-                WindowMoveState.SetIsMoving(window, true);
+            var window = new Window();
+            var button = new Button();
+            window.Content = button;
+            WindowMoveState.SetIsMoving(window, true);
 
-                Assert.True(WindowMoveState.GetIsMoving(button));
-                WindowMoveState.SetIsMoving(window, false);
-                Assert.False(WindowMoveState.GetIsMoving(button));
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "WindowMoveState test 超时");
-        Assert.Null(failure);
+            Assert.True(WindowMoveState.GetIsMoving(button));
+            WindowMoveState.SetIsMoving(window, false);
+            Assert.False(WindowMoveState.GetIsMoving(button));
+        }, 60);
     }
 
     [Fact]
@@ -330,60 +259,47 @@ public sealed class WindowChromeTests
     }
 
     [Fact]
-    public void SidebarMoveHoverTracker_UpdatesOnlyTheCurrentNavigationItem()
+    public async Task SidebarMoveHoverTracker_UpdatesOnlyTheCurrentNavigationItem()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
+            var panel = new StackPanel();
+            var a = new Button { Tag = "A", Height = 30 };
+            var b = new Button { Tag = "B", Height = 30 };
+            var c = new Button { Tag = "C", Height = 30 };
+            panel.Children.Add(a);
+            panel.Children.Add(b);
+            panel.Children.Add(c);
+
+            var window = new Window
             {
-                var panel = new StackPanel();
-                var a = new Button { Tag = "A", Height = 30 };
-                var b = new Button { Tag = "B", Height = 30 };
-                var c = new Button { Tag = "C", Height = 30 };
-                panel.Children.Add(a);
-                panel.Children.Add(b);
-                panel.Children.Add(c);
+                Content = panel,
+                Width = 160,
+                Height = 140,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 100,
+                Top = 100
+            };
+            window.Show();
+            window.UpdateLayout();
 
-                var window = new Window
-                {
-                    Content = panel,
-                    Width = 160,
-                    Height = 140,
-                    WindowStartupLocation = WindowStartupLocation.Manual,
-                    Left = 100,
-                    Top = 100
-                };
-                window.Show();
-                window.UpdateLayout();
+            var tracker = new SidebarMoveHoverTracker(panel);
+            tracker.BeginTracking(a.PointToScreen(new Point(5, 5)));
+            Assert.True(SidebarHoverState.GetIsMoveHovered(a));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(b));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(c));
 
-                var tracker = new SidebarMoveHoverTracker(panel);
-                tracker.BeginTracking(a.PointToScreen(new Point(5, 5)));
-                Assert.True(SidebarHoverState.GetIsMoveHovered(a));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(b));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(c));
+            tracker.UpdateFromScreenPoint(b.PointToScreen(new Point(5, 5)));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(a));
+            Assert.True(SidebarHoverState.GetIsMoveHovered(b));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(c));
 
-                tracker.UpdateFromScreenPoint(b.PointToScreen(new Point(5, 5)));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(a));
-                Assert.True(SidebarHoverState.GetIsMoveHovered(b));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(c));
-
-                tracker.UpdateFromScreenPoint(new Point(-10000, -10000));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(a));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(b));
-                Assert.False(SidebarHoverState.GetIsMoveHovered(c));
-                window.Close();
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "sidebar move-hover tracker test 超时");
-        Assert.Null(failure);
+            tracker.UpdateFromScreenPoint(new Point(-10000, -10000));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(a));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(b));
+            Assert.False(SidebarHoverState.GetIsMoveHovered(c));
+            window.Close();
+        }, 60);
     }
 
     [Fact]
@@ -475,196 +391,143 @@ public sealed class WindowChromeTests
     }
 
     [Fact]
-    public void DragHitTest_ExcludesInteractiveControlsAndAllowsBlankBorder()
+    public async Task DragHitTest_ExcludesInteractiveControlsAndAllowsBlankBorder()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
-            {
-                var blank = new Border();
-                var button = new Button();
-                var textBox = new TextBox();
-                var comboBox = new ComboBox();
-                var listBox = new ListBox();
-                var dataGrid = new DataGrid();
-                var scrollBar = new ScrollBar();
+            var blank = new Border();
+            var button = new Button();
+            var textBox = new TextBox();
+            var comboBox = new ComboBox();
+            var listBox = new ListBox();
+            var dataGrid = new DataGrid();
+            var scrollBar = new ScrollBar();
 
-                Assert.False(WindowDragHitTest.IsInteractive(blank));
-                Assert.True(WindowDragHitTest.IsInteractive(button));
-                Assert.True(WindowDragHitTest.IsInteractive(textBox));
-                Assert.True(WindowDragHitTest.IsInteractive(comboBox));
-                Assert.True(WindowDragHitTest.IsInteractive(listBox));
-                Assert.True(WindowDragHitTest.IsInteractive(dataGrid));
-                Assert.True(WindowDragHitTest.IsInteractive(scrollBar));
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "drag hit-test test 超时");
-        Assert.Null(failure);
+            Assert.False(WindowDragHitTest.IsInteractive(blank));
+            Assert.True(WindowDragHitTest.IsInteractive(button));
+            Assert.True(WindowDragHitTest.IsInteractive(textBox));
+            Assert.True(WindowDragHitTest.IsInteractive(comboBox));
+            Assert.True(WindowDragHitTest.IsInteractive(listBox));
+            Assert.True(WindowDragHitTest.IsInteractive(dataGrid));
+            Assert.True(WindowDragHitTest.IsInteractive(scrollBar));
+        }, 60);
     }
 
     [Fact]
-    public void GlobalDragHitTest_AllowsLayoutAndDisplayElements()
+    public async Task GlobalDragHitTest_AllowsLayoutAndDisplayElements()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
+            var root = new Grid();
+            var card = new Border
             {
-                var root = new Grid();
-                var card = new Border
-                {
-                    Child = new Grid()
-                };
-                var cardGrid = (Grid)card.Child;
-                var text = new TextBlock { Text = "13th Gen Intel(R) Core(TM) i9-13980HX" };
-                cardGrid.Children.Add(text);
-                root.Children.Add(card);
+                Child = new Grid()
+            };
+            var cardGrid = (Grid)card.Child;
+            var text = new TextBlock { Text = "13th Gen Intel(R) Core(TM) i9-13980HX" };
+            cardGrid.Children.Add(text);
+            root.Children.Add(card);
 
-                var label = new Label { Content = "温度" };
-                root.Children.Add(label);
+            var label = new Label { Content = "温度" };
+            root.Children.Add(label);
 
-                var scrollText = new TextBlock { Text = "普通信息文字" };
-                var scrollGrid = new Grid();
-                scrollGrid.Children.Add(scrollText);
-                root.Children.Add(new ScrollViewer { Content = scrollGrid });
+            var scrollText = new TextBlock { Text = "普通信息文字" };
+            var scrollGrid = new Grid();
+            scrollGrid.Children.Add(scrollText);
+            root.Children.Add(new ScrollViewer { Content = scrollGrid });
 
-                Assert.True(WindowDragHitTest.IsDraggableFrom(card, root));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(cardGrid, root));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(text, root));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(label, root));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(scrollText, root));
-                Assert.False(WindowDragHitTest.IsInteractive(new ScrollViewer()));
-            }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "global drag allow test 超时");
-        Assert.Null(failure);
+            Assert.True(WindowDragHitTest.IsDraggableFrom(card, root));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(cardGrid, root));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(text, root));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(label, root));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(scrollText, root));
+            Assert.False(WindowDragHitTest.IsInteractive(new ScrollViewer()));
+        }, 60);
     }
 
     [Fact]
-    public void GlobalDragHitTest_ExcludesInteractiveControlFamilies()
+    public async Task GlobalDragHitTest_ExcludesInteractiveControlFamilies()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
+            var controls = new DependencyObject[]
             {
-                var controls = new DependencyObject[]
-                {
-                    new Button(),
-                    new ToggleButton(),
-                    new TextBox(),
-                    new PasswordBox(),
-                    new ComboBox(),
-                    new ListBoxItem(),
-                    new ListViewItem(),
-                    new TreeViewItem(),
-                    new DataGrid(),
-                    new DataGridRow(),
-                    new DataGridCell(),
-                    new DataGridColumnHeader(),
-                    new ScrollBar(),
-                    new Thumb(),
-                    new Slider(),
-                    new CheckBox(),
-                    new RadioButton(),
-                    new Menu(),
-                    new MenuItem(),
-                    new Hyperlink(),
-                    new Expander(),
-                    new TabItem()
-                };
+                new Button(),
+                new ToggleButton(),
+                new TextBox(),
+                new PasswordBox(),
+                new ComboBox(),
+                new ListBoxItem(),
+                new ListViewItem(),
+                new TreeViewItem(),
+                new DataGrid(),
+                new DataGridRow(),
+                new DataGridCell(),
+                new DataGridColumnHeader(),
+                new ScrollBar(),
+                new Thumb(),
+                new Slider(),
+                new CheckBox(),
+                new RadioButton(),
+                new Menu(),
+                new MenuItem(),
+                new Hyperlink(),
+                new Expander(),
+                new TabItem()
+            };
 
-                foreach (var control in controls)
-                {
-                    Assert.True(
-                        WindowDragHitTest.IsInteractive(control),
-                        $"{control.GetType().Name} 应被视为交互控件");
-                }
-            }
-            catch (Exception exception)
+            foreach (var control in controls)
             {
-                failure = exception;
+                Assert.True(
+                    WindowDragHitTest.IsInteractive(control),
+                    $"{control.GetType().Name} 应被视为交互控件");
             }
-        });
-
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "global drag deny test 超时");
-        Assert.Null(failure);
+        }, 60);
     }
 
     [Fact]
-    public void RealPages_KeepDisplayTextDraggableAndControlsInteractive()
+    public async Task RealPages_KeepDisplayTextDraggableAndControlsInteractive()
     {
-        Exception? failure = null;
-        var thread = new Thread(() =>
+        await host.OnUiAsync(() =>
         {
-            try
+            var dashboard = new AIGeekTuner.Views.Dashboard();
+            var settings = new AIGeekTuner.Views.SettingsPage();
+            var sessions = new AIGeekTuner.Views.SessionsPage();
+            var hardware = new AIGeekTuner.Views.HardwareInfoPage();
+
+            foreach (var page in new Page[] { dashboard, settings, sessions, hardware })
             {
-                EnsureThemeResources();
-                var dashboard = new AIGeekTuner.Views.Dashboard();
-                var settings = new AIGeekTuner.Views.SettingsPage();
-                var sessions = new AIGeekTuner.Views.SessionsPage();
-                var hardware = new AIGeekTuner.Views.HardwareInfoPage();
-
-                foreach (var page in new Page[] { dashboard, settings, sessions, hardware })
-                {
-                    page.Measure(new Size(1024, 720));
-                    page.Arrange(new Rect(0, 0, 1024, 720));
-                    page.UpdateLayout();
-                }
-
-                var dashboardTitle = FindVisual<TextBlock>(dashboard,
-                    block => block.Text == "仪表盘");
-                var settingsTitle = FindVisual<TextBlock>(settings,
-                    block => block.Text == "设置");
-                var hardwareTitle = FindVisual<TextBlock>(hardware,
-                    block => block.Text == "硬件信息");
-                var settingsInput = FindVisual<TextBox>(settings, _ => true);
-                var settingsCombo = FindVisual<ComboBox>(settings, _ => true);
-                var sessionsList = FindVisual<ListBox>(sessions, _ => true);
-                var sessionsCard = FindVisual<Border>(sessions, _ => true);
-
-                Assert.NotNull(dashboardTitle);
-                Assert.NotNull(settingsTitle);
-                Assert.NotNull(hardwareTitle);
-                Assert.NotNull(settingsInput);
-                Assert.NotNull(settingsCombo);
-                Assert.NotNull(sessionsList);
-                Assert.NotNull(sessionsCard);
-                Assert.True(WindowDragHitTest.IsDraggableFrom(dashboardTitle, dashboard));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(settingsTitle, settings));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(hardwareTitle, hardware));
-                Assert.False(WindowDragHitTest.IsDraggableFrom(settingsInput, settings));
-                Assert.False(WindowDragHitTest.IsDraggableFrom(settingsCombo, settings));
-                Assert.False(WindowDragHitTest.IsDraggableFrom(sessionsList, sessions));
-                Assert.True(WindowDragHitTest.IsDraggableFrom(sessionsCard, sessions));
+                page.Measure(new Size(1024, 720));
+                page.Arrange(new Rect(0, 0, 1024, 720));
+                page.UpdateLayout();
             }
-            catch (Exception exception)
-            {
-                failure = exception;
-            }
-        });
 
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "real page hit-tree test 超时");
-        Assert.Null(failure);
+            var dashboardTitle = FindVisual<TextBlock>(dashboard,
+                block => block.Text == "仪表盘");
+            var settingsTitle = FindVisual<TextBlock>(settings,
+                block => block.Text == "设置");
+            var hardwareTitle = FindVisual<TextBlock>(hardware,
+                block => block.Text == "硬件信息");
+            var settingsInput = FindVisual<TextBox>(settings, _ => true);
+            var settingsCombo = FindVisual<ComboBox>(settings, _ => true);
+            var sessionsList = FindVisual<ListBox>(sessions, _ => true);
+            var sessionsCard = FindVisual<Border>(sessions, _ => true);
+
+            Assert.NotNull(dashboardTitle);
+            Assert.NotNull(settingsTitle);
+            Assert.NotNull(hardwareTitle);
+            Assert.NotNull(settingsInput);
+            Assert.NotNull(settingsCombo);
+            Assert.NotNull(sessionsList);
+            Assert.NotNull(sessionsCard);
+            Assert.True(WindowDragHitTest.IsDraggableFrom(dashboardTitle, dashboard));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(settingsTitle, settings));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(hardwareTitle, hardware));
+            Assert.False(WindowDragHitTest.IsDraggableFrom(settingsInput, settings));
+            Assert.False(WindowDragHitTest.IsDraggableFrom(settingsCombo, settings));
+            Assert.False(WindowDragHitTest.IsDraggableFrom(sessionsList, sessions));
+            Assert.True(WindowDragHitTest.IsDraggableFrom(sessionsCard, sessions));
+        }, 60);
     }
 
     [Fact]
@@ -693,40 +556,6 @@ public sealed class WindowChromeTests
         public void GoBack() { }
 
         public void Publish(AppPage page) => CurrentPageChanged?.Invoke(page);
-    }
-
-    private static void EnsureThemeResources()
-    {
-        var app = Application.Current ?? new Application();
-        if (app.Resources.MergedDictionaries.Any(dictionary =>
-                dictionary.Source?.OriginalString.Contains("BlueToolboxTheme", StringComparison.OrdinalIgnoreCase) == true))
-        {
-            return;
-        }
-
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri(
-                "pack://application:,,,/AIGeekTuner;component/Themes/BlueToolboxTheme.xaml",
-                UriKind.Absolute)
-        });
-    }
-
-    private static string FindRepositoryFile(string relativePath)
-    {
-        var candidate = AppContext.BaseDirectory;
-        for (var i = 0; i < 6; i++)
-        {
-            var probe = Path.GetFullPath(Path.Combine(candidate, relativePath));
-            if (File.Exists(probe))
-            {
-                return probe;
-            }
-
-            candidate = Path.GetDirectoryName(candidate)!;
-        }
-
-        throw new FileNotFoundException($"无法定位测试文件 {relativePath}");
     }
 
     private static int CountOccurrences(string text, string value) =>
