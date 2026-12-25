@@ -75,8 +75,28 @@ try {
     Invoke-DesktopButton '切换到浅色主题'
     $db = Join-Path $temp.FullName 'AI-GeekTuner-Demo/Timeline/timeline.sqlite'
     if (-not (Test-Path -LiteralPath $db)) { throw '未使用预期的隔离演示目录。' }
+    if ($CheckSql) {
+        Invoke-DesktopButton '新建录制'
+        Invoke-DesktopButton '开始录制'
+        $null = Wait-DesktopCondition { Find-DesktopElement '正在录制' } '录制进行中'
+        Start-Sleep -Seconds 3
+    }
     Invoke-DesktopButton '关闭'
     if (-not $app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw '关闭失败。' }
+    if ($CheckSql) {
+        # 只读取当前隔离进程的行数、结束状态与完整性，不输出硬件或日志内容。
+        $verify = @"
+import json, pathlib, sqlite3, sys
+with sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True) as db:
+    rows = list(db.execute("""SELECT status,sample_count,json_extract(summary, '$.SampleCount'),
+        (SELECT count(*) FROM samples t WHERE t.sid=s.sid) FROM sessions s WHERE origin='live'"""))
+    if len(rows) != 1 or rows[0][0] != 1 or rows[0][1] < 1 or len(set(rows[0][1:])) != 1:
+        raise SystemExit('shutdown verification failed')
+    print(json.dumps(dict(shutdown='completed', frames=rows[0][1])))
+"@
+        & $interpreter -X utf8 -c $verify $db
+        if ($LASTEXITCODE) { throw '关闭窗口时录制未完整持久化。' }
+    }
     [pscustomobject]@{ dpi = $dpi; screens = $screens; demo = 'passed'; exit = $app.ExitCode } | ConvertTo-Json
 } finally {
     if ($null -ne $app -and -not $app.HasExited) {

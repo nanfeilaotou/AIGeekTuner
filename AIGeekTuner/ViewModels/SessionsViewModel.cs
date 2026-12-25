@@ -293,10 +293,10 @@ namespace AIGeekTuner.ViewModels
                 !IsOfflineExample && !IsRecording && HasAnalysis && !string.IsNullOrWhiteSpace(SpokenSummary)
                 && VoiceState is VoicePlaybackState.Idle or VoicePlaybackState.Error);
 
-            StartRecordingCommand = new RelayCommand(StartRecording, () => !IsRecording);
+            StartRecordingCommand = new RelayCommand(StartRecording, () => !IsRecording && !IsFinalizing);
             StopAndAnalyzeCommand = new AsyncRelayCommand(StopAndAnalyzeAsync, () => IsRecording);
-            SelectRecentCommand = new RelayCommand(SelectRecent, () => SelectedRecent is not null);
-            DeleteRecentCommand = new RelayCommand(DeleteRecent, () => SelectedRecent is not null);
+            SelectRecentCommand = new AsyncRelayCommand(SelectRecentAsync, () => SelectedRecent is not null);
+            DeleteRecentCommand = new AsyncRelayCommand(DeleteRecentAsync, () => SelectedRecent is not null);
 
             // V2-M4.5E Gate C：头部常驻操作。OpenRecordView 只切视图——录制中语义是
             // “返回当前录制”（按钮文案随 IsRecording 切换），绝不停录、绝不二次启动。
@@ -378,8 +378,8 @@ namespace AIGeekTuner.ViewModels
 
         public RelayCommand StartRecordingCommand { get; }
         public AsyncRelayCommand StopAndAnalyzeCommand { get; }
-        public RelayCommand SelectRecentCommand { get; }
-        public RelayCommand DeleteRecentCommand { get; }
+        public AsyncRelayCommand SelectRecentCommand { get; }
+        public AsyncRelayCommand DeleteRecentCommand { get; }
         public RelayCommand OpenRecordViewCommand { get; }
         public RelayCommand OpenHistoryViewCommand { get; }
 
@@ -734,8 +734,14 @@ namespace AIGeekTuner.ViewModels
             PageMode = SessionPageMode.Detail;
         }
 
+        private Task? _finishTask;
+        public bool IsFinalizing => _finishTask is { IsCompleted: false };
+
+        internal Task FinishForShutdownAsync() => IsFinalizing ? _finishTask! : _recorder.StopAsync();
+
         public void StartRecording()
         {
+            if (IsFinalizing) return;
             var interval = _settingsService.Current.RecordingIntervalMs;
             ErrorText = string.Empty;
             HasError = false;
@@ -755,7 +761,21 @@ namespace AIGeekTuner.ViewModels
 
         public async Task StopAndAnalyzeAsync()
         {
-            // Gate C ①：Stop → completed session（recorder 内部 finalize + session.json 落盘）。
+            if (IsFinalizing) { await _finishTask!; return; }
+            _finishTask = StopCoreAsync();
+            StartRecordingCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(IsFinalizing));
+            try { await _finishTask; }
+            finally
+            {
+                StartRecordingCommand.NotifyCanExecuteChanged();
+                OnPropertyChanged(nameof(IsFinalizing));
+            }
+        }
+
+        private async Task StopCoreAsync()
+        {
+            // 停止、持久化和事件关联共享同一任务，旧会话收尾时不允许启动下一次录制。
             // 这里拿到的就是刚刚完成的 B 本体，绝不允许再从列表/选择反推。
             var session = await _recorder.StopAsync().ConfigureAwait(true);
             if (session is null)
@@ -939,6 +959,7 @@ namespace AIGeekTuner.ViewModels
             }
 
             SyncFromRecorder();
+            if (!IsRecording && !IsFinalizing) LoadRecent();
             var snapshot = _recorder.LiveSnapshot;
             if (snapshot is null)
             {
@@ -948,7 +969,7 @@ namespace AIGeekTuner.ViewModels
             ElapsedText = FormatDuration(DateTimeOffset.UtcNow - snapshot.StartedAtUtc);
             if (ReferenceEquals(_renderedSnapshot, snapshot)) return;
             _renderedSnapshot = snapshot;
-            if (!IsRecording && _recorder.LastError is { } failure)
+            if (_recorder.LastError is { } failure)
             {
                 HasError = true;
                 ErrorText = failure;
@@ -1021,7 +1042,7 @@ namespace AIGeekTuner.ViewModels
             OnPropertyChanged(nameof(HasNoHistory));
         }
 
-        private void SelectRecent()
+        private async Task SelectRecentAsync()
         {
             // V2-M4.5E Gate I：录制中也允许浏览 Detail（只读历史会话；BuildSummary 只写
             // Statistics/Events，与录制中的 LiveMetrics 互不干扰）。绝不动 recorder。
@@ -1030,6 +1051,11 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
+            if (_store is SessionArchive)
+            {
+                await OpenArchivedAsync(SelectedRecent.Id);
+                return;
+            }
             var full = _store.LoadSummary(SelectedRecent.Id);
             if (full is null)
             {
@@ -1061,7 +1087,7 @@ namespace AIGeekTuner.ViewModels
             PlaySpokenSummaryCommand.NotifyCanExecuteChanged();
         }
 
-        private void DeleteRecent()
+        private async Task DeleteRecentAsync()
         {
             if (SelectedRecent is null)
             {
@@ -1076,10 +1102,32 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            CancelAnalysis();
-            CancelVoiceOperation();
-            _store.Delete(id);
-            SelectedRecent = null;
+            if (CurrentDetailSessionId == id)
+            {
+                Interlocked.Increment(ref _sessionOperationVersion);
+                CancelAnalysis();
+                CancelVoiceOperation();
+            }
+            try
+            {
+                var deleted = _store is SessionArchive
+                    ? await Task.Run(() => _store.Delete(id))
+                    : _store.Delete(id);
+                if (!deleted)
+                {
+                    HasError = true;
+                    ErrorText = "会话未删除，请刷新历史或检查目录权限。";
+                    return;
+                }
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Timeline/delete");
+                HasError = true;
+                ErrorText = "删除失败，请检查存储空间与访问权限。";
+                return;
+            }
+            if (SelectedRecent?.Id == id) SelectedRecent = null;
             LoadRecent();
 
             // V2-M4.5E Gate J(12)：删掉的若是当前 Detail 载入的会话，Detail 状态一并失效，
@@ -1225,13 +1273,6 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            var session = _store.LoadSummary(targetSessionId);
-            if (session is null)
-            {
-                AnalysisError = "会话不存在，无法分析。";
-                return;
-            }
-
             // A new analysis also supersedes an in-flight voice generation for the
             // same session; page navigation is not the only ownership boundary.
             var operationVersion = Interlocked.Increment(ref _sessionOperationVersion);
@@ -1247,6 +1288,15 @@ namespace AIGeekTuner.ViewModels
             previousCancellation?.Dispose();
             try
             {
+                var session = _store is SessionArchive
+                    ? await Task.Run(() => _store.LoadSummary(targetSessionId), cancellation.Token)
+                    : _store.LoadSummary(targetSessionId);
+                cancellation.Token.ThrowIfCancellationRequested();
+                if (session is null)
+                {
+                    AnalysisError = "会话不存在，无法分析。";
+                    return;
+                }
                 var summary = session.Summary ?? TelemetrySessionAnalyzer.Analyze(session);
                 var telemetryContext = TelemetrySessionAnalyzer.BuildAnalysisContext(
                     session with { Summary = summary });
@@ -1254,7 +1304,10 @@ namespace AIGeekTuner.ViewModels
                 // V2-M4.3：组合有界确定性证据（Gate H）。旧 Session 无 incidents.json 属
                 // 合法状态 → telemetry-only；不 backfill、不重新查询 Windows Event Log。
                 // reducer 只影响 AI 输入，incidents.json 原样保留。
-                var incidentEnvelope = _incidentStore.Load(session.Id);
+                var incidentEnvelope = _store is SessionArchive
+                    ? await Task.Run(() => _incidentStore.Load(session.Id), cancellation.Token)
+                    : _incidentStore.Load(session.Id);
+                cancellation.Token.ThrowIfCancellationRequested();
                 var evidenceContext = DiagnosticEvidenceContextBuilder.Build(
                     telemetryContext, incidentEnvelope);
                 contextJson = JsonSerializer.Serialize(evidenceContext);
@@ -1305,9 +1358,11 @@ namespace AIGeekTuner.ViewModels
                 }
 
                 // Gate D ①：持久化永远属于目标会话（analysis.json for A），与界面无关。
-                var saved = PersistAnalysis(targetSessionId, safeResult, run.ModelName,
-                    sw.ElapsedMilliseconds, contextJson, run.RepairUsed,
-                    run.ProviderId, run.ProviderName);
+                bool CommitResult() => PersistAnalysis(targetSessionId, safeResult, run.ModelName,
+                    sw.ElapsedMilliseconds, contextJson, run.RepairUsed, run.ProviderId, run.ProviderName);
+                var saved = _store is SessionArchive
+                    ? await Task.Run(CommitResult, cancellation.Token)
+                    : CommitResult();
 
                 // Gate D ②：刷新历史元数据（“已分析”标记），无论当前 Detail 是谁。
                 LoadRecent();
@@ -1334,7 +1389,7 @@ namespace AIGeekTuner.ViewModels
                 Services.Diagnostics.ExceptionLogWriter.Write(exception, "Sessions analyze");
                 if (CurrentDetailSessionId == targetSessionId)
                 {
-                    AnalysisError = "AI 分析失败：" + exception.Message;
+                    AnalysisError = "AI 分析失败，请检查服务和会话数据。";
                 }
             }
             finally

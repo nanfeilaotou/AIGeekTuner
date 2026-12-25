@@ -437,27 +437,47 @@ namespace AIGeekTuner
             }
         }
 
+        private bool _closing;
+        private bool _readyToClose;
+
+        protected override async void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            base.OnClosing(e);
+            if (e.Cancel || _readyToClose) return;
+            if (_closing) { e.Cancel = true; return; }
+
+            var settings = _settingsViewModel.CommitAutoSaveAsync();
+            if (!_recordingService.IsRecording && !_sessionsViewModel.IsFinalizing && settings.IsCompletedSuccessfully)
+                return;
+
+            e.Cancel = true;
+            _closing = true;
+            IsEnabled = false;
+            _sessionsViewModel.OnPageExited();
+            _settingsViewModel.SettingsApplied -= ApplyRefreshSettings;
+            // 等本轮 Closing 返回后再关闭，避免嵌套 Close 和同步阻塞 Dispatcher。
+            await System.Windows.Threading.Dispatcher.Yield();
+            try
+            {
+                var finishing = Task.WhenAll(settings, _liveTelemetryCoordinator.StopAsync(),
+                    _sessionsViewModel.FinishForShutdownAsync());
+                await finishing.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Recorder shutdown finalize");
+            }
+            _readyToClose = true;
+            Close();
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             _windowChromeHitTestRouter?.Dispose();
             _windowChromeHitTestRouter = null;
-
-            // V2-M3.2：先停实时轮询再收尾录制，避免镜像模式下双路径并发。
             _settingsViewModel.SettingsApplied -= ApplyRefreshSettings;
             _hardwareInfoViewModel.Dispose();
             _liveTelemetryCoordinator.Dispose();
-
-            // 录制中的会话 best-effort 收尾（§34）：不阻塞退出超过 5 秒。
-            try
-            {
-                _recordingService.FinalizeIfRecordingAsync(TimeSpan.FromSeconds(5))
-                    .GetAwaiter().GetResult();
-            }
-            catch (Exception exception)
-            {
-                Services.Diagnostics.ExceptionLogWriter.Write(exception, "Recorder shutdown finalize");
-            }
-
             _sessionsViewModel.OnPageExited();
             _queueService?.Dispose();
             _voiceHttpClient.Dispose();

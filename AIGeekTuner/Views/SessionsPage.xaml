@@ -65,6 +65,8 @@
 
             <!-- ============ Record 视图（Gate D）：未录制 → 开始入口；录制中 → 现有录制卡片 ============ -->
             <StackPanel Grid.Row="3" Visibility="{Binding IsRecordMode, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="正在保存录制并关联 Windows 事件…" Foreground="{DynamicResource AccentBrush}"
+                           Visibility="{Binding IsFinalizing, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10"/>
                 <!-- 未录制 -->
                 <Border Style="{StaticResource CardStyle}"
                         Visibility="{Binding HasEmptyState, Converter={StaticResource BoolToVis}}">
