@@ -7,7 +7,8 @@ namespace AIGeekTuner.Models.Sessions
         Recording = 0,
         Completed = 1,
         Cancelled = 2,
-        Failed = 3
+        Failed = 3,
+        Interrupted = 4
     }
 
     public enum TelemetrySessionEventType

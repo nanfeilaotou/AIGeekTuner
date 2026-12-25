@@ -18,14 +18,18 @@
   <ItemGroup>
     <!-- M5.2C：测试项目访问 internal 契约（FormatUptime / FillFromMonitor）。 -->
     <InternalsVisibleTo Include="AIGeekTuner.Tests" />
+    <InternalsVisibleTo Include="AIGeekTuner.Lab" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- M5.2C：窗口任务栏/Alt-Tab 图标通过 pack URI 引用该资源。 -->
+    <EmbeddedResource Include="Services/Storage/Timeline/*.sql" LogicalName="%(Filename)%(Extension)" />
     <Resource Include="Assets\AppIcon.ico" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.10" />
     <PackageReference Include="System.Management" Version="10.0.10" />

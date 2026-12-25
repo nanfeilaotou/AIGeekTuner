@@ -187,7 +187,7 @@ internal static class SessionPathGuard
         }
     }
 
-    private static bool HasReparsePoint(string path)
+    internal static bool HasReparsePoint(string path)
     {
         try
         {

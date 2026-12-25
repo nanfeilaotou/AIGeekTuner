@@ -14,17 +14,15 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Te
 
 ## 当前工作与下一步
 
-R0 基线与审计。先检查录制关闭、落盘恢复、并发、隐私与主线程。R1 加回归用例后修复。后续 R2–R6 见 PLAN。SDK 9.0.315 + Desktop Runtime 8.0.28，保留 net8.0-windows。dotnet restore 与 Debug 构建已通过，其余待验证。测试使用仓库下 artifacts/v21 隔离目录。
+已完成 R0、R1，见 PROGRESS、TEST-REPORT、AUDIT 和 BENCHMARK。最近业务提交 fbbc8e9。进入 R2，已还原 Microsoft.Data.Sqlite 8.0.34 和 SQLitePCLRaw.bundle_e_sqlite3 3.0.5。下一步是实现 schema、分批事务、查询、恢复、故障测试与基准。R3 打通 WPF 录制 → 查询 → 时间轴 → 诊断，R4 待 R3 稳定后做，后续见 PLAN。SDK 9.0.315 + Desktop Runtime 8.0.28，保留 net8.0-windows。dotnet test AIGeekTuner.Tests -c Release -a x64 单独验证 RID。测试宿主自动隔离，其他实机实例显式指定 AIGEEKTUNER_DATA_DIR。
+
+已复现并修复多次保存、回调、缺测和请求边界等问题。Release 首次 CLR 异常未确定唯一根因，统一 STA 后需最终复验。基准有小样本保存变慢，具体数据见 BENCHMARK。
 
 ## 交付检查
 
-- [ ] 基线、审计、整改和各阶段本地提交
+- [x] 基线、审计、R1 整改与本地提交
 - [ ] 数据库、恢复、回溯及实测
 - [ ] 可选服务集成、评测、文档和面试材料
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
-R0 结束，基线参见 TEST-REPORT、AUDIT 与 results/analyzer-before.json。R1 先修实际 RID 源码查找和 STA 生命周期，再修录制、I/O 与请求边界。
-R1 测试基础设施已修复。RecorderLifecycleTests 初始 4 项失败，包含并发停止时同一会话保存 3 次。
-录制落盘只有循环负责，退出、手动停止和自动上限等待同一结果。接下来处理网络与日志边界、统计性能。
-R1 请求与日志边界完成。下一步降低统计和 JSON 的内存分配，对比 analyzer 基线。
-R1 核心整改完成，进入 R2。剩余关注窗口崩溃复验、历史加载主线程、存储异常和长期稳定性。
+R2 的 SessionDatabase 分文件位于 Services/Storage/Timeline。基础存储测试通过，尚未接入 WPF。接着做查询、保留、恢复、JSON 兼容和实测。

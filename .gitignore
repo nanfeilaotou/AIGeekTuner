@@ -36,3 +36,16 @@ crash/
 /AIGeekTuner_实验报告素材.md
 /.research-tmp/
 /docs/research/
+
+# Local v2.1 data and isolated Python tooling
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db-wal
+*.db-shm
+*.lease
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
