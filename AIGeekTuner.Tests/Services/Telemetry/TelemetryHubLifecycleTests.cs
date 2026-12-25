@@ -83,6 +83,41 @@ public sealed class TelemetryHubLifecycleTests
         Assert.Equal(TelemetrySourceStatus.Ready, Assert.Single(snapshot.Sources).Status);
     }
 
+    [Fact]
+    public async Task CallbackFailure_DoesNotReplaceOuterCancellation()
+    {
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new DelegateProvider(async token =>
+        {
+            using var registration = token.Register(() =>
+            {
+                finish.TrySetResult();
+                throw new InvalidOperationException("provider callback");
+            });
+            ready.SetResult();
+            await finish.Task;
+            return ReadyResult(TelemetrySourceKind.HwInfo, 50);
+        });
+        var hub = new TelemetryHub([provider]);
+        using var outer = new CancellationTokenSource();
+        var reading = hub.ReadAsync(outer.Token);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await outer.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+        await finish.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task NonFiniteValue_DoesNotPoisonHistory()
+    {
+        var provider = new DelegateProvider(_ =>
+            Task.FromResult(ReadyResult(TelemetrySourceKind.HwInfo, double.NaN)));
+        var snapshot = await new TelemetryHub([provider]).ReadAsync();
+        Assert.Empty(snapshot.CanonicalReadings);
+        Assert.Equal(TelemetrySourceStatus.Degraded, Assert.Single(snapshot.Sources).Status);
+    }
+
     private static TelemetryProviderResult ReadyResult(
         TelemetrySourceKind source,
         double value)

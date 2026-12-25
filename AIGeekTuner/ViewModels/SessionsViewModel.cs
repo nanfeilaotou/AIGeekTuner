@@ -197,6 +197,7 @@ namespace AIGeekTuner.ViewModels
         private readonly IFileDialogService? _fileDialogs;
 
         private bool _isRecording;
+        private TelemetryRecordingSnapshot? _renderedSnapshot;
         private bool _hasResult;
         private bool _hasError;
         private string _errorText = string.Empty;
@@ -706,7 +707,7 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            if (_recorder.LastSavedPath is null && _recorder.LastError is not null)
+            if (_recorder.LastError is not null)
             {
                 HasError = true;
                 ErrorText = _recorder.LastError;
@@ -715,7 +716,8 @@ namespace AIGeekTuner.ViewModels
             SyncFromRecorder();
 
             // Gate C ②：Windows 证据采集阶段——针对刚刚完成的 B（Recorder 本身不碰事件日志）。
-            await CaptureIncidentsAsync(session).ConfigureAwait(true);
+            if (_recorder.LastError is null || _recorder.LastSavedPath is not null)
+                await CaptureIncidentsAsync(session).ConfigureAwait(true);
 
             // Gate C ③：刷新历史集合。M4.5E.1：不再从列表反推“最新一条”，
             // 也绝不动 History 选择（SelectedRecent 保持用户原样）。
@@ -887,6 +889,13 @@ namespace AIGeekTuner.ViewModels
             }
 
             ElapsedText = FormatDuration(DateTimeOffset.UtcNow - snapshot.StartedAtUtc);
+            if (ReferenceEquals(_renderedSnapshot, snapshot)) return;
+            _renderedSnapshot = snapshot;
+            if (!IsRecording && _recorder.LastError is { } failure)
+            {
+                HasError = true;
+                ErrorText = failure;
+            }
             SamplesText = snapshot.SampleCount.ToString("N0");
             IntervalText = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
@@ -897,7 +906,8 @@ namespace AIGeekTuner.ViewModels
             {
                 LiveMetrics.Add(new LiveMetricRow(
                     metric.Label,
-                    TelemetrySessionAnalyzer.FormatValue(metric.Current, metric.Unit),
+                    metric.LastAtUtc == snapshot.LatestCapturedAtUtc
+                        ? TelemetrySessionAnalyzer.FormatValue(metric.Current, metric.Unit) : "—",
                     TelemetrySessionAnalyzer.FormatValue(metric.Minimum, metric.Unit),
                     TelemetrySessionAnalyzer.FormatValue(metric.Maximum, metric.Unit)));
             }
@@ -1677,10 +1687,9 @@ namespace AIGeekTuner.ViewModels
             if (recording != IsRecording)
             {
                 IsRecording = recording;
+                StartRecordingCommand.NotifyCanExecuteChanged();
+                StopAndAnalyzeCommand.NotifyCanExecuteChanged();
             }
-
-            StartRecordingCommand.NotifyCanExecuteChanged();
-            StopAndAnalyzeCommand.NotifyCanExecuteChanged();
         }
 
         internal static string LabelOf(TelemetryReading reading)

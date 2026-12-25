@@ -70,7 +70,8 @@ namespace AIGeekTuner.Services.Telemetry
                 .Select(slot => slot.ReadWithinDeadlineAsync(cancellationToken))
                 .ToArray();
             // Provider 槽只在“外层取消”时抛出，业务失败一律降级为来源报告。
-            await Task.WhenAll(tasks);
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
 
             var outcomes = new Dictionary<TelemetrySourceKind, ProviderOutcome>();
             for (var i = 0; i < _providerSlots.Length; i++)
@@ -258,18 +259,29 @@ namespace AIGeekTuner.Services.Telemetry
                     var result = await operation.Task
                         .WaitAsync(_timeout, outerToken)
                         .ConfigureAwait(false);
+                    // 无效值在抢占优先级之前剔除，给其他可用来源保留补位机会。
+                    if (result.Status is TelemetrySourceStatus.Ready or TelemetrySourceStatus.Degraded
+                        && result.CanonicalReadings.Any(r => !double.IsFinite(r.Value)))
+                    {
+                        result = result with
+                        {
+                            Status = TelemetrySourceStatus.Degraded,
+                            Message = "已忽略无效传感器数值。",
+                            CanonicalReadings = result.CanonicalReadings.Where(r => double.IsFinite(r.Value)).ToArray()
+                        };
+                    }
                     return ProviderOutcome.From(
                         result,
                         ElapsedMilliseconds(operation.StartTimestamp));
                 }
                 catch (OperationCanceledException) when (outerToken.IsCancellationRequested)
                 {
-                    TryCancel(operation.Cancellation);
+                    _ = TryCancelAsync(operation.Cancellation);
                     throw;
                 }
                 catch (TimeoutException exception)
                 {
-                    TryCancel(operation.Cancellation);
+                    _ = TryCancelAsync(operation.Cancellation);
                     Log(_provider, exception, "wait timed out");
                     return ProviderOutcome.TimeoutFailure(
                         $"读取等待超时（>{_timeout.TotalSeconds:0.#} 秒）；底层任务可能仍在结束。",
@@ -294,7 +306,7 @@ namespace AIGeekTuner.Services.Telemetry
             private ProviderOperation StartOperation()
             {
                 var cancellation = new CancellationTokenSource();
-                cancellation.CancelAfter(_timeout);
+                // WaitAsync 拥有 deadline。不要让计时器线程直接执行不可信的 Provider 回调。
                 var started = Stopwatch.GetTimestamp();
                 var task = Task.Run(
                     async () => await _provider
@@ -326,15 +338,19 @@ namespace AIGeekTuner.Services.Telemetry
                     TaskScheduler.Default);
             }
 
-            private static void TryCancel(CancellationTokenSource cancellation)
+            private static async Task TryCancelAsync(CancellationTokenSource cancellation)
             {
                 try
                 {
-                    cancellation.Cancel();
+                    await cancellation.CancelAsync().ConfigureAwait(false);
                 }
                 catch (ObjectDisposedException)
                 {
                     // Completion may win the race and dispose the slot CTS.
+                }
+                catch (AggregateException error)
+                {
+                    ExceptionLogWriter.Write(error, "Telemetry/provider cancel");
                 }
             }
 

@@ -62,6 +62,27 @@ public sealed class TelemetryRecordingSnapshotTests
         await service.StopAsync();
     }
 
+    [Fact]
+    public async Task SameDisplayName_DoesNotMergeTwoDisks()
+    {
+        var disk = Snapshot(35).CanonicalReadings[0] with
+        {
+            Device = TelemetryDeviceIdentity.Storage("d1", "SSD"),
+            MetricKey = TelemetryMetricKey.StorageTemperature
+        };
+        var other = disk with { Device = TelemetryDeviceIdentity.Storage("d2", "SSD"), Value = 66 };
+        var first = Snapshot(0) with { CanonicalReadings = [disk, other] };
+        var last = Snapshot(0) with { CanonicalReadings = [disk with { Value = 38 }] };
+        var service = new TelemetryRecordingService(new QueueHub(new([first, last])), maxSamplesOverride: 2);
+        Assert.True(service.Start(200));
+        await WaitUntilAsync(() => !service.IsRecording);
+        var snapshot = service.LiveSnapshot!;
+        Assert.Equal(2, snapshot.Metrics.Length);
+        Assert.Equal(2, snapshot.Metrics.Select(m => m.Label).Distinct().Count());
+        Assert.Equal(38, snapshot.Metrics.Single(m => m.SampleCount == 2).Maximum);
+        Assert.NotEqual(snapshot.LatestCapturedAtUtc, snapshot.Metrics.Single(m => m.SampleCount == 1).LastAtUtc);
+    }
+
     private static TelemetrySnapshot Snapshot(double value) =>
         new(
             T0,

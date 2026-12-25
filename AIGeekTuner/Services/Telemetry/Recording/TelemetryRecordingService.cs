@@ -58,15 +58,15 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
         private TelemetryRecordingSession? _session;
         private CancellationTokenSource? _loopCts;
-        private Task? _loopTask;
+        private Task<TelemetryRecordingSession?>? _loopTask;
 
         // 事件检测状态（跨采样）
         private readonly Dictionary<TelemetrySourceKind, TelemetrySourceStatus> _lastSourceStatus = new();
         private readonly Dictionary<(TelemetryDeviceKind, string, string), TelemetrySourceKind> _lastMetricSource = new();
-        private DateTimeOffset? _lastSuccessfulCaptureAtUtc;
         private int _sequence;
         private TelemetrySample? _latestSample;
-        private readonly Dictionary<string, LiveMetricAccumulator> _liveMetrics = new(StringComparer.Ordinal);
+        private readonly Dictionary<(TelemetryDeviceKind Kind, string Device, string Metric, TelemetryUnit Unit),
+            LiveMetricAccumulator> _liveMetrics = new();
         private TelemetryRecordingSnapshot? _liveSnapshot;
 
         public TelemetryRecordingService(
@@ -146,7 +146,6 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 _sequence = 0;
                 _lastSourceStatus.Clear();
                 _lastMetricSource.Clear();
-                _lastSuccessfulCaptureAtUtc = null;
                 _latestSample = null;
                 _liveMetrics.Clear();
                 LastError = null;
@@ -158,192 +157,128 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     session.Id,
                     session.StartedAtUtc,
                     session.RequestedIntervalMs);
-                var ct = loopCts.Token;
-                var capturedInterval = intervalMs; // 间隔快照：录制期间不受设置变化影响（§39）
-
-                _loopTask = Task.Run(async () =>
-                {
-                    try
-                    {
-                        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(capturedInterval));
-                        while (!ct.IsCancellationRequested)
-                        {
-                            try
-                            {
-                                var sample = await CaptureOnceAsync(session, ct);
-                                var reachedLimit = false;
-                                lock (_gate)
-                                {
-                                    if (!ReferenceEquals(_session, session)
-                                        || session.Status != RecordingStatus.Recording)
-                                    {
-                                        break;
-                                    }
-
-                                    session.AddSample(sample);
-                                    _latestSample = sample;
-                                    UpdateLiveSnapshotLocked(session, sample);
-                                    reachedLimit = session.Samples.Count >= _maxSamples;
-                                }
-
-                                SampleCaptured?.Invoke(sample);
-                                if (reachedLimit)
-                                {
-                                    TelemetryRecordingSession? finalized;
-                                    lock (_gate)
-                                    {
-                                        // 上限保护：自动正常收尾（§14），包括分析与落盘。
-                                        finalized = ReferenceEquals(_session, session)
-                                            ? FinalizeCoreLocked(RecordingStatus.Completed)
-                                            : null;
-                                    }
-
-                                    SaveIfPossible(finalized);
-                                    break;
-                                }
-                            }
-                            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                            {
-                                break;
-                            }
-                            catch (Exception exception)
-                            {
-                                // 单轮失败不终止会话：记 SampleGap 继续下一轮（§37）。
-                                ExceptionLogWriter.Write(exception, "Telemetry/recorder capture");
-                                session.AddEvent(TelemetrySessionEvent.Simple(
-                                    TelemetrySessionEventType.SampleGap,
-                                    DateTimeOffset.UtcNow,
-                                    $"capture failed: {exception.Message}"));
-                            }
-
-                            try
-                            {
-                                if (!await timer.WaitForNextTickAsync(ct))
-                                {
-                                    break;
-                                }
-                            }
-                            catch (OperationCanceledException)
-                            {
-                                break;
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        lock (_gate)
-                        {
-                            if (ReferenceEquals(_loopCts, loopCts))
-                            {
-                                _loopCts = null;
-                                _loopTask = null;
-                            }
-                        }
-
-                        loopCts.Dispose();
-                    }
-                }, CancellationToken.None);
-
+                LastSavedPath = null;
+                _loopTask = Task.Run(() => RunAsync(session, loopCts));
                 return true;
             }
         }
 
-        public async Task<TelemetryRecordingSession?> StopAsync()
+        // 只有采样循环可以分析、保存和发布结束状态。所有 Stop 调用等待同一个任务，
+        // 包括达到上限后尚在写入磁盘的时间段。锁内不等待 I/O 或调用用户代码。
+        public Task<TelemetryRecordingSession?> StopAsync()
         {
-            Task? loop;
             lock (_gate)
             {
-                if (!IsRecording && _loopTask is null)
-                {
-                    return _session;
-                }
+                if (_loopCts is { IsCancellationRequested: false } source)
+                    _ = RequestStopAsync(source);
 
-                _loopCts?.Cancel();
-                loop = _loopTask;
+                return _loopTask ?? Task.FromResult(_session);
             }
+        }
 
-            if (loop is not null)
-            {
-                try
-                {
-                    await loop.ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    ExceptionLogWriter.Write(exception, "Telemetry/recorder loop");
-                }
-            }
-
-            TelemetryRecordingSession? finalized;
-            lock (_gate)
-            {
-                finalized = FinalizeCoreLocked(RecordingStatus.Completed);
-            }
-
-            SaveIfPossible(finalized);
-            return finalized;
+        private static async Task RequestStopAsync(CancellationTokenSource source)
+        {
+            try { await source.CancelAsync().ConfigureAwait(false); }
+            catch (Exception error) { ExceptionLogWriter.Write(error, "Telemetry/recorder cancel"); }
         }
 
         public async Task FinalizeIfRecordingAsync(TimeSpan timeout)
         {
-            if (!IsRecording)
+            try { await StopAsync().WaitAsync(timeout).ConfigureAwait(false); }
+            catch (TimeoutException error)
             {
-                return;
+                ExceptionLogWriter.Write(error, "Telemetry/recorder shutdown timeout");
             }
-
-            var finalize = StopAsync();
-            await Task.WhenAny(finalize, Task.Delay(timeout)).ConfigureAwait(false);
         }
 
-        private TelemetryRecordingSession? FinalizeCoreLocked(RecordingStatus status)
+        private async Task<TelemetryRecordingSession?> RunAsync(
+            TelemetryRecordingSession session, CancellationTokenSource loopCts)
         {
-            var session = _session;
-            if (session is null || session.Status != RecordingStatus.Recording)
+            var ct = loopCts.Token;
+            var status = RecordingStatus.Completed;
+            try
             {
-                return session;
-            }
-
-            var finalized = session with
-            {
-                Status = status,
-                CompletedAtUtc = DateTimeOffset.UtcNow,
-                Summary = null,
-            };
-            // Analyze only after the immutable completed state exists so the
-            // summary duration observes the same deterministic end timestamp.
-            finalized = finalized with
-            {
-                Summary = TelemetrySessionAnalyzer.Analyze(finalized)
-            };
-            _session = finalized;
-            if (_liveSnapshot is not null)
-            {
-                _liveSnapshot = _liveSnapshot with
+                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(session.RequestedIntervalMs));
+                while (!ct.IsCancellationRequested)
                 {
-                    Status = status,
-                    SampleCount = finalized.Samples.Count,
-                    LatestCapturedAtUtc = _latestSample?.CapturedAtUtc,
-                    Sources = GetSnapshotSources(finalized),
-                };
-            }
-            return finalized;
-        }
+                    TelemetrySample sample;
+                    try
+                    {
+                        sample = await CaptureOnceAsync(session, ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                    catch (Exception error)
+                    {
+                        // 保留空采样，既能计入缺失率，也不会因连续异常绕过会话上限。
+                        ExceptionLogWriter.Write(error, "Telemetry/recorder capture");
+                        var at = DateTimeOffset.UtcNow;
+                        session.AddEvent(TelemetrySessionEvent.Simple(
+                            TelemetrySessionEventType.SampleGap, at, "本轮采集失败"));
+                        sample = new TelemetrySample(++_sequence, at, 0, []);
+                    }
 
-        private void SaveIfPossible(TelemetryRecordingSession? session)
-        {
-            if (session is null || _store is null)
+                    lock (_gate)
+                    {
+                        session.AddSample(sample);
+                        _latestSample = sample;
+                        UpdateLiveSnapshotLocked(session, sample);
+                    }
+
+                    NotifySubscribers(sample);
+                    if (session.Samples.Count >= _maxSamples || !await timer.WaitForNextTickAsync(ct))
+                        break;
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+            catch (Exception error)
             {
-                return;
+                status = RecordingStatus.Failed;
+                ExceptionLogWriter.Write(error, "Telemetry/recorder loop");
+                LastError = "录制意外中断，已尝试保留现有采样。";
+            }
+
+            var finalized = session with { Status = status, CompletedAtUtc = DateTimeOffset.UtcNow };
+            try
+            {
+                finalized = finalized with { Summary = TelemetrySessionAnalyzer.Analyze(finalized) };
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Telemetry/recorder analysis");
+                finalized = finalized with { Status = RecordingStatus.Failed };
+                LastError = "统计计算失败，已尝试保留原始采样。";
             }
 
             try
             {
-                LastSavedPath = _store.Save(session);
+                LastSavedPath = _store?.Save(finalized);
             }
-            catch (Exception exception)
+            catch (Exception error)
             {
-                LastSavedPath = null;
-                ExceptionLogWriter.Write(exception, "Telemetry/session save");
+                LastError = "录制保存失败，请检查可用空间和数据目录权限。";
+                ExceptionLogWriter.Write(error, "Telemetry/session save");
+            }
+
+            lock (_gate)
+            {
+                _session = finalized;
+                _loopCts = null;
+                _loopTask = null;
+                if (_liveSnapshot is not null)
+                    _liveSnapshot = _liveSnapshot with { Status = finalized.Status };
+            }
+            loopCts.Dispose();
+            return finalized;
+        }
+
+        private void NotifySubscribers(TelemetrySample sample)
+        {
+            var subscribers = SampleCaptured;
+            if (subscribers is null) return;
+            foreach (Action<TelemetrySample> subscriber in subscribers.GetInvocationList())
+            {
+                try { subscriber(sample); }
+                catch (Exception error) { ExceptionLogWriter.Write(error, "Telemetry/recorder listener"); }
             }
         }
 
@@ -377,7 +312,6 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             }
             else
             {
-                _lastSuccessfulCaptureAtUtc = completedAt;
                 session.SetInitialSources(snapshot.Sources);
             }
 
@@ -390,11 +324,14 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         {
             foreach (var reading in sample.Readings)
             {
-                var label = TelemetryLiveMetricLabel.For(reading);
-                if (!_liveMetrics.TryGetValue(label, out var accumulator))
+                var key = (reading.Device.Kind, reading.Device.DeviceKey, reading.MetricKey.Value, reading.Unit);
+                if (!_liveMetrics.TryGetValue(key, out var accumulator))
                 {
-                    accumulator = new LiveMetricAccumulator(reading.Unit);
-                    _liveMetrics.Add(label, accumulator);
+                    var label = TelemetryLiveMetricLabel.For(reading);
+                    if (_liveMetrics.Values.Any(m => m.Label == label))
+                        label += $" · {reading.Device.DeviceKey}";
+                    accumulator = new LiveMetricAccumulator(label, reading.Unit);
+                    _liveMetrics.Add(key, accumulator);
                 }
 
                 accumulator.Add(reading.Value, sample.CapturedAtUtc);
@@ -408,7 +345,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 session.Samples.Count,
                 sample.CapturedAtUtc,
                 sample.Readings.ToImmutableArray(),
-                _liveMetrics.Select(pair => pair.Value.ToSnapshot(pair.Key)).ToImmutableArray(),
+                _liveMetrics.Values.Select(m => m.ToSnapshot()).ToImmutableArray(),
                 GetSnapshotSources(session));
         }
 
@@ -423,8 +360,11 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         {
             private double _sum;
 
-            public LiveMetricAccumulator(TelemetryUnit unit)
+            public string Label { get; }
+
+            public LiveMetricAccumulator(string label, TelemetryUnit unit)
             {
+                Label = label;
                 Unit = unit;
                 Minimum = double.PositiveInfinity;
                 Maximum = double.NegativeInfinity;
@@ -447,8 +387,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 LastAtUtc = atUtc;
             }
 
-            public TelemetryLiveMetricSnapshot ToSnapshot(string label) =>
-                new(label, Unit, Current, Minimum, Maximum, _sum / Count, Count, LastAtUtc);
+            public TelemetryLiveMetricSnapshot ToSnapshot() =>
+                new(Label, Unit, Current, Minimum, Maximum, _sum / Count, Count, LastAtUtc);
         }
 
         private void RecordSourceEvents(
