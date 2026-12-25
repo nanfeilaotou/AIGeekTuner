@@ -15,7 +15,7 @@ namespace AIGeekTuner.Lab;
 /// <summary>仅采集隔离进程中的合成案例页面。禁止桌面截图和导出真实设备/事件。</summary>
 internal static class WindowReview
 {
-    public static Task<object> Run(string directory)
+    public static Task<object> Run(string? directory)
     {
         var done = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -33,7 +33,7 @@ internal static class WindowReview
                 {
                     try
                     {
-                        var result = await Inspect(window, directory);
+                        var result = directory == null ? await NavigationExperiment.Measure(window) : await Inspect(window, directory);
                         window.Close();
                         app.Shutdown();
                         done.TrySetResult(result);

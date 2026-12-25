@@ -1,0 +1,53 @@
+{
+  "navigations": 96,
+  "elapsedSeconds": 3.9216843,
+  "cpuSeconds": 4.984375,
+  "p50Ms": 20.5186,
+  "p95Ms": 61.3984,
+  "observations": [
+    {
+      "cycle": 0,
+      "visited": 8,
+      "alive": {
+        "HardwareInfoPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 5493456,
+      "workingSetBytes": 261324800,
+      "handles": 1120
+    },
+    {
+      "cycle": 4,
+      "visited": 40,
+      "alive": {
+        "HardwareInfoPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6066352,
+      "workingSetBytes": 269934592,
+      "handles": 1200
+    },
+    {
+      "cycle": 8,
+      "visited": 72,
+      "alive": {
+        "HardwareInfoPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6205008,
+      "workingSetBytes": 271454208,
+      "handles": 1203
+    },
+    {
+      "cycle": 12,
+      "visited": 104,
+      "alive": {
+        "HardwareInfoPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6227912,
+      "workingSetBytes": 274485248,
+      "handles": 1205
+    }
+  ]
+}

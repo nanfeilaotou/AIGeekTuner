@@ -9,7 +9,6 @@ namespace AIGeekTuner.Services.Navigation
         private readonly Frame _frame;
         private readonly Func<AppPage, object?, Page> _pageFactory;
         private AppPage? _currentPage;
-        private int _newNavigationCount;
 
         public FrameNavigationService(
             Frame frame,
@@ -39,6 +38,9 @@ namespace AIGeekTuner.Services.Navigation
         {
             var content = _pageFactory(page, parameter);
             content.Tag = page;
+            // RemoveBackEntry 移除最近一项。在导航前清理旧栈，导航时当前页才会
+            // 入栈成为唯一可返回的页面。若等 Navigated 再删，反而会一直留下首页。
+            while (_frame.CanGoBack && _frame.RemoveBackEntry() != null) { }
             _frame.Navigate(content);
         }
 
@@ -52,17 +54,6 @@ namespace AIGeekTuner.Services.Navigation
 
         private void OnFrameNavigated(object sender, NavigationEventArgs e)
         {
-            // Sidebar navigation creates a fresh Page instance by design. Keep
-            // at most the immediately preceding page so repeated navigation
-            // cannot retain an unbounded WPF journal of stale DataContexts.
-            _newNavigationCount++;
-
-            while (_newNavigationCount > 2 && _frame.CanGoBack)
-            {
-                _frame.RemoveBackEntry();
-                _newNavigationCount--;
-            }
-
             if (e.Content is Page { Tag: AppPage page })
             {
                 _currentPage = page;

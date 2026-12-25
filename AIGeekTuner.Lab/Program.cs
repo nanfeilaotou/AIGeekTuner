@@ -19,10 +19,11 @@ try
         ["soak", var seconds, var ms, var mode] when mode is "hardware" or "synthetic"
             => await RecorderExperiment.Soak(int.Parse(seconds), int.Parse(ms), mode == "synthetic"),
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
+        ["navigate"] => await WindowReview.Run(null),
         ["review", var output] => await WindowReview.Run(output),
         ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
-        _ => throw new ArgumentException("Usage: dotnet run --project AIGeekTuner.Lab -c Release -- analyzer")
+        _ => throw new ArgumentException("Usage: analyzer | database | evaluate | interrupt | review <dir> | navigate | soak <seconds> <ms> hardware|synthetic")
     };
     Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 }

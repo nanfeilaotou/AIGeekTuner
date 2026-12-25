@@ -63,7 +63,35 @@ public class PageConstructionSmokeTests(WpfTestHost host)
 
             var viewModel = Assert.IsType<AIGeekTuner.ViewModels.SessionsViewModel>(page.DataContext);
             Assert.NotNull(viewModel.ConfirmDelete);
+            shell.ShowDashboardCommand.Execute(null);
+            Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+            Assert.Null(viewModel.ConfirmDelete);
         }, 60);
+    }
+
+    [Fact]
+    public async Task GoBack_RestoresTheImmediatelyPrecedingPage()
+    {
+        await host.OnUiAsync(() =>
+        {
+            var frame = new Frame();
+            var window = new Window { Content = frame };
+            window.Show();
+            var service = new AIGeekTuner.Services.Navigation.FrameNavigationService(frame, (_, _) => new Page());
+            void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, new Action(() => { }));
+            service.NavigateTo(AIGeekTuner.Services.Navigation.AppPage.Dashboard);
+            Pump();
+            service.NavigateTo(AIGeekTuner.Services.Navigation.AppPage.Diagnosis);
+            Pump();
+            var previous = frame.Content;
+            service.NavigateTo(AIGeekTuner.Services.Navigation.AppPage.Result);
+            Pump();
+            service.GoBack();
+            Pump();
+            Assert.Same(previous, frame.Content);
+            Assert.True(service.IsCurrent(AIGeekTuner.Services.Navigation.AppPage.Diagnosis));
+            Assert.False(service.CanGoBack);
+        }, 20);
     }
 
     [Fact]

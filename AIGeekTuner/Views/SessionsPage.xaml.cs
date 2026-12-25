@@ -50,11 +50,15 @@ namespace AIGeekTuner.Views
                 _uiTimer.Stop();
                 if (DataContext is SessionsViewModel viewModel)
                 {
+                    DetachConfirmation(viewModel);
                     viewModel.OnPageExited();
                 }
             };
             DataContextChanged += (_, args) =>
-                AttachConfirmation(args.NewValue as SessionsViewModel);
+            {
+                if (args.OldValue is SessionsViewModel previous) DetachConfirmation(previous);
+                if (IsLoaded) AttachConfirmation(args.NewValue as SessionsViewModel);
+            };
         }
 
         private void AttachConfirmation(SessionsViewModel? viewModel)
@@ -64,12 +68,20 @@ namespace AIGeekTuner.Views
                 return;
             }
 
-            viewModel.ConfirmDelete = id => MessageBox.Show(
+            viewModel.ConfirmDelete = ConfirmDelete;
+        }
+
+        private void DetachConfirmation(SessionsViewModel vm)
+        {
+            if (vm.ConfirmDelete == ConfirmDelete) vm.ConfirmDelete = null;
+        }
+
+        private bool ConfirmDelete(string id) =>
+            MessageBox.Show(
                 Window.GetWindow(this),
                 "确定删除该录制会话？此操作不可恢复。",
                 "AI-GeekTuner",
                 MessageBoxButton.OKCancel,
                 MessageBoxImage.Warning) == MessageBoxResult.OK;
-        }
     }
 }

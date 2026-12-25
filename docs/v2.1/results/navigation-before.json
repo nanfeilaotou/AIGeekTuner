@@ -1,0 +1,53 @@
+{
+  "navigations": 96,
+  "elapsedSeconds": 4.1231745,
+  "cpuSeconds": 5.453125,
+  "p50Ms": 22.4803,
+  "p95Ms": 70.2391,
+  "observations": [
+    {
+      "cycle": 0,
+      "visited": 8,
+      "alive": {
+        "SessionsPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 5240544,
+      "workingSetBytes": 253313024,
+      "handles": 1117
+    },
+    {
+      "cycle": 4,
+      "visited": 40,
+      "alive": {
+        "SessionsPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6084064,
+      "workingSetBytes": 266063872,
+      "handles": 1202
+    },
+    {
+      "cycle": 8,
+      "visited": 72,
+      "alive": {
+        "SessionsPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6220192,
+      "workingSetBytes": 268685312,
+      "handles": 1204
+    },
+    {
+      "cycle": 12,
+      "visited": 104,
+      "alive": {
+        "SessionsPage": 1,
+        "Dashboard": 1
+      },
+      "managedBytes": 6208296,
+      "workingSetBytes": 274030592,
+      "handles": 1205
+    }
+  ]
+}
