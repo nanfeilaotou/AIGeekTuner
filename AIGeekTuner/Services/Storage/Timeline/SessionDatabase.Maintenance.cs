@@ -36,6 +36,13 @@ internal sealed partial class SessionDatabase
     {
         using var db = Open();
         using var tx = db.BeginTransaction();
+        // 先顺序清空最宽的子表，避免对每一帧触发一次大量行的级联删除。
+        // 同一事务和相同的 status 条件保证活跃录制不会被清空。
+        using var points = Command(db, tx, """
+            DELETE FROM metric_samples WHERE sid=(
+                SELECT sid FROM sessions WHERE id=$id AND id=$id COLLATE BINARY AND status<>0)
+            """);
+        var target = points.Parameters.Add("$id", Microsoft.Data.Sqlite.SqliteType.Text);
         using var delete = Command(db, tx, "DELETE FROM sessions WHERE id=$id AND id=$id COLLATE BINARY AND status<>0");
         var identifier = delete.Parameters.Add("$id", Microsoft.Data.Sqlite.SqliteType.Text);
         var total = 0;
@@ -43,7 +50,9 @@ internal sealed partial class SessionDatabase
         {
             cancellation.ThrowIfCancellationRequested();
             RequireId(id);
-            identifier.Value = id;
+            target.Value = identifier.Value = id;
+            points.ExecuteNonQuery();
+            cancellation.ThrowIfCancellationRequested();
             total += delete.ExecuteNonQuery();
         }
         tx.Commit();

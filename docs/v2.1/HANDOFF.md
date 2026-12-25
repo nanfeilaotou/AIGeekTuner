@@ -26,3 +26,4 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
 R2 交接点。最新业务 HEAD 用 git log 确认，先复查实机采集状态，然后做基准。
+切换到 R3 UI 前先读 UI-DESIGN、主题和 existing XAML。实机长测约 04:30 完成。
