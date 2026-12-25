@@ -34,6 +34,8 @@ dotnet test AIGeekTuner.Tests -c Release -a x64
 dotnet publish AIGeekTuner/AIGeekTuner.csproj -c Release -p:PublishProfile=win-x64-self-contained -o artifacts/publish/AIGeekTuner-2.1.0-win-x64
 ```
 
+也可在全新输出目录直接运行 `./scripts/New-Portable.ps1 -CheckDesktop`。脚本生成完整目录、ZIP、独立 SHA-256 校验文件和按发布清单提取的依赖信息。已有同名文件时会拒绝覆盖。发布目录的 Notices 内含依赖索引和可用的包内许可文件。
+
 若已有发布目录，请使用全新的输出目录，避免遗留文件混入。完整验证命令为 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`，需提前创建 backend/.venv。仅在可交互 Windows 桌面上运行 -Desktop。测试脚本不会推送代码或创建 Release。
 
 ## 回退
