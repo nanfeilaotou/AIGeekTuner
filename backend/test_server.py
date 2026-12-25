@@ -1,0 +1,172 @@
+import asyncio
+import json
+import time
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from contracts import Snapshot
+from inference import InvalidOutput, Ollama, fixture
+from jobs import JobError, Queue
+from server import create_app
+
+TOKEN = "test-only-" + "a" * 32
+AUTH = {"Authorization": f"Bearer {TOKEN}", "Idempotency-Key": "synthetic-case-001"}
+URI = "/v1/diagnoses"
+SAMPLE = {
+    "version": 1, "demo": True, "frames": 361, "interval_ms": 1000,
+    "query_status": "Success",
+    "statistics": [{"id": "s1", "device": "d1", "metric": "gpu.core.temperature", "unit": "Celsius",
+                    "samples": 355, "coverage": 98.3, "minimum": 48, "maximum": 79.5, "average": 64, "p95": 78.9}],
+    "changes": [{"id": "e1", "offset_ms": 210000, "kind": "SampleGap"}],
+    "incidents": [{"id": "i1", "offset_ms": 213000, "category": "DisplayDriver", "severity": "Warning",
+                   "event_id": 4101}],
+}
+
+
+@pytest.fixture
+def client():
+    with TestClient(create_app(TOKEN)) as api:
+        yield api
+
+
+def finish(api, path):
+    for _ in range(100):
+        state = api.get(path, headers=AUTH).json()
+        if state["state"] not in {"queued", "running"}:
+            return state
+        time.sleep(0.01)
+    pytest.fail("job did not finish")
+
+
+def test_openapi_and_auth(client):
+    assert len(client.get("/openapi.json").json()["paths"]) == 6
+    assert client.get("/health").json()["mode"] == "fixture"
+    assert client.get("/v1/metrics").status_code == 401
+    assert client.post(URI, json=SAMPLE, headers={**AUTH, "Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get(f"{URI}/missing", headers=AUTH).status_code == 404
+    assert client.post(URI, json={**SAMPLE, "demo": False}, headers=AUTH).status_code == 409
+    assert client.post(URI, headers=AUTH, content=b"x" * 65537).status_code == 413
+    assert client.post(URI, headers=AUTH, content=iter([b"{}"])).status_code == 411
+
+
+@pytest.mark.parametrize("invalid", [
+    {"user_log": "private-text"}, {"frames": -2}, {"interval_ms": 0}, {"version": 2},
+    {"statistics": [{**SAMPLE["statistics"][0], "maximum": 25}]},
+    {"statistics": [{**SAMPLE["statistics"][0], "metric": "private-text"}]},
+    {"statistics": [{**SAMPLE["statistics"][0], "id": "s2"}]},
+    {"incidents": [*SAMPLE["incidents"], *SAMPLE["incidents"]]},
+    {"incidents": [{**SAMPLE["incidents"][0], "details": "private-text"}]},
+    {"changes": [{"id": "e1", "kind": "private-text", "offset_ms": 1}]},
+])
+def test_invalid_input_is_not_echoed(client, invalid):
+    response = client.post(URI, json={**SAMPLE, **invalid}, headers=AUTH)
+    assert response.status_code == 422
+    assert "private-text" not in response.text
+
+
+def test_fixture_contract_idempotency_and_logs(client, caplog):
+    caplog.set_level("INFO", logger="aigeek.jobs")
+    response = client.post(URI, json=SAMPLE, headers=AUTH)
+    assert response.status_code == 202
+    job = response.json()
+    assert job["trace_id"] == response.headers["x-trace-id"]
+    path = f"{URI}/{job['id']}"
+    assert finish(client, path)["state"] == "succeeded"
+    output = client.get(path + "/result", headers=AUTH).json()
+    assert output["result"]["findings"][0]["evidenceIds"] == ["i1", "e1"]
+    assert client.post(URI, json=SAMPLE, headers=AUTH).json()["id"] == job["id"]
+    changed = client.post(URI, json={**SAMPLE, "frames": 400}, headers=AUTH)
+    assert changed.status_code == 409
+    assert client.post(path + "/cancel", headers=AUTH).json()["state"] == "succeeded"
+    assert client.get("/v1/metrics", headers=AUTH).json()["totals"]["reused"] == 1
+    assert TOKEN not in caplog.text and "gpu.core" not in caplog.text
+    assert job["trace_id"] in caplog.text
+
+
+async def slow(_):
+    await asyncio.sleep(60)
+
+
+def test_backpressure_and_cancellation():
+    with TestClient(create_app(TOKEN, infer=slow, waiting=1, workers=1)) as api:
+        def submit(number):
+            return api.post(URI, json=SAMPLE, headers={**AUTH, "Idempotency-Key": f"request-number-{number:03d}"})
+
+        first = submit(1).json()
+        path = f"{URI}/{first['id']}"
+        assert first["state"] == "running"
+        assert api.get(path + "/result", headers=AUTH).status_code == 409
+        second = submit(2).json()
+        assert second["state"] == "queued"
+        assert submit(3).status_code == 429
+        assert api.post(f"{URI}/{second['id']}/cancel", headers=AUTH).json()["state"] == "cancelled"
+        third = submit(3).json()
+        assert third["state"] == "queued"
+        assert api.post(path + "/cancel", headers=AUTH).json()["state"] == "cancelled"
+        assert api.post(path + "/cancel", headers=AUTH).json()["state"] == "cancelled"
+        assert api.get(f"{URI}/{third['id']}", headers=AUTH).json()["state"] == "running"
+
+
+def test_timeout_and_expiry():
+    with TestClient(create_app(TOKEN, infer=slow, timeout=0.02, retention=0.18)) as api:
+        job = api.post(URI, json=SAMPLE, headers=AUTH).json()
+        path = f"{URI}/{job['id']}"
+        assert finish(api, path)["error"] == "inference_timeout"
+        time.sleep(0.21)
+        assert api.get(path, headers=AUTH).status_code == 404
+        assert api.post(URI, json=SAMPLE, headers=AUTH).json()["id"] != job["id"]
+
+
+def test_cancellation_before_start_and_bounded_history():
+    async def run():
+        queue = Queue(fixture, "fixture", keep=2)
+        for i in range(10):
+            job = queue.submit(str(i), str(i), Snapshot.model_validate(SAMPLE))
+            queue.cancel(job.id)
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+        assert len(queue.history) == len(queue.by_id) == len(queue.by_key) == 2
+        assert not queue.running
+        with pytest.raises(JobError):
+            queue.get("absent")
+        await queue.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("case", ["success", "invalid_json", "bad_id", "twice", "http_error", "too_long"])
+def test_real_ollama_adapter_with_mock_transport(case):
+    async def run():
+        calls = []
+        expected, _ = await fixture(Snapshot.model_validate(SAMPLE))
+
+        def answer(request: httpx.Request):
+            calls.append(request)
+            assert str(request.url) == "http://127.0.0.1:11434/api/chat"
+            body = json.loads(request.content)
+            assert body["model"] == "test" and body["format"]["type"] == "object"
+            content = expected.model_dump_json()
+            if case == "http_error":
+                return httpx.Response(503)
+            if case == "too_long":
+                return httpx.Response(200, content=b"x" * 300000)
+            if case == "invalid_json" and len(calls) == 1:
+                content = "broken"
+            if case == "twice" or case == "bad_id" and len(calls) == 1:
+                content = content.replace("i1", "i9")
+            return httpx.Response(200, json={"message": {"content": content}})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as http:
+            adapter = Ollama(http, "test")
+            data = Snapshot.model_validate({**SAMPLE, "demo": False})
+            if case in {"http_error", "too_long", "twice"}:
+                with pytest.raises((InvalidOutput, httpx.HTTPStatusError)):
+                    await adapter(data)
+            else:
+                result, repair = await adapter(data)
+                assert repair == (case != "success")
+                assert result == expected
+            assert len(calls) == (2 if case in {"invalid_json", "bad_id", "twice"} else 1)
+
+    asyncio.run(run())

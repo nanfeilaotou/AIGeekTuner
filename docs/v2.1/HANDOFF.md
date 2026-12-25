@@ -14,7 +14,7 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 
 ## 当前工作与下一步
 
-已完成 R0、R1，R2/R3 基础持久化接入通过 Release 946 项与 SQL 专项 21 项。中断实验两次通过，10 帧恢复 8 帧。03:29 启动的 60 分钟实机低负载实验进行中，约 04:30 检查 artifacts/v21/hardware.json、hardware-status.log 及 soak.pid，保存脱敏汇总。勿提前关闭或清除正在运行的实验文件。百万级基准完成。另一个实验从 03:48 开始，合成 8 路 1 秒采样，目标 21600 帧自动停止，约 09:49 查看 artifacts/v21/stability.json、stability.log 与 stability.pid。两者均为本轮 Lab 独立进程，勿提前退出或删除目录。R3 主题、时间轴和离线案例已接入，review1 隔离进程生成 5 张窗口截图，发现滚动条和报告可读性问题。下一步补足证据到时间轴的回跳与 UI 复验，然后按 PLAN 完成 R4–R6。SDK 9.0.315 + Desktop Runtime 8.0.28，保留 net8.0-windows。dotnet test AIGeekTuner.Tests -c Release -a x64 单独验证 RID。测试宿主自动隔离，其他实机实例显式指定 AIGEEKTUNER_DATA_DIR。
+已完成 R0、R1，R2/R3 基础持久化接入通过 Release 946 项与 SQL 专项 21 项。中断实验两次通过，10 帧恢复 8 帧。03:29 启动的 60 分钟实机低负载实验进行中，约 04:30 检查 artifacts/v21/hardware.json、hardware-status.log 及 soak.pid，保存脱敏汇总。勿提前关闭或清除正在运行的实验文件。百万级基准完成。另一个实验从 03:48 开始，合成 8 路 1 秒采样，目标 21600 帧自动停止，约 09:49 查看 artifacts/v21/stability.json、stability.log 与 stability.pid。两者均为本轮 Lab 独立进程，勿提前退出或删除目录。R3 主题、时间轴和离线案例已接入，review1 隔离进程生成 5 张窗口截图，发现滚动条和报告可读性问题。R3 回跳、主题、仪表盘与设置已完成。Release -a x64 955 项通过，WindowReview 复验通过。进入 R4，backend/.venv 的 pytest 已通过 21 项。下一步是 WPF 客户端、回环联调，然后 R5 评测及 R6 验收。SDK 9.0.315 + Desktop Runtime 8.0.28，保留 net8.0-windows。dotnet test AIGeekTuner.Tests -c Release -a x64 单独验证 RID。测试宿主自动隔离，其他实机实例显式指定 AIGEEKTUNER_DATA_DIR。
 
 已复现并修复多次保存、回调、缺测和请求边界等问题。Release 首次 CLR 异常未确定唯一根因，统一 STA 后需最终复验。基准有小样本保存变慢，具体数据见 BENCHMARK。
 
@@ -25,6 +25,4 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 - [ ] 可选服务集成、评测、文档和面试材料
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
-R3 主体已提交。剩余报告依据、布局复核、仪表盘，再做后端和评测。
-R3 已完成引用定位。继续仪表盘、订阅与采样去重优化。
-R3 可用。下一步进入可选 FastAPI 服务，严禁使用现有模型密钥、真实诊断数据外发或全局安装。
+R4 服务已提交。待 WPF 接入；Python 仅用 backend/.venv/Scripts/python.exe。
