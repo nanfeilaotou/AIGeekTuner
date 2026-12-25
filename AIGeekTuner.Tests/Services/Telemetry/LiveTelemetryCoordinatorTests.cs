@@ -154,6 +154,44 @@ namespace AIGeekTuner.Tests.Services.Telemetry
         }
 
         [Fact]
+        public async Task InitialRecordingFrame_WaitsOnlyForSlotAndPerformsFreshRead()
+        {
+            var provider = new OverlapTrackingProvider();
+            var hub = new TelemetryHub([provider], TimeSpan.FromSeconds(2));
+            var live = hub.ReadAsync();
+            await provider.FirstReadEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var recorder = new TelemetryRecordingService(hub);
+            var first = recorder.CaptureOnceAsync(TelemetryRecordingSession.Start(1000, DateTimeOffset.UtcNow), default);
+            provider.ReleaseFirstRead();
+            Assert.Equal(101, Assert.Single((await live).CanonicalReadings).Value);
+            Assert.Equal(102, Assert.Single((await first).Readings).Value);
+            Assert.Equal(1, provider.MaxConcurrentReads);
+        }
+
+        [Fact]
+        public async Task InitialRecordingFrame_HungSlotStillReturnsBoundedGap()
+        {
+            var provider = new OverlapTrackingProvider();
+            var hub = new TelemetryHub([provider], TimeSpan.FromMilliseconds(150));
+            var live = hub.ReadAsync();
+            await provider.FirstReadEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            var recorder = new TelemetryRecordingService(hub);
+            var session = TelemetryRecordingSession.Start(1000, DateTimeOffset.UtcNow);
+            try
+            {
+                var frame = await recorder.CaptureOnceAsync(session, default).WaitAsync(TimeSpan.FromSeconds(1));
+                Assert.Empty(frame.Readings);
+                Assert.Equal(TelemetrySourceStatus.Busy, Assert.Single(session.LatestSources).Status);
+                Assert.Equal(1, provider.ReadCount);
+            }
+            finally
+            {
+                provider.ReleaseFirstRead();
+                await live;
+            }
+        }
+
+        [Fact]
         public void Dispose_UnsubscribesRecorderEvent()
         {
             var recorder = new FakeRecorder();

@@ -68,13 +68,18 @@ namespace AIGeekTuner.Services.Telemetry
                 .ToArray();
         }
 
-        public async Task<TelemetrySnapshot> ReadAsync(
-            CancellationToken cancellationToken = default)
+        public Task<TelemetrySnapshot> ReadAsync(CancellationToken cancellationToken = default) =>
+            ReadCoreAsync(false, cancellationToken);
+
+        public Task<TelemetrySnapshot> ReadInitialFrameAsync(CancellationToken cancellationToken) =>
+            ReadCoreAsync(true, cancellationToken);
+
+        private async Task<TelemetrySnapshot> ReadCoreAsync(bool handoff, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             var tasks = _providerSlots
-                .Select(slot => slot.ReadWithinDeadlineAsync(cancellationToken))
+                .Select(slot => slot.ReadWithinDeadlineAsync(handoff, cancellationToken))
                 .ToArray();
             // Provider 槽只在“外层取消”时抛出，业务失败一律降级为来源报告。
             await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -240,9 +245,19 @@ namespace AIGeekTuner.Services.Telemetry
             public TelemetrySourceKind SourceKind => _provider.SourceKind;
 
             public async Task<ProviderOutcome> ReadWithinDeadlineAsync(
-                CancellationToken outerToken)
+                bool handoff, CancellationToken outerToken)
             {
                 outerToken.ThrowIfCancellationRequested();
+                var budget = _timeout;
+                if (handoff)
+                {
+                    var began = Stopwatch.GetTimestamp();
+                    await WaitForPreviousReaderAsync(outerToken).ConfigureAwait(false);
+                    outerToken.ThrowIfCancellationRequested();
+                    budget -= Stopwatch.GetElapsedTime(began);
+                    if (budget <= TimeSpan.Zero)
+                        return ProviderOutcome.Busy("录制首帧等待超时。", ElapsedMilliseconds(began));
+                }
 
                 ProviderOperation operation;
                 lock (_gate)
@@ -264,7 +279,7 @@ namespace AIGeekTuner.Services.Telemetry
                 try
                 {
                     var result = await operation.Task
-                        .WaitAsync(_timeout, outerToken)
+                        .WaitAsync(budget, outerToken)
                         .ConfigureAwait(false);
                     // 无效值在抢占优先级之前剔除，给其他可用来源保留补位机会。
                     if (result.Status is TelemetrySourceStatus.Ready or TelemetrySourceStatus.Degraded
@@ -307,6 +322,22 @@ namespace AIGeekTuner.Services.Telemetry
                     return ProviderOutcome.RuntimeFailure(
                         "读取失败。",
                         ElapsedMilliseconds(operation.StartTimestamp));
+                }
+            }
+
+            private async Task WaitForPreviousReaderAsync(CancellationToken token)
+            {
+                Task? previous;
+                lock (_gate) previous = _inFlight?.Task;
+                if (previous == null || previous.IsCompleted) return;
+                // 只在录制首帧等待，最多 1 秒且不超过来源总预算的一半。等待不持锁，
+                // 不取消别人的操作；即使旧结果迟到也只读取它的完成状态。
+                var grace = TimeSpan.FromMilliseconds(Math.Min(1000, _timeout.TotalMilliseconds / 2));
+                try { await previous.WaitAsync(grace, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception)
+                {
+                    // 超时时回到正常的 Busy 判断。旧任务自身的失败由原调用方和清理续体处理。
                 }
             }
 

@@ -1,0 +1,26 @@
+{
+  "seconds": 15,
+  "intervalMs": 2000,
+  "SampleCount": 8,
+  "emptyFrames": 1,
+  "firstFrameEmpty": true,
+  "busyTransitions": 1,
+  "firstFrameMs": 18,
+  "stopMs": 256.7841,
+  "incidentQuery": "Success",
+  "heartbeat": {
+    "intervalMs": 250,
+    "count": 59,
+    "maxDelayMs": 17.161800000000028,
+    "p95DelayMs": 16.139099999999985
+  },
+  "samples": [
+    {
+      "seconds": 0,
+      "work": 179376128,
+      "handles": 871,
+      "UsedBytes": 61440,
+      "cpuSeconds": 0.1875
+    }
+  ]
+}

@@ -9,5 +9,9 @@ namespace AIGeekTuner.Services.Telemetry
     public interface ITelemetryHub
     {
         Task<TelemetrySnapshot> ReadAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>录制首帧允许短暂等待实时轮询交接，但不能重用录制开始前的读数。</summary>
+        Task<TelemetrySnapshot> ReadInitialFrameAsync(CancellationToken cancellationToken) =>
+            ReadAsync(cancellationToken);
     }
 }

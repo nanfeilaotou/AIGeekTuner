@@ -202,9 +202,11 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var lastCheckpoint = Stopwatch.GetTimestamp();
             try
             {
-                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(session.RequestedIntervalMs));
+                var interval = TimeSpan.FromMilliseconds(session.RequestedIntervalMs);
+                using var timer = new PeriodicTimer(interval);
                 while (!ct.IsCancellationRequested)
                 {
+                    var round = Stopwatch.GetTimestamp();
                     TelemetrySample sample;
                     try
                     {
@@ -246,8 +248,12 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                         }
                         lastCheckpoint = Stopwatch.GetTimestamp();
                     }
-                    if (session.Samples.Count >= _maxSamples || !await timer.WaitForNextTickAsync(ct))
+                    if (session.Samples.Count >= _maxSamples) break;
+                    // 慢读取或首帧交接耗时超过周期，先消费积压的一拍。避免刚发布就立即补采，
+                    // 两个相邻点几乎同时产生，使后续统计高估这个时刻的权重。
+                    if (Stopwatch.GetElapsedTime(round) >= interval && !await timer.WaitForNextTickAsync(ct))
                         break;
+                    if (!await timer.WaitForNextTickAsync(ct)) break;
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -328,7 +334,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             CancellationToken cancellationToken)
         {
             var startedAt = Stopwatch.GetTimestamp();
-            var snapshot = await _hub.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var snapshot = _sequence == 0
+                ? await _hub.ReadInitialFrameAsync(cancellationToken).ConfigureAwait(false)
+                : await _hub.ReadAsync(cancellationToken).ConfigureAwait(false);
             var completedAt = DateTimeOffset.UtcNow;
 
             var sequence = Interlocked.Increment(ref _sequence);
