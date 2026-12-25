@@ -39,6 +39,15 @@ internal sealed partial class SessionDatabase
         return entries;
     }
 
+    public bool IsFinal(string id)
+    {
+        RequireId(id);
+        using var db = Open();
+        using var command = Command(db, null,
+            "SELECT 1 FROM sessions WHERE id=$id AND id=$id COLLATE BINARY AND status IN (1,2,3)", ("$id", id));
+        return command.ExecuteScalar() != null;
+    }
+
     public bool Contains(string id)
     {
         RequireId(id);

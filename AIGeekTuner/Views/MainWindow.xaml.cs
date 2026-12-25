@@ -26,10 +26,8 @@ using AIGeekTuner.Services.Knowledge;
 using AIGeekTuner.Services.Settings;
 using AIGeekTuner.Services.Reports;
 using AIGeekTuner.Services.Storage;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Telemetry;
-using AIGeekTuner.Services.Telemetry.Aida64;
-using AIGeekTuner.Services.Telemetry.HwInfo;
-using AIGeekTuner.Services.Telemetry.LibreHardwareMonitor;
 using AIGeekTuner.Services.Telemetry.Recording;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Voice;
@@ -108,16 +106,10 @@ namespace AIGeekTuner
             _hardwareSensorService = new LibreHardwareMonitorSensorService();
 
             // V2-M1 统一遥测层：固定优先级 HWiNFO → AIDA64 → LibreHardwareMonitor。
-            _telemetryHub = new TelemetryHub(new ITelemetryProvider[]
-            {
-                new HwInfoTelemetryProvider(new HwInfoSharedMemoryReader()),
-                new Aida64TelemetryProvider(new Aida64WmiSensorReader()),
-                new LibreHardwareMonitorTelemetryProvider()
-            });
+            _telemetryHub = TelemetryHub.CreateDefault();
 
             // V2-M2：Recorder 单实例服务——生命周期独立于页面（§33）。
-            var sessionStore = new TelemetrySessionStore(applicationDataPaths);
-            // Gate 0.2 Problem A 修复：store 必须注入——否则 finalize 永不落盘 session.json。
+            var sessionStore = new SessionArchive(applicationDataPaths);
             _recordingService = new TelemetryRecordingService(_telemetryHub, sessionStore);
             var liveTelemetry = new LiveTelemetryCoordinator(_telemetryHub, _recordingService);
 
@@ -203,13 +195,13 @@ namespace AIGeekTuner
                 modelNameProvider: () => ConfigurationStore.Snapshot().Ollama.ModelName,
                 runtimeProvider: async () => await runtimeSnapshotSource.TryCaptureAsync(
                     ConfigurationStore.Snapshot().Ollama.TimeoutSeconds));
-            var analysisStore = new SessionAnalysisStore(applicationDataPaths.SessionsDirectory);
+            var analysisStore = new SessionAnalysisStore(applicationDataPaths.SessionsDirectory, sessionStore);
             var safetyService = new SafetyGuardService();
 
             // V2-M4.2：Windows Incident correlation（录制结束后的独立证据采集阶段）。
             // 只读查询本机 System/Application 事件日志；失败由 SessionsViewModel 隔离，
             // 绝不影响已完成的 Telemetry Session。
-            var incidentStore = new SessionIncidentStore(applicationDataPaths.SessionsDirectory);
+            ISessionIncidentStore incidentStore = sessionStore;
             var incidentCorrelation = new SessionIncidentCorrelationService(
                 new WindowsEventLogIncidentSource(new WindowsEventRecordReader()),
                 incidentStore);

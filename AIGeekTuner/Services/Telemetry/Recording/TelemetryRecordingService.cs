@@ -2,6 +2,7 @@ using AIGeekTuner.Models.Sessions;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.Diagnostics;
 using System.Collections.Immutable;
+using System.Diagnostics;
 
 namespace AIGeekTuner.Services.Telemetry.Recording
 {
@@ -196,6 +197,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         {
             var ct = loopCts.Token;
             var status = RecordingStatus.Completed;
+            var journal = _store as IRecordingJournal;
+            using var lease = OpenJournal(journal, session.Id);
+            var lastCheckpoint = Stopwatch.GetTimestamp();
             try
             {
                 using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(session.RequestedIntervalMs));
@@ -225,6 +229,23 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     }
 
                     NotifySubscribers(sample);
+                    if (lease != null && (session.Samples.Count == 1 || session.Samples.Count % 8 == 0
+                        || Stopwatch.GetElapsedTime(lastCheckpoint) >= TimeSpan.FromSeconds(5)))
+                    {
+                        // 同一个串行循环负责追加，不在后台排队复制可变 Samples。
+                        // 若写入滞后，下一批从数据库中的进度补齐，绝不阻塞 UI。
+                        try
+                        {
+                            journal!.Checkpoint(session);
+                            LastError = null;
+                        }
+                        catch (Exception error)
+                        {
+                            LastError = "本批检查点失败，仍在采集，下次写入时重试。";
+                            ExceptionLogWriter.Write(error, "Telemetry/checkpoint");
+                        }
+                        lastCheckpoint = Stopwatch.GetTimestamp();
+                    }
                     if (session.Samples.Count >= _maxSamples || !await timer.WaitForNextTickAsync(ct))
                         break;
                 }
@@ -252,6 +273,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             try
             {
                 LastSavedPath = _store?.Save(finalized);
+                if (finalized.Status == RecordingStatus.Completed)
+                    LastError = journal?.Warning;
             }
             catch (Exception error)
             {
@@ -271,6 +294,22 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             return finalized;
         }
 
+        private IDisposable? OpenJournal(IRecordingJournal? journal, string id)
+        {
+            try
+            {
+                var lease = journal?.Acquire(id);
+                LastError = journal?.Warning;
+                return lease;
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Telemetry/lease");
+                LastError = "无法启动检查点，当前录制仅在停止时保存。";
+                return null;
+            }
+        }
+
         private void NotifySubscribers(TelemetrySample sample)
         {
             var subscribers = SampleCaptured;
@@ -288,7 +327,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             TelemetryRecordingSession session,
             CancellationToken cancellationToken)
         {
-            var startedAt = DateTimeOffset.UtcNow;
+            var startedAt = Stopwatch.GetTimestamp();
             var snapshot = await _hub.ReadAsync(cancellationToken).ConfigureAwait(false);
             var completedAt = DateTimeOffset.UtcNow;
 
@@ -296,7 +335,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var sample = new TelemetrySample(
                 sequence,
                 completedAt,
-                (long)(completedAt - startedAt).TotalMilliseconds,
+                (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds,
                 snapshot.CanonicalReadings);
 
             RecordSourceEvents(session, snapshot.Sources, completedAt);

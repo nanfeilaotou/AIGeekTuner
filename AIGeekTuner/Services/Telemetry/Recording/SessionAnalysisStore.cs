@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AIGeekTuner.Models.Sessions;
 using AIGeekTuner.Services.Diagnostics;
+using AIGeekTuner.Services.Storage.Timeline;
 
 namespace AIGeekTuner.Services.Telemetry.Recording
 {
@@ -66,6 +67,12 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         };
 
         private readonly string _rootDirectory;
+        private readonly SessionArchive? _archive;
+
+        internal SessionAnalysisStore(string sessionsDirectory, SessionArchive archive) : this(sessionsDirectory)
+        {
+            _archive = archive;
+        }
         // Shared across store instances so a stale ViewModel cannot race a
         // replacement analysis performed by a newly created ViewModel.
         private static readonly object VoiceCommitGate = new();
@@ -178,6 +185,11 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             ArgumentNullException.ThrowIfNull(envelope);
             lock (VoiceCommitGate)
             {
+                if (_archive?.UseDatabase(envelope.SessionId) == true)
+                {
+                    _archive.Database!.SaveAnalysis(envelope);
+                    return;
+                }
                 var directory = SessionPathGuard.RequireSessionDirectory(_rootDirectory, envelope.SessionId);
                 Directory.CreateDirectory(directory);
                 var wrapped = new EnvelopeFile(SchemaVersion, envelope);
@@ -192,14 +204,12 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 return null;
             }
 
-            var file = Path.Combine(directory, "analysis.json");
-            if (!File.Exists(file))
-            {
-                return null;
-            }
-
             try
             {
+                if (_archive?.UseDatabase(sessionId) == true)
+                    return _archive.Database!.LoadAnalysis(sessionId);
+                var file = Path.Combine(directory, "analysis.json");
+                if (!File.Exists(file)) return null;
                 var wrapped = JsonSerializer.Deserialize<EnvelopeFile>(File.ReadAllText(file), SerializerOptions);
                 var analysis = wrapped?.Analysis;
                 return analysis is not null
@@ -216,9 +226,21 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         }
 
         /// <summary>M4.5E.1 补充：历史列表“已分析/未分析”标记——只查文件存在，绝不触发分析。</summary>
-        public bool AnalysisExists(string sessionId) =>
-            SessionPathGuard.TryGetSessionDirectory(_rootDirectory, sessionId, out var directory)
-            && File.Exists(Path.Combine(directory, "analysis.json"));
+        public bool AnalysisExists(string sessionId)
+        {
+            if (!SessionPathGuard.TryGetSessionDirectory(_rootDirectory, sessionId, out var directory)) return false;
+            try
+            {
+                return _archive?.UseDatabase(sessionId) == true
+                    ? _archive.Database!.HasAnalysis(sessionId)
+                    : File.Exists(Path.Combine(directory, "analysis.json"));
+            }
+            catch (Exception error) when (SessionArchive.IsStorageError(error))
+            {
+                ExceptionLogWriter.Write(error, "SessionAnalysis status");
+                return false;
+            }
+        }
 
         /// <summary>
         /// M4.5E.2 Gate G/H：语音缓存的只读事实源——存在且 RIFF/WAVE 头有效。

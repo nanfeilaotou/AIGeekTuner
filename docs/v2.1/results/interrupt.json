@@ -1,0 +1,7 @@
+{
+  "type": "isolated-child",
+  "observed": 10,
+  "recovered": 8,
+  "state": "Interrupted",
+  "retryRecovered": 0
+}

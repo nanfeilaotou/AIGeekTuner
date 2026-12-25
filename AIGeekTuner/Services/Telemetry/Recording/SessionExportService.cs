@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -61,7 +63,7 @@ public sealed class SessionExportService : ISessionExportService
     {
         try
         {
-            var bundle = LoadBundle(sessionId);
+            var bundle = await Task.Run(() => LoadBundle(sessionId), cancellationToken).ConfigureAwait(false);
             await AtomicFileWriter.WriteTextAsync(
                 destinationPath,
                 BuildMarkdown(bundle),
@@ -93,18 +95,8 @@ public sealed class SessionExportService : ISessionExportService
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var bundle = LoadBundle(sessionId);
-            var sessionPath = _sessionStore.PathOf(sessionId);
-            if (!File.Exists(sessionPath))
-            {
-                throw new SessionExportException("找不到该录制会话的 session.json。" );
-            }
-
-            await WriteZipAtomicallyAsync(
-                destinationPath,
-                bundle,
-                sessionPath,
-                cancellationToken);
+            var bundle = await Task.Run(() => LoadBundle(sessionId), cancellationToken).ConfigureAwait(false);
+            await WriteZipAtomicallyAsync(destinationPath, bundle, cancellationToken).ConfigureAwait(false);
             return Path.GetFullPath(destinationPath);
         }
         catch (OperationCanceledException)
@@ -403,7 +395,6 @@ public sealed class SessionExportService : ISessionExportService
     private static async Task WriteZipAtomicallyAsync(
         string destinationPath,
         SessionBundle bundle,
-        string sessionPath,
         CancellationToken cancellationToken)
     {
         var fullPath = Path.GetFullPath(destinationPath);
@@ -428,17 +419,20 @@ public sealed class SessionExportService : ISessionExportService
                 using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
                 AddEntry(archive, "README.md", BuildReadme(bundle.Session));
                 AddEntry(archive, "report.md", BuildMarkdown(bundle));
-                AddEntry(archive, "session.json", await File.ReadAllBytesAsync(sessionPath, cancellationToken));
-
-                var sessionDirectory = Path.GetDirectoryName(sessionPath)!;
-                AddOptionalFile(archive, "incidents.json", Path.Combine(sessionDirectory, "incidents.json"));
-                AddOptionalFile(archive, "analysis.json", Path.Combine(sessionDirectory, "analysis.json"));
+                // 只序列化选中会话的快照，永远不能把整份 SQLite 库打包。
+                await AddJsonAsync(archive, "session.json", bundle.Session, cancellationToken);
+                if (bundle.Incidents != null)
+                    await AddJsonAsync(archive, "incidents.json", bundle.Incidents, cancellationToken);
+                if (bundle.Analysis != null)
+                    await AddJsonAsync(archive, "analysis.json",
+                        new { SchemaVersion = 1, Analysis = bundle.Analysis }, cancellationToken);
                 // voice.wav is a presentation cache, intentionally excluded.
             }
 
             await using var flush = new FileStream(tempPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             flush.Flush(flushToDisk: true);
             flush.Close();
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(tempPath, fullPath, overwrite: true);
         }
         finally
@@ -457,12 +451,16 @@ public sealed class SessionExportService : ISessionExportService
         }
     }
 
-    private static void AddOptionalFile(ZipArchive archive, string entryName, string path)
+    private static readonly JsonSerializerOptions JsonOptions = new()
     {
-        if (File.Exists(path))
-        {
-            AddEntry(archive, entryName, File.ReadAllBytes(path));
-        }
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private static async Task AddJsonAsync<T>(ZipArchive archive, string name, T value, CancellationToken cancellation)
+    {
+        var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
+        await using var output = entry.Open();
+        await JsonSerializer.SerializeAsync(output, value, JsonOptions, cancellation).ConfigureAwait(false);
     }
 
     private static void AddEntry(ZipArchive archive, string entryName, string content) =>
@@ -477,7 +475,7 @@ public sealed class SessionExportService : ISessionExportService
 
     private static string BuildReadme(TelemetryRecordingSession session) => $@"# AIGeekTuner Evidence Package
 
-本证据包对应一个已完成的录制会话，不包含其它 Session、应用日志、设置或 Provider 凭据。
+本证据包对应一个录制会话（状态见报告，Interrupted 表示中断恢复），不包含其它 Session、应用日志、设置或 Provider 凭据。
 
 - Session ID：{Inline(session.Id)}
 - 软件版本：{Inline(ApplicationVersion())}

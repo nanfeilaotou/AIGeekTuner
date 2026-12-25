@@ -16,6 +16,7 @@ using AIGeekTuner.Services.Diagnostics;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Safety;
 using AIGeekTuner.Services.Settings;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Voice;
 using AIGeekTuner.Services.Telemetry.Recording;
 
@@ -913,21 +914,54 @@ namespace AIGeekTuner.ViewModels
             }
         }
 
+        private int _historyRevision;
+
         public void LoadRecent()
         {
-            var sessions = _store.LoadMetadata(out _);
-            RecentSessions.Clear();
-            foreach (var session in sessions.Take(20))
+            var revision = ++_historyRevision;
+            if (_store is SessionArchive archive)
             {
-                RecentSessions.Add(new SessionListItem(
+                _ = RefreshArchiveAsync(archive, revision);
+                return;
+            }
+            ApplyRecent(ToRows(_store.LoadMetadata(out _)));
+        }
+
+        private async Task RefreshArchiveAsync(SessionArchive archive, int revision)
+        {
+            try
+            {
+                var rows = await Task.Run(() => ToRows(archive.Metadata(out _, 20)));
+                if (revision != _historyRevision) return;
+                ApplyRecent(rows);
+                if (archive.Warning is { } warning)
+                {
+                    HasError = true;
+                    ErrorText = warning;
+                }
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Timeline/recent");
+                if (revision != _historyRevision) return;
+                HasError = true;
+                ErrorText = "暂时无法加载录制历史。";
+            }
+        }
+
+        private SessionListItem[] ToRows(IReadOnlyList<TelemetrySessionMetadata> sessions) =>
+            sessions.Take(20).Select(session => new SessionListItem(
                     session.Id,
                     session.StartedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                     FormatDuration((session.CompletedAtUtc ?? session.StartedAtUtc) - session.StartedAtUtc),
                     session.SampleCount,
                     // M4.5E.1 补充：已分析/未分析状态（只查文件存在，绝不触发分析）。
-                    isAnalyzed: _analysisStore.AnalysisExists(session.Id)));
-            }
+                    isAnalyzed: _analysisStore.AnalysisExists(session.Id))).ToArray();
 
+        private void ApplyRecent(IReadOnlyList<SessionListItem> rows)
+        {
+            RecentSessions.Clear();
+            foreach (var row in rows) RecentSessions.Add(row);
             OnPropertyChanged(nameof(HasNoHistory));
         }
 
@@ -940,7 +974,7 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            var full = _store.Load(SelectedRecent.Id);
+            var full = _store.LoadSummary(SelectedRecent.Id);
             if (full is null)
             {
                 HasError = true;
@@ -1051,7 +1085,7 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            var session = _store.Load(sessionId);
+            var session = _store.LoadSummary(sessionId);
             if (session is null)
             {
                 ExportStatusMessage = "会话不存在或文件已损坏。";
@@ -1092,7 +1126,7 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            var session = _store.Load(sessionId);
+            var session = _store.LoadSummary(sessionId);
             if (session is null)
             {
                 ExportStatusMessage = "会话不存在或文件已损坏。";
@@ -1135,7 +1169,7 @@ namespace AIGeekTuner.ViewModels
                 return;
             }
 
-            var session = _store.Load(targetSessionId);
+            var session = _store.LoadSummary(targetSessionId);
             if (session is null)
             {
                 AnalysisError = "会话不存在，无法分析。";
@@ -1206,7 +1240,7 @@ namespace AIGeekTuner.ViewModels
                 // allowing analysis.json to be recreated.
                 if (operationVersion != Interlocked.Read(ref _sessionOperationVersion)
                     || CurrentDetailSessionId != targetSessionId
-                    || _store.Load(targetSessionId) is null)
+                    || !_store.Exists(targetSessionId))
                 {
                     return;
                 }
@@ -1225,7 +1259,7 @@ namespace AIGeekTuner.ViewModels
                 {
                     if (!saved)
                     {
-                        AnalysisError = "分析结果已生成，但保存 analysis.json 失败。";
+                        AnalysisError = "分析结果已生成，但保存失败。";
                     }
 
                     RenderAnalysis(safeResult, run.ModelName, sw.ElapsedMilliseconds,
@@ -1447,7 +1481,7 @@ namespace AIGeekTuner.ViewModels
                         if (analysisIdentity is null
                             || operationVersion != Interlocked.Read(ref _sessionOperationVersion)
                             || CurrentDetailSessionId != sessionId
-                            || _store.Load(sessionId) is null
+                            || !_store.Exists(sessionId)
                             || !string.Equals(
                                 _analysisStore.TryGetAnalysisIdentity(sessionId),
                                 analysisIdentity,
@@ -1554,7 +1588,7 @@ namespace AIGeekTuner.ViewModels
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (operationVersion != Interlocked.Read(ref _sessionOperationVersion)
                         || CurrentDetailSessionId != sessionId
-                        || _store.Load(sessionId) is null
+                        || !_store.Exists(sessionId)
                         || !string.Equals(
                             _analysisStore.TryGetAnalysisIdentity(sessionId),
                             analysisIdentity,

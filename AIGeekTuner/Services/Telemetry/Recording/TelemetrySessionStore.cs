@@ -7,6 +7,13 @@ using AIGeekTuner.Services.Storage;
 
 namespace AIGeekTuner.Services.Telemetry.Recording
 {
+    internal interface IRecordingJournal
+    {
+        IDisposable? Acquire(string id);
+        void Checkpoint(TelemetryRecordingSession session);
+        string? Warning { get; }
+    }
+
     public interface ITelemetrySessionStore
     {
         /// <summary>原子保存：写临时文件后覆盖式移动。返回最终文件路径。</summary>
@@ -30,6 +37,10 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         }
 
         TelemetryRecordingSession? Load(string sessionId);
+
+        /// <summary>用于展示和诊断。已有 Summary 时可省略原始 Samples，不能用于重新保存和导出。</summary>
+        TelemetryRecordingSession? LoadSummary(string sessionId) => Load(sessionId);
+        bool Exists(string sessionId) => Load(sessionId) != null;
 
         bool Delete(string sessionId);
 

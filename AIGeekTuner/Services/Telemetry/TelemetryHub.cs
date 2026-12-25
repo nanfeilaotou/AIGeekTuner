@@ -27,6 +27,13 @@ namespace AIGeekTuner.Services.Telemetry
         private readonly ProviderReadSlot[] _providerSlots;
         private readonly TelemetryDeviceLifetimeMap _deviceLifetimeMap = new();
 
+        public static TelemetryHub CreateDefault() => new(
+        [
+            new HwInfo.HwInfoTelemetryProvider(new HwInfo.HwInfoSharedMemoryReader()),
+            new Aida64.Aida64TelemetryProvider(new Aida64.Aida64WmiSensorReader()),
+            new LibreHardwareMonitor.LibreHardwareMonitorTelemetryProvider()
+        ]);
+
         public TelemetryHub(
             IEnumerable<ITelemetryProvider> providers,
             TimeSpan? perProviderTimeout = null)
