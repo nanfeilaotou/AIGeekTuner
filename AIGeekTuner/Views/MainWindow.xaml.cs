@@ -41,6 +41,7 @@ namespace AIGeekTuner
     public partial class MainWindow : Window
     {
         private readonly HttpClient _httpClient;
+        private readonly HttpClient _voiceHttpClient;
         private readonly FrameNavigationService _navigationService;
         private readonly IFilePickerService _filePickerService;
         private readonly IFileReaderService _fileReaderService;
@@ -86,7 +87,7 @@ namespace AIGeekTuner
             UpdateCaptionGlyphs();
 
             var applicationDataPaths = ApplicationDataPaths.Default;
-            _httpClient = new HttpClient();
+            _httpClient = ProviderHttpClient.Create();
             var inventoryService = new HardwareInventoryService(
                 new WmiInventorySource(),
                 new DxgiAdapterSource(),
@@ -231,8 +232,8 @@ namespace AIGeekTuner
                     providerCredentialStore,
                     applicationDataPaths.AiProvidersFilePath),
                 _confirmationDialogService);
-            var voiceHttpClient = new HttpClient();
-            var voiceService = new GptSoVitsVoiceSynthesisService(voiceHttpClient);
+            _voiceHttpClient = ProviderHttpClient.Create(GptSoVitsVoiceSynthesisService.MaxResponseBytes);
+            var voiceService = new GptSoVitsVoiceSynthesisService(_voiceHttpClient);
             var wavPlayback = new SoundPlayerWavPlaybackService();
             Func<VoiceConfiguration> voiceSnapshot = () =>
             {
@@ -421,6 +422,7 @@ namespace AIGeekTuner
                 Services.Diagnostics.ExceptionLogWriter.Write(exception, "Recorder shutdown finalize");
             }
 
+            _voiceHttpClient.Dispose();
             _httpClient.Dispose();
             base.OnClosed(e);
         }

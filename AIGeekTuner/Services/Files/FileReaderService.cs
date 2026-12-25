@@ -61,7 +61,7 @@ namespace AIGeekTuner.Services.Files
             byte[] bytes;
             try
             {
-                bytes = await ReadFileBytesAsync(fullPath, cancellationToken);
+                bytes = await ReadFileBytesAsync(fullPath, cancellationToken).ConfigureAwait(false);
             }
             catch (FileNotFoundException exception)
             {
@@ -99,7 +99,9 @@ namespace AIGeekTuner.Services.Files
                     "日志文件为空。");
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var decoded = Decode(bytes);
+            cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(decoded.Content))
             {
                 throw new FaultLogReadException(
@@ -130,26 +132,27 @@ namespace AIGeekTuner.Services.Files
                 bufferSize: 81920,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-            if (stream.Length == 0)
+            var length = stream.Length;
+            if (length == 0)
             {
                 return Array.Empty<byte>();
             }
 
-            if (stream.Length > _options.MaxFileSizeBytes)
+            if (length > _options.MaxFileSizeBytes)
             {
                 throw new FaultLogReadException(
                     FaultLogReadError.FileTooLarge,
-                    $"日志文件大小为 {stream.Length} 字节，超过允许的 {_options.MaxFileSizeBytes} 字节。 ");
+                    $"日志文件大小为 {length} 字节，超过允许的 {_options.MaxFileSizeBytes} 字节。 ");
             }
 
-            var buffer = GC.AllocateUninitializedArray<byte>((int)stream.Length);
+            var buffer = GC.AllocateUninitializedArray<byte>((int)length);
             var totalRead = 0;
 
             while (totalRead < buffer.Length)
             {
                 var read = await stream.ReadAsync(
                     buffer.AsMemory(totalRead),
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
                 if (read == 0)
                 {
                     break;

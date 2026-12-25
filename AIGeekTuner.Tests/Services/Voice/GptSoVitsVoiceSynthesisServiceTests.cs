@@ -116,6 +116,30 @@ namespace AIGeekTuner.Tests.Services.Voice
         }
 
         [Fact]
+        public async Task DifferentEndpoint_MustApplyItsOwnModels()
+        {
+            var (service, handler) = Create();
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Wav) };
+            await service.SynthesizeAsync("x", Config, CancellationToken.None);
+            await service.SynthesizeAsync("x", Config with { Endpoint = "http://127.0.0.1:19881" }, CancellationToken.None);
+            Assert.Equal(2, handler.Requests.Count(r => r.Url.Contains("/set_gpt_weights")));
+        }
+
+        [Fact]
+        public async Task TtsFailure_DoesNotEchoBody()
+        {
+            var (service, handler) = Create();
+            handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("private-placeholder")
+            };
+            var result = await service.SynthesizeAsync("x",
+                Config with { GptModelPath = null, SovitsModelPath = null }, CancellationToken.None);
+            Assert.Contains("400", result.ErrorMessage);
+            Assert.DoesNotContain("private-placeholder", result.ErrorMessage);
+        }
+
+        [Fact]
         public async Task WeightEndpoints_CarryEscapedPaths()
         {
             var (service, handler) = Create();

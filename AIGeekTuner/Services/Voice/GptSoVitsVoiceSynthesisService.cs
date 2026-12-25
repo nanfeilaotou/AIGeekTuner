@@ -23,6 +23,8 @@ namespace AIGeekTuner.Services.Voice
         private readonly HttpClient _httpClient;
 
         // 同进程权重去重（§14）：配置未变则跳过 set_*_weights；TTS 失败后允许重发一次。
+        private readonly SemaphoreSlim _synthesisGate = new(1, 1);
+        private string? _lastEndpoint;
         private string? _lastAppliedGptPath;
         private string? _lastAppliedSovitsPath;
 
@@ -36,6 +38,20 @@ namespace AIGeekTuner.Services.Voice
             string text,
             VoiceConfiguration configuration,
             CancellationToken cancellationToken)
+        {
+            // 权重是服务进程的共享状态，切换和合成期间不能穿插另一个会话的请求。
+            await _synthesisGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var result = await SynthesizeCoreAsync(text, configuration, cancellationToken).ConfigureAwait(false);
+                if (!result.Succeeded) _lastEndpoint = null;
+                return result;
+            }
+            finally { _synthesisGate.Release(); }
+        }
+
+        private async Task<VoiceSynthesisResult> SynthesizeCoreAsync(
+            string text, VoiceConfiguration configuration, CancellationToken cancellationToken)
         {
             try
             {
@@ -68,8 +84,7 @@ namespace AIGeekTuner.Services.Voice
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    return VoiceSynthesisResult.Fail("HTTP " + (int)response.StatusCode + ": " + Truncate(body, 200));
+                    return VoiceSynthesisResult.Fail("语音合成失败，HTTP " + (int)response.StatusCode);
                 }
 
                 var mediaType = response.Content.Headers.ContentType?.MediaType ?? string.Empty;
@@ -97,9 +112,9 @@ namespace AIGeekTuner.Services.Voice
             {
                 throw;
             }
-            catch (HttpRequestException exception)
+            catch (HttpRequestException)
             {
-                return VoiceSynthesisResult.Fail("无法连接 GPT-SoVITS：" + exception.Message);
+                return VoiceSynthesisResult.Fail("无法连接 GPT-SoVITS 或音频超过大小上限。");
             }
             catch (TaskCanceledException)
             {
@@ -113,7 +128,8 @@ namespace AIGeekTuner.Services.Voice
             VoiceConfiguration configuration,
             CancellationToken cancellationToken)
         {
-            if (!string.IsNullOrWhiteSpace(configuration.GptModelPath)
+            if (_lastEndpoint == endpoint
+                && !string.IsNullOrWhiteSpace(configuration.GptModelPath)
                 && _lastAppliedGptPath == configuration.GptModelPath
                 && !string.IsNullOrWhiteSpace(configuration.SovitsModelPath)
                 && _lastAppliedSovitsPath == configuration.SovitsModelPath)
@@ -121,6 +137,7 @@ namespace AIGeekTuner.Services.Voice
                 return null; // 已应用过相同权重
             }
 
+            _lastEndpoint = null;
             if (!string.IsNullOrWhiteSpace(configuration.GptModelPath))
             {
                 var url = endpoint + "/set_gpt_weights?weights_path="
@@ -143,17 +160,11 @@ namespace AIGeekTuner.Services.Voice
                 }
             }
 
+            _lastEndpoint = endpoint;
             _lastAppliedGptPath = configuration.GptModelPath;
             _lastAppliedSovitsPath = configuration.SovitsModelPath;
             return null;
         }
 
-        private static string Truncate(string value, int maxLength) =>
-            value.Length <= maxLength ? value : value[..maxLength] + "…";
     }
 }
-
-
-
-
-

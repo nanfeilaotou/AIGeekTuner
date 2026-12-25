@@ -46,7 +46,7 @@ namespace AIGeekTuner
             try
             {
                 MessageBox.Show(
-                    $"发生未预期的错误：{e.Exception.Message}\n\n详细信息已写入本地数据目录的 Logs 文件夹。",
+                    $"发生未预期的错误：{e.Exception.GetType().Name}\n\n可在本地数据目录的 Logs 文件夹查看错误类型和编号。",
                     "AI-GeekTuner",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -96,7 +96,7 @@ namespace AIGeekTuner
             try
             {
                 MessageBox.Show(
-                    $"操作未能完成：{exception.Message}\n\n详细信息已写入本地数据目录的 Logs 文件夹。",
+                    $"操作未能完成：{exception.GetType().Name}\n\n可在本地数据目录的 Logs 文件夹查看错误类型和编号。",
                     "AI-GeekTuner",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

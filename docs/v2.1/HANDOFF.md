@@ -26,3 +26,4 @@ R0 基线与审计。先检查录制关闭、落盘恢复、并发、隐私与�
 R0 结束，基线参见 TEST-REPORT、AUDIT 与 results/analyzer-before.json。R1 先修实际 RID 源码查找和 STA 生命周期，再修录制、I/O 与请求边界。
 R1 测试基础设施已修复。RecorderLifecycleTests 初始 4 项失败，包含并发停止时同一会话保存 3 次。
 录制落盘只有循环负责，退出、手动停止和自动上限等待同一结果。接下来处理网络与日志边界、统计性能。
+R1 请求与日志边界完成。下一步降低统计和 JSON 的内存分配，对比 analyzer 基线。
