@@ -1,11 +1,33 @@
 using System.IO;
 using System.Text;
+using System.Text.Json;
 
 namespace AIGeekTuner.Services.Storage;
 
 /// <summary>Small shared atomic writer for user-selected export files.</summary>
 public static class AtomicFileWriter
 {
+    // 临时文件与目标同目录，流式序列化避免构造整个 UTF-16 文本。失败时保持旧文件。
+    internal static void WriteJson<T>(string path, T value, JsonSerializerOptions options)
+    {
+        var temp = path + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(stream, value, options);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(temp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     public static Task WriteTextAsync(
         string destinationPath,
         string content,

@@ -38,33 +38,24 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 .ThenBy(statistic => statistic.MetricKey)
                 .ToArray();
 
-            var detected = new List<(TelemetrySessionEvent Event, double Weight, int SampleIndex)>();
-            detected.AddRange(session.Events
-                .Where(@event => @event.Type
-                    is TelemetrySessionEventType.SampleGap
+            var detected = new TopEvents();
+            foreach (var entry in session.Events)
+            {
+                if (entry.Type is TelemetrySessionEventType.SampleGap
                     or TelemetrySessionEventType.SourceStateChanged
                     or TelemetrySessionEventType.SourceUnavailable)
-                .Select(@event => (@event, 80d, FindSampleIndex(session, @event.TimestampUtc))));
+                    detected.Add(entry, 80);
+            }
 
             foreach (var items in series.Values)
             {
-                DetectSignificantChanges(items, totalSamples, detected);
+                DetectSignificantChanges(items, session.RequestedIntervalMs, detected);
+                if (items.Device.Kind == TelemetryDeviceKind.Cpu
+                    && items.MetricKey == TelemetryMetricKey.CpuThrottling)
+                    DetectThrottle(items, detected);
             }
 
-            var throttleItems = series.Values.FirstOrDefault(items =>
-                items.Device.Kind == TelemetryDeviceKind.Cpu
-                && items.MetricKey == TelemetryMetricKey.CpuThrottling);
-            if (throttleItems is not null)
-            {
-                DetectThrottle(throttleItems, totalSamples, detected);
-            }
-
-            var topEvents = detected
-                .OrderByDescending(entry => entry.Weight)
-                .ThenBy(entry => entry.SampleIndex)
-                .Take(MaxTopEvents)
-                .Select(entry => entry.Event)
-                .ToArray();
+            var topEvents = detected.ToArray();
             var windows = BuildWindows(session, topEvents);
             var duration = (session.CompletedAtUtc ?? session.StartedAtUtc) - session.StartedAtUtc;
 
@@ -80,17 +71,40 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     : session.InitialSources);
         }
 
-        private static string SeriesKey(TelemetryDeviceIdentity device, TelemetryMetricKey metric) =>
-            $"{device.DeviceKey}{metric.Value}";
-
-        private static Dictionary<string, SeriesItems> BuildSeries(TelemetryRecordingSession session)
+        // 最小堆的堆顶始终是入选事件中优先级最低的一个。并列时保留时间更早、
+        // 先加入的事件。先比较再格式化，避免为几万次未入选波动分配字符串。
+        private sealed class TopEvents
         {
-            var series = new Dictionary<string, SeriesItems>(StringComparer.Ordinal);
+            private readonly PriorityQueue<TelemetrySessionEvent, (double Weight, long Time, int Order)> _events =
+                new(MaxTopEvents);
+            private int _order;
+
+            public bool CanEnter(double weight, DateTimeOffset at) =>
+                !_events.TryPeek(out _, out var cutoff) || _events.Count < MaxTopEvents
+                || weight > cutoff.Weight || (weight == cutoff.Weight && -at.UtcTicks > cutoff.Time);
+
+            public void Add(TelemetrySessionEvent entry, double weight)
+            {
+                var priority = (weight, -entry.TimestampUtc.UtcTicks, -_order++);
+                if (_events.Count == MaxTopEvents)
+                    _events.EnqueueDequeue(entry, priority);
+                else
+                    _events.Enqueue(entry, priority);
+            }
+
+            public TelemetrySessionEvent[] ToArray() =>
+                _events.UnorderedItems.OrderByDescending(e => e.Priority).Select(e => e.Element).ToArray();
+        }
+
+        private static Dictionary<(TelemetryDeviceKind, string, string, TelemetryUnit), SeriesItems> BuildSeries(
+            TelemetryRecordingSession session)
+        {
+            var series = new Dictionary<(TelemetryDeviceKind, string, string, TelemetryUnit), SeriesItems>();
             foreach (var sample in session.Samples)
             {
                 foreach (var reading in sample.Readings)
                 {
-                    var key = SeriesKey(reading.Device, reading.MetricKey);
+                    var key = (reading.Device.Kind, reading.Device.DeviceKey, reading.MetricKey.Value, reading.Unit);
                     if (!series.TryGetValue(key, out var items))
                     {
                         items = new SeriesItems(reading.Device, reading.MetricKey, reading.Unit);
@@ -106,7 +120,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
         internal static MetricSeriesStatistic BuildStatistic(SeriesItems items, int totalSamples)
         {
-            var values = items.Points.Select(point => point.Value).OrderBy(value => value).ToArray();
+            var values = items.Points.Select(point => point.Value).ToArray();
+            Array.Sort(values);
             var average = values.Length > 0 ? values.Average() : 0;
 
             return new MetricSeriesStatistic(
@@ -145,8 +160,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
         private static void DetectSignificantChanges(
             SeriesItems items,
-            int totalSamples,
-            ICollection<(TelemetrySessionEvent Event, double Weight, int SampleIndex)> detected)
+            int intervalMs,
+            TopEvents detected)
         {
             var rule = ChangeRules.FirstOrDefault(candidate => candidate.Unit == items.Unit).Rule;
             if (rule is null || items.Points.Count < 2)
@@ -158,7 +173,10 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             {
                 var previous = items.Points[i - 1];
                 var current = items.Points[i];
-                if (current.AtUtc == previous.AtUtc)
+                // 跳变只比较相邻的同源有效采样。长时间断档或切源不能解释成瞬时跳变。
+                if (current.Sequence != previous.Sequence + 1 || current.Source != previous.Source
+                    || current.AtUtc <= previous.AtUtc
+                    || (current.AtUtc - previous.AtUtc).TotalMilliseconds > intervalMs * 2.5)
                 {
                     continue;
                 }
@@ -169,8 +187,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     Math.Abs(previous.Value) * rule.RelativeDelta);
                 if (delta >= threshold)
                 {
-                    detected.Add((
-                        new TelemetrySessionEvent(
+                    var weight = Math.Min(50, delta / threshold * 25);
+                    if (!detected.CanEnter(weight, current.AtUtc)) continue;
+                    detected.Add(new TelemetrySessionEvent(
                             TelemetrySessionEventType.SignificantChange,
                             current.AtUtc,
                             current.Source.ToString(),
@@ -179,25 +198,22 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                             FormatValue(previous.Value, items.Unit),
                             FormatValue(current.Value, items.Unit),
                             $"变化检测触发（阈值 {threshold:0.#} {items.Unit}）——非故障判定"),
-                        Math.Min(50, delta / Math.Max(threshold, 1e-9) * 25),
-                        IndexOfSequence(items, current.Sequence)));
+                        weight);
                 }
             }
         }
 
         private static void DetectThrottle(
             SeriesItems items,
-            int totalSamples,
-            ICollection<(TelemetrySessionEvent Event, double Weight, int SampleIndex)> detected)
+            TopEvents detected)
         {
             var wasThrottling = false;
             foreach (var point in items.Points)
             {
                 var isThrottling = point.Value > 0;
-                if (isThrottling && !wasThrottling)
+                if (isThrottling && !wasThrottling && detected.CanEnter(100, point.AtUtc))
                 {
-                    detected.Add((
-                        new TelemetrySessionEvent(
+                    detected.Add(new TelemetrySessionEvent(
                             TelemetrySessionEventType.ThrottleObserved,
                             point.AtUtc,
                             point.Source.ToString(),
@@ -206,8 +222,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                             string.Empty,
                             FormatValue(point.Value, TelemetryUnit.Percent),
                             "来源直接报告 CPU throttling > 0（上升沿去重）——非故障判定"),
-                        100,
-                        IndexOfSequence(items, point.Sequence)));
+                        100);
                 }
 
                 wasThrottling = isThrottling;
@@ -275,12 +290,6 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             }
 
             return last;
-        }
-
-        private static int IndexOfSequence(SeriesItems items, int sequence)
-        {
-            var index = items.Points.FindIndex(point => point.Sequence == sequence);
-            return index < 0 ? 0 : index;
         }
 
         /// <summary>统计构建的公开入口（UI/测试使用；Hub/Recorder 内部亦走此路径）。</summary>

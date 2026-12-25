@@ -263,6 +263,38 @@ namespace AIGeekTuner.Tests.Services.Telemetry.Recording
         }
 
         [Fact]
+        public void ChangeDetection_DoesNotBridgeMissingOrChangedSources()
+        {
+            var session = new Builder().Add(50, 50).AddEmpty().Add(78, 50)
+                .Add(55, 50, source: "Aida64").Build();
+            Assert.DoesNotContain(TelemetrySessionAnalyzer.Analyze(session).TopEvents,
+                e => e.Type == TelemetrySessionEventType.SignificantChange);
+        }
+
+        [Fact]
+        public void TiedEvents_CompareTimeAcrossSparseSeries()
+        {
+            var session = new Builder().Add(50, 50).Add(50, 50).Add(60, 50)
+                .Add(60, 50, utilization: 20).Add(60, 50, utilization: 80).Build();
+            var top = TelemetrySessionAnalyzer.Analyze(session).TopEvents;
+            Assert.Equal(new[] { "cpu.package.temperature", "cpu.total.utilization" },
+                top.Select(e => e.MetricKey));
+        }
+
+        [Fact]
+        public void EventSelection_PreservesHighestWeightAndStableOrder()
+        {
+            var builder = new Builder();
+            for (var i = 0; i < 100; i++)
+                builder.Add(i % 2 == 0 ? 65 : 78, 55, throttling: i == 99 ? 1 : 0);
+            var top = TelemetrySessionAnalyzer.Analyze(builder.Build()).TopEvents;
+            Assert.Equal(20, top.Count);
+            Assert.Equal(TelemetrySessionEventType.ThrottleObserved, top[0].Type);
+            Assert.Equal(Enumerable.Range(2, 19).Select(i => T0.AddSeconds(i * 2)),
+                top.Skip(1).Select(e => e.TimestampUtc));
+        }
+
+        [Fact]
         public void TopEvents_CappedAtTwenty()
         {
             var builder = new Builder();

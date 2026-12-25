@@ -77,10 +77,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var directory = SessionPathGuard.RequireSessionDirectory(_rootDirectory, session.Id);
             Directory.CreateDirectory(directory);
             var finalPath = Path.Combine(directory, "session.json");
-            var tempPath = finalPath + ".tmp";
-
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(session, SerializerOptions));
-            File.Move(tempPath, finalPath, overwrite: true);
+            AtomicFileWriter.WriteJson(finalPath, session, SerializerOptions);
             return finalPath;
         }
 
@@ -111,8 +108,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
                 try
                 {
-                    var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(
-                        File.ReadAllText(file), SerializerOptions);
+                    using var stream = File.OpenRead(file);
+                    var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(stream, SerializerOptions);
                     if (session is not null
                         && string.Equals(session.Id, normalizedId, StringComparison.Ordinal))
                     {
@@ -150,8 +147,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
             try
             {
-                var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(
-                    File.ReadAllText(file), SerializerOptions);
+                using var stream = File.OpenRead(file);
+                var session = JsonSerializer.Deserialize<TelemetryRecordingSession>(stream, SerializerOptions);
                 return session is not null
                     && string.Equals(session.Id, sessionId, StringComparison.Ordinal)
                     && string.Equals(
@@ -210,37 +207,17 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
                 try
                 {
-                    using var document = JsonDocument.Parse(File.ReadAllText(file));
-                    var root = document.RootElement;
-                    if (!TryGetString(root, "Id", "id", out var id)
-                        || !string.Equals(id, normalizedId, StringComparison.Ordinal)
-                        || !TryGetDateTimeOffset(root, "StartedAtUtc", "startedAtUtc", out var started))
+                    using var stream = File.OpenRead(file);
+                    var header = JsonSerializer.Deserialize<Header>(stream, HeaderOptions);
+                    if (header?.StartedAtUtc is not { } started || header.Id != normalizedId)
                     {
                         errorList.Add(directoryName);
                         continue;
                     }
 
-                    DateTimeOffset? completed = null;
-                    if (TryGetDateTimeOffset(root, "CompletedAtUtc", "completedAtUtc", out var completedValue))
-                    {
-                        completed = completedValue;
-                    }
-
-                    var sampleCount = 0;
-                    if (TryGetObject(root, "Summary", "summary", out var summary)
-                        && TryGetInt32(summary, "SampleCount", "sampleCount", out var summarizedCount))
-                    {
-                        sampleCount = summarizedCount;
-                    }
-                    else if (TryGetArray(root, "Samples", "samples", out var samples))
-                    {
-                        // This enumerates only array tokens; it never materializes
-                        // TelemetrySample/readings for the history list.
-                        sampleCount = samples.GetArrayLength();
-                    }
-
+                    var sampleCount = header.Summary?.SampleCount ?? CountLegacySamples(stream);
                     metadata.Add(new TelemetrySessionMetadata(
-                        normalizedId, started, completed, sampleCount));
+                        normalizedId, started, header.CompletedAtUtc, sampleCount));
                 }
                 catch (Exception exception)
                 {
@@ -253,53 +230,19 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             return metadata.OrderByDescending(item => item.StartedAtUtc).ToArray();
         }
 
-        private static bool TryGetString(
-            JsonElement root, string primary, string fallback, out string value)
-        {
-            value = string.Empty;
-            return root.TryGetProperty(primary, out var element)
-                && element.ValueKind == JsonValueKind.String
-                && (value = element.GetString() ?? string.Empty).Length > 0
-                || root.TryGetProperty(fallback, out element)
-                && element.ValueKind == JsonValueKind.String
-                && (value = element.GetString() ?? string.Empty).Length > 0;
-        }
+        // 已完成的历史文件仅反序列化列表所需字段，避免为 Samples 建立 JSON DOM。
+        private sealed record Header(string? Id, DateTimeOffset? StartedAtUtc,
+            DateTimeOffset? CompletedAtUtc, Counts? Summary);
+        private sealed record Counts(int? SampleCount);
+        private static readonly JsonSerializerOptions HeaderOptions = new() { PropertyNameCaseInsensitive = true };
 
-        private static bool TryGetDateTimeOffset(
-            JsonElement root, string primary, string fallback, out DateTimeOffset value)
+        private static int CountLegacySamples(Stream stream)
         {
-            value = default;
-            return (root.TryGetProperty(primary, out var element)
-                    || root.TryGetProperty(fallback, out element))
-                && element.ValueKind == JsonValueKind.String
-                && element.TryGetDateTimeOffset(out value);
-        }
-
-        private static bool TryGetInt32(
-            JsonElement root, string primary, string fallback, out int value)
-        {
-            value = 0;
-            return (root.TryGetProperty(primary, out var element)
-                    || root.TryGetProperty(fallback, out element))
-                && element.TryGetInt32(out value);
-        }
-
-        private static bool TryGetObject(
-            JsonElement root, string primary, string fallback, out JsonElement value)
-        {
-            value = default;
-            return (root.TryGetProperty(primary, out value)
-                    || root.TryGetProperty(fallback, out value))
-                && value.ValueKind == JsonValueKind.Object;
-        }
-
-        private static bool TryGetArray(
-            JsonElement root, string primary, string fallback, out JsonElement value)
-        {
-            value = default;
-            return (root.TryGetProperty(primary, out value)
-                    || root.TryGetProperty(fallback, out value))
-                && value.ValueKind == JsonValueKind.Array;
+            stream.Position = 0;
+            using var document = JsonDocument.Parse(stream);
+            var root = document.RootElement;
+            return (root.TryGetProperty("Samples", out var samples) || root.TryGetProperty("samples", out samples))
+                && samples.ValueKind == JsonValueKind.Array ? samples.GetArrayLength() : 0;
         }
     }
 }

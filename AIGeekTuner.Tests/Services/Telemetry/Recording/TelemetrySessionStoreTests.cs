@@ -70,6 +70,18 @@ namespace AIGeekTuner.Tests.Services.Telemetry.Recording
         }
 
         [Fact]
+        public void FailedOverwrite_LeavesNoTempFileAndKeepsOldData()
+        {
+            var store = new TelemetrySessionStore(_dir);
+            var path = store.Save(Sample("held"));
+            using var held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var error = Record.Exception(() => store.Save(Sample("held") with { RequestedIntervalMs = 1000 }));
+            Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp"));
+            Assert.Equal(2000, store.Load("held")!.RequestedIntervalMs);
+        }
+
+        [Fact]
         public void Load_Missing_ReturnsNull()
         {
             var store = new TelemetrySessionStore(_dir);

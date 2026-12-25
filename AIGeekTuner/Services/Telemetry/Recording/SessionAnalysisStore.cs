@@ -181,16 +181,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 var directory = SessionPathGuard.RequireSessionDirectory(_rootDirectory, envelope.SessionId);
                 Directory.CreateDirectory(directory);
                 var wrapped = new EnvelopeFile(SchemaVersion, envelope);
-                var temp = Path.Combine(directory, $".analysis.{Guid.NewGuid():N}.tmp");
-                try
-                {
-                    File.WriteAllText(temp, JsonSerializer.Serialize(wrapped, SerializerOptions));
-                    File.Move(temp, Path.Combine(directory, "analysis.json"), overwrite: true);
-                }
-                finally
-                {
-                    TryDelete(temp);
-                }
+                Storage.AtomicFileWriter.WriteJson(Path.Combine(directory, "analysis.json"), wrapped, SerializerOptions);
             }
         }
 

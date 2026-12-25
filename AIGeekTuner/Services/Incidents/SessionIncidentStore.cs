@@ -54,10 +54,7 @@ namespace AIGeekTuner.Services.Incidents
             var directory = SessionPathGuard.RequireSessionDirectory(_rootDirectory, envelope.SessionId);
             Directory.CreateDirectory(directory);
             var finalPath = Path.Combine(directory, "incidents.json");
-            var tempPath = finalPath + ".tmp";
-
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(envelope, SerializerOptions));
-            File.Move(tempPath, finalPath, overwrite: true);
+            Storage.AtomicFileWriter.WriteJson(finalPath, envelope, SerializerOptions);
             return finalPath;
         }
 
