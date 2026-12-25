@@ -36,7 +36,7 @@ namespace AIGeekTuner.Services.Reports
             try
             {
                 Directory.CreateDirectory(_reportsDirectory);
-                var markdown = BuildMarkdown(outcome);
+                var markdown = BuildMarkdown(Safety.SafetyGuardService.ScreenForDisplay(outcome));
                 var baseFileName =
                     $"AI-GeekTuner_Report_{outcome.CompletedAt.ToLocalTime():yyyyMMdd_HHmmss}";
 

@@ -13,6 +13,14 @@ public class SafetyGuardServiceTests
     private readonly SafetyGuardService _service = new();
 
     [Fact]
+    public async Task Validate_AdviceInSummaryDoesNotBypassRecommendationRules()
+    {
+        var result = await _service.ValidateAsync(CreateResult(
+            "关闭过热保护", "没有足够证据。", 0.7, "查看日志"));
+        Assert.Equal(SafetyStatus.Rejected, result.Status);
+    }
+
+    [Fact]
     public async Task Validate_NormalRecommendation_IsApproved()
     {
         var result = await _service.ValidateAsync(CreateResult(

@@ -7,6 +7,7 @@
       Background="Transparent"
       Loaded="OnLoaded">
     <Page.Resources>
+        <converters:HistorySummaryConverter x:Key="HistorySummary"/>
         <converters:DateTimeOffsetToLocalTimeConverter x:Key="LocalTimeConverter"/>
 
         <Style x:Key="HistoryRecordButtonStyle" TargetType="Button">
@@ -249,10 +250,11 @@
 
                                                 <TextBlock Grid.Column="1" Text="{Binding LogFileName}"
                                                            Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center" Margin="0,0,18,0"/>                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,18,0">
-                                                    <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,18,0"/>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,18,0">
+                                                    <TextBlock Text="{Binding Converter={StaticResource HistorySummary}}" Foreground="{DynamicResource PrimaryTextBrush}"
                                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding Summary}"/>
+                                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                                     <TextBlock Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Margin="0,3,0,0">
                                                         <Run Text="模型 "/><Run Text="{Binding ModelDisplay, Mode=OneWay}"/><Run Text=" · 耗时 "/><Run Text="{Binding DurationDisplay, Mode=OneWay}"/>
                                                     </TextBlock>

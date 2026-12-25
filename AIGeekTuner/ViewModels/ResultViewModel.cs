@@ -21,7 +21,7 @@ namespace AIGeekTuner.ViewModels
             ArgumentNullException.ThrowIfNull(navigationService);
             _reportExportService = reportExportService
                 ?? throw new ArgumentNullException(nameof(reportExportService));
-            Outcome = outcome;
+            Outcome = outcome == null ? null : Services.Safety.SafetyGuardService.ScreenForDisplay(outcome);
             BackCommand = new RelayCommand(navigationService.GoBack);
             StartNewDiagnosisCommand = new RelayCommand(
                 () => navigationService.NavigateTo(AppPage.Diagnosis));

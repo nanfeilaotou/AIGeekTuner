@@ -33,7 +33,52 @@ namespace AIGeekTuner.Services.Safety
             ValidateDiagnosticCollections(result);
             cancellationToken.ThrowIfCancellationRequested();
 
-            return Task.FromResult(Evaluate(result, cancellationToken));
+            return Task.FromResult(ReviewDiagnostic(result, cancellationToken));
+        }
+
+        internal SafetyResult ReviewDiagnostic(DiagnosticResult result, CancellationToken cancellation)
+        {
+            // 模型可能把操作性内容写到结论或推断中。原始用户日志不会因此被重新当作操作建议。
+            var fields = string.Join(Environment.NewLine, new[] { result.Summary, result.RootCause }
+                .Concat(result.Evidence.Select(e => e.Description)));
+            return Evaluate(new DiagnosticResult
+            {
+                Summary = result.Summary, RootCause = result.RootCause, Evidence = result.Evidence,
+                Confidence = result.Confidence, RiskLevel = result.RiskLevel,
+                Recommendations = [.. result.Recommendations, new Recommendation
+                {
+                    Action = fields, Reason = "", RiskLevel = result.RiskLevel
+                }]
+            }, cancellation);
+        }
+
+        internal static DiagnosticResult Publishable(DiagnosticResult value, SafetyResult safety) =>
+            safety.IsApproved ? value : new DiagnosticResult
+            {
+                Summary = "本地安全检查已拦截本次模型输出。",
+                RootCause = "原始结论与操作建议已隐藏，请检查日志和安全提示。",
+                Confidence = value.Confidence,
+                RiskLevel = value.RiskLevel,
+                Evidence = [], Recommendations = []
+            };
+
+        // 加载旧报告时只提高限制，不覆盖原文件，也不把历史拒绝状态改为批准。
+        internal static DiagnosisOutcome ScreenForDisplay(DiagnosisOutcome outcome)
+        {
+            var safety = outcome.Safety;
+            if (safety.IsApproved)
+            {
+                var reviewed = new SafetyGuardService().ReviewDiagnostic(outcome.AiResult, default);
+                if (reviewed.IsApproved) return outcome;
+                safety = reviewed;
+            }
+            return new DiagnosisOutcome
+            {
+                DiagnosisId = outcome.DiagnosisId, Request = outcome.Request, CompletedAt = outcome.CompletedAt,
+                AiResult = Publishable(outcome.AiResult, safety), Safety = safety,
+                ModelName = outcome.ModelName, ProviderId = outcome.ProviderId,
+                ProviderDisplayName = outcome.ProviderDisplayName, HistoryWriteFailed = outcome.HistoryWriteFailed
+            };
         }
 
         public async Task<SessionSafetyOutcome> ValidateSessionAsync(

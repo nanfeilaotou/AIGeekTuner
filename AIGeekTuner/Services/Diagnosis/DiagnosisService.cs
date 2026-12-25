@@ -139,7 +139,7 @@ namespace AIGeekTuner.Services.Diagnosis
             return new DiagnosisOutcome
             {
                 Request = request,
-                AiResult = aiResult,
+                AiResult = SafetyGuardService.Publishable(aiResult, safetyResult),
                 Safety = safetyResult,
                 CompletedAt = DateTimeOffset.UtcNow,
                 ModelName = runtime.ModelId,

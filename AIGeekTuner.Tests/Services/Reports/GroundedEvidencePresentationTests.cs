@@ -61,6 +61,38 @@ public sealed class GroundedEvidencePresentationTests
     }
 
     [Fact]
+    public void LegacyIndex_SummaryIsScreenedWithoutChangingStoredRecord()
+    {
+        var entry = new DiagnosisRecord
+        {
+            DiagnosisId = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow, LogFileName = "fixture",
+            Summary = "关闭过热保护", RiskLevel = DiagnosticRiskLevel.Low, Confidence = .7,
+            SafetyStatus = SafetyStatus.Approved, DiagnosisOutcomePath = ""
+        };
+        var displayed = new Converters.HistorySummaryConverter().Convert(entry, typeof(string), "",
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.DoesNotContain(entry.Summary, displayed.ToString());
+        Assert.Equal("关闭过热保护", entry.Summary);
+    }
+
+    [Fact]
+    public async Task OldUnsafeInference_IsScreenedAgainForPresentationAndMarkdown()
+    {
+        using var temp = new TestSupport.TempDirectory();
+        var outcome = CreateOutcome(new DiagnosticEvidence
+        {
+            Kind = EvidenceKind.Inference, Description = "关闭过热保护"
+        });
+        var exporter = new MarkdownReportExportService(temp.FullPath);
+        var viewModel = new ResultViewModel(new FakeNavigationService(), exporter, outcome);
+        var report = await File.ReadAllTextAsync(await exporter.ExportAsync(outcome));
+        Assert.DoesNotContain("关闭过热保护", report);
+        Assert.Equal(SafetyStatus.Rejected, viewModel.Safety!.Status);
+        Assert.Empty(viewModel.InferenceEvidence);
+        Assert.Single(outcome.AiResult.Evidence);
+    }
+
+    [Fact]
     public async Task ConcurrentExports_DoNotOverwriteOrLeavePartialFiles()
     {
         using var temp = new TestSupport.TempDirectory();
