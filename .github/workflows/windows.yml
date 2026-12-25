@@ -1,0 +1,30 @@
+name: Windows validation
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Create isolated test environment
+        shell: pwsh
+        run: |
+          python -m venv backend/.venv
+          ./backend/.venv/Scripts/python.exe -m pip install --only-binary=:all: -r backend/requirements-test.txt
+      - name: Test Windows, SQLite and local service
+        shell: pwsh
+        run: ./scripts/Test-Project.ps1 -WithService -Publish
