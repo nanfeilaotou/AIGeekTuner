@@ -1,6 +1,9 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([switch]$CheckDesktop)
+param(
+    [switch]$CheckDesktop,
+    [string]$OutputRoot = (Join-Path $PSScriptRoot '../artifacts')
+)
 
 # 构建到新目录，绝不将旧压缩包、测试配置或运行数据混进发布包。
 $ErrorActionPreference = 'Stop'
@@ -10,8 +13,9 @@ $project = Join-Path $root 'AIGeekTuner/AIGeekTuner.csproj'
 $version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version | Where-Object { $_ }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw '无法识别桌面版本号。' }
 $name = "AIGeekTuner-$version-win-x64"
-$out = Join-Path $root 'artifacts/release'
-$publish = Join-Path $root 'artifacts/publish'
+$OutputRoot = [IO.Path]::GetFullPath($OutputRoot, $PWD.Path)
+$out = Join-Path $OutputRoot 'release'
+$publish = Join-Path $OutputRoot 'publish'
 $target = Join-Path $publish $name
 $zip = Join-Path $out "$name.zip"
 foreach ($file in @($target, $zip, "$zip.sha256")) {
