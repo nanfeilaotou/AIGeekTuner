@@ -6,6 +6,7 @@ namespace AIGeekTuner.Views;
 
 public partial class TimelinePage : Page
 {
+    internal TimelineTarget? Requested { get; set; }
     internal bool StartWithDemo { get; set; }
 
     public TimelinePage()
@@ -17,7 +18,12 @@ public partial class TimelinePage : Page
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         if (DataContext is not TimelineViewModel vm) return;
-        if (StartWithDemo)
+        if (Requested is { } target)
+        {
+            Requested = null;
+            await vm.OpenTargetAsync(target);
+        }
+        else if (StartWithDemo)
         {
             StartWithDemo = false;
             await vm.Demo.ExecuteAsync();

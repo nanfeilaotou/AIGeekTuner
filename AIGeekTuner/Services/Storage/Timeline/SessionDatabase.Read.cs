@@ -17,7 +17,7 @@ internal sealed partial class SessionDatabase
 {
     /// <summary>会话开始时间 [from, until)。以 (时间, ID) 为游标，插入更近会话不让旧页重复。</summary>
     public IReadOnlyList<HistoryEntry> Page(DateTimeOffset? from = null, DateTimeOffset? until = null,
-        HistoryCursor? before = null, int limit = 30)
+        HistoryCursor? before = null, int limit = 30, string? onlyId = null)
     {
         if (limit is < 1 or > 200 || from >= until) throw new ArgumentOutOfRangeException(nameof(limit));
         using var db = Open();
@@ -27,10 +27,10 @@ internal sealed partial class SessionDatabase
                    EXISTS(SELECT 1 FROM diagnoses WHERE sid=s.sid)
             FROM sessions s
             WHERE status<>0 AND started_utc >= $min AND started_utc < $max
-              AND (started_utc, id) < ($cursor, $id)
+              AND (started_utc, id) < ($cursor, $id) AND ($only IS NULL OR id=$only COLLATE BINARY)
             ORDER BY started_utc DESC, id DESC LIMIT $limit
             """, ("$min", from?.UtcTicks ?? 0), ("$max", until?.UtcTicks ?? long.MaxValue),
-            ("$cursor", before?.Start.UtcTicks ?? long.MaxValue), ("$id", before?.Id ?? ""), ("$limit", limit));
+            ("$cursor", before?.Start.UtcTicks ?? long.MaxValue), ("$id", before?.Id ?? ""), ("$limit", limit), ("$only", onlyId));
         using var row = query.ExecuteReader();
         var entries = new List<HistoryEntry>();
         while (row.Read())

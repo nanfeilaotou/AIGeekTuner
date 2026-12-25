@@ -30,6 +30,32 @@ public sealed class TimelineTests : IDisposable
     public void Dispose() => _temp.Dispose();
 
     [Fact]
+    public async Task EvidenceLinks_ResolveOnlySameSnapshot_AndFindExactOlderSession()
+    {
+        _archive.Save(Example("earlier"));
+        for (var i = 0; i < 25; i++) _archive.Save(Example($"new-{i:00}"));
+        var context = DiagnosticEvidenceContextBuilder.Build(
+            TelemetrySessionAnalyzer.BuildAnalysisContext(Example("earlier")), Evidence("earlier"));
+        var json = System.Text.Json.JsonSerializer.Serialize(context);
+        Assert.Empty(EvidenceLinks.Read(json, "new-01", null));
+        Assert.Empty(EvidenceLinks.Read("{}", "earlier", null));
+        Assert.Empty(EvidenceLinks.Read("{", "earlier", null));
+        TimelineTarget? target = null;
+        var links = EvidenceLinks.Read(json, "earlier", t => target = t);
+        var link = links["stat:storage:ssd-B:storage.temperature"];
+        Assert.Contains("55", link.Description);
+        link.Open.Execute(null);
+        await _vm.OpenTargetAsync(target!);
+        Assert.Equal("earlier", _vm.Selected!.Entry.Id);
+        Assert.Equal("storage:ssd-B", _vm.SelectedMetric!.Metric.DeviceKey);
+        Assert.Equal(55, _vm.Focused!.Value.Value);
+        await _vm.OpenTargetAsync(new("gone"));
+        Assert.True(_vm.Empty);
+        Assert.Null(_vm.Selected);
+        Assert.True(_vm.HasMessage);
+    }
+
+    [Fact]
     public async Task Fixture_UsesRealParsingAndMatchesActualEvidence()
     {
         await _vm.Demo.ExecuteAsync();

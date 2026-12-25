@@ -221,6 +221,34 @@ internal sealed class TimelineViewModel : ViewModelBase
         }
     }
 
+    public Task OpenTargetAsync(TimelineTarget target) => RunAsync(async (db, token) =>
+    {
+        FromDate = UntilDate = "";
+        OnPropertyChanged(nameof(FromDate));
+        OnPropertyChanged(nameof(UntilDate));
+        await ReadPageAsync(db, token, true, target.Id);
+        token.ThrowIfCancellationRequested();
+        if (Selected?.Entry.Id != target.Id)
+        {
+            Message = "该会话不在历史库中。旧版会话需要先导入。";
+            return;
+        }
+        if (!string.IsNullOrEmpty(target.Metric))
+        {
+            var matches = Metrics.Where(m => m.Metric.Metric == target.Metric &&
+                (target.Device == null || m.Metric.DeviceKey == target.Device)).ToArray();
+            if (matches.Length != 1)
+            {
+                Message = "该引用无法唯一定位到设备，请手动选择指标。";
+                return;
+            }
+            _series = matches[0];
+            OnPropertyChanged(nameof(SelectedMetric));
+        }
+        await ReadRangeAsync(db, target.At, token);
+        if (target.At == null && target.Metric != null) Peak.Execute(null);
+    });
+
     public Task RefreshAsync(bool reset = false, string? prefer = null) => RunAsync(
         (db, token) => ReadPageAsync(db, token, reset, prefer));
 
@@ -235,7 +263,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         if (reset) { _previous.Clear(); _cursor = null; }
         DateTimeOffset? until = last == null ? null : new DateTimeOffset(last.Value.Date.AddDays(1));
         var cursor = _cursor;
-        var result = await Task.Run(() => (Items: db.Page(from, until, cursor, PageSize + 1),
+        var result = await Task.Run(() => (Items: db.Page(from, until, cursor, PageSize + 1, prefer),
             Usage: db.Usage()), token);
         token.ThrowIfCancellationRequested();
         _hasNext = result.Items.Count > PageSize;

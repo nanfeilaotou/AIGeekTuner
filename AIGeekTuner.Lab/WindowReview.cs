@@ -101,6 +101,12 @@ internal static class WindowReview
         window.Width = 1180;
         window.Height = 760;
         await Capture("report-light");
+        var citation = report.Findings.First().Evidence.First();
+        if (!citation.Open.CanExecute(null)) throw new InvalidOperationException("示例证据不可用。");
+        citation.Open.Execute(null);
+        await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.History?.Total == 61);
+        if (vm.Selected?.Entry.Id != OfflineCase.Id || vm.Focused?.Value != null)
+            throw new InvalidOperationException("跨页证据定位错误。");
         return new { captures, report.HasAnalysis, findings = report.Findings.Count, events = report.IncidentRows.Count };
     }
 

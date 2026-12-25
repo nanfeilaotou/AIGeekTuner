@@ -26,3 +26,4 @@ MainWindow 组装 WPF 服务。TelemetryHub → TelemetryRecordingService → Se
 - [ ] 发布、最终回归、截图、报告、隐私检查、临时数据与进程清理
 - [ ] 最终 Git 状态、用户指定休眠脚本（尚未启动）
 R3 主体已提交。剩余报告依据、布局复核、仪表盘，再做后端和评测。
+R3 已完成引用定位。继续仪表盘、订阅与采样去重优化。

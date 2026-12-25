@@ -225,6 +225,8 @@ namespace AIGeekTuner.ViewModels
             {
                 if (SetProperty(ref _pageMode, value))
                 {
+                    OnPropertyChanged(nameof(PageHeading));
+                    OnPropertyChanged(nameof(PageHint));
                     OnPropertyChanged(nameof(IsRecordMode));
                     OnPropertyChanged(nameof(IsHistoryMode));
                     OnPropertyChanged(nameof(IsDetailMode));
@@ -234,6 +236,9 @@ namespace AIGeekTuner.ViewModels
             }
         }
 
+        public string PageHeading => IsDetailMode ? "录制报告" : IsRecordMode ? "数据录制" : "最近录制";
+        public string PageHint => IsDetailMode ? "悬停查看引用原文和数值，点击引用回到时间轴。模型自评仅供参考。"
+            : IsRecordMode ? "记录传感器读数，在历史回溯中对照系统事件。" : "显示最近 20 份录制，更多记录可在历史回溯中筛选。";
         public bool IsRecordMode => PageMode == SessionPageMode.Record;
         public bool IsHistoryMode => PageMode == SessionPageMode.History;
         public bool IsDetailMode => PageMode == SessionPageMode.Detail;
@@ -458,6 +463,7 @@ namespace AIGeekTuner.ViewModels
         /// 是两个独立概念，绝不让一个属性同时承担——stop 后列表选择可以仍是旧 A，Detail 必须是 B。
         /// </summary>
         public string? CurrentDetailSessionId => _currentSessionId;
+        internal Action<TimelineTarget>? ShowEvidence { get; set; }
         public bool IsOfflineExample => OfflineCase.IsDemo(CurrentDetailSessionId);
         public string AnalyzeButtonLabel => IsOfflineExample ? "回放离线分析" : "使用当前 AI 分析";
         private string _reportLabel = "";
@@ -1350,22 +1356,25 @@ namespace AIGeekTuner.ViewModels
             string contextJson,
             string sessionId)
         {
-            AssessmentBadge = result.OverallAssessment.ToString();
-            ConfidenceText = $"Confidence {result.Confidence * 100:0}%";
+            AssessmentBadge = result.OverallAssessment switch
+            {
+                SessionOverallAssessment.Normal => "未见明显异常",
+                SessionOverallAssessment.Attention => "需要关注",
+                SessionOverallAssessment.PotentialIssue => "潜在问题",
+                _ => "证据不足"
+            };
+            ConfidenceText = $"模型自评 {result.Confidence * 100:0}%";
             AnalysisSummary = result.Summary;
-            AnalysisDurationText = $"耗时 {durationMs} ms · 模型 {modelName}";
-
+            AnalysisDurationText = $"{modelName}   ·   {durationMs} ms";
+            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence);
             Findings.Clear();
             foreach (var finding in result.Findings)
             {
-                var evidenceText = finding.EvidenceIds.Count == 0
-                    ? string.Empty
-                    : "  依据: " + string.Join("、", finding.EvidenceIds.Select(DescribeEvidence));
-                Findings.Add(new AnalysisFindingRow(
-                    finding.Title,
-                    finding.Category.ToString(),
-                    finding.Assessment,
-                    finding.Explanation + evidenceText));
+                var evidence = finding.EvidenceIds.Select(id =>
+                    links.TryGetValue(id, out var link) ? link :
+                        new EvidenceLink("无法核对快照", DescribeEvidence(id), new RelayCommand(() => { }, () => false)));
+                Findings.Add(new AnalysisFindingRow(finding.Title, finding.Category.ToString(),
+                    finding.Assessment, finding.Explanation) { Evidence = evidence.ToArray() });
             }
 
             Recommendations.Clear();

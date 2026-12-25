@@ -268,6 +268,7 @@ namespace AIGeekTuner
             _navigationService = new FrameNavigationService(MainFrame, CreatePage);
             _timeline = new TimelineViewModel(sessionStore, _confirmationDialogService,
                 id => _navigationService.NavigateTo(AppPage.Sessions, id));
+            _sessionsViewModel.ShowEvidence = target => _navigationService.NavigateTo(AppPage.Timeline, target);
             var mainWindowViewModel = new MainWindowViewModel(_navigationService);
             DataContext = mainWindowViewModel;
             // Route startup through the same command path as sidebar navigation so
@@ -482,7 +483,7 @@ namespace AIGeekTuner
                 },
                 AppPage.Timeline => new TimelinePage
                 {
-                    DataContext = _timeline, StartWithDemo = parameter is true
+                    DataContext = _timeline, StartWithDemo = parameter is true, Requested = parameter as TimelineTarget
                 },
                 AppPage.Sessions => new SessionsPage
                 {

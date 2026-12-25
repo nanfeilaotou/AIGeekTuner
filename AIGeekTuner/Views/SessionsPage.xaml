@@ -23,15 +23,15 @@
             </Grid.RowDefinitions>
 
             <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="数据录制" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="记录传感器读数，在历史回溯中对照系统事件。"
+                <TextBlock Text="{Binding PageHeading}" Style="{StaticResource PageTitleStyle}"/>
+                <TextBlock Text="{Binding PageHint}"
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
 
             <!-- V2-M4.5E Gate C：常驻紧凑操作栏——任何状态下都能离开当前视图，用户不会被围住 -->
             <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" Padding="12,8" Margin="0,0,0,12"
                     CornerRadius="4">
-                <StackPanel Orientation="Horizontal">
+                <WrapPanel>
                     <!-- 录制中文案自动变为“返回当前录制”（Gate I），只切视图不二次启动 -->
                     <Button Content="{Binding NewRecordingButtonText}"
                             Command="{Binding OpenRecordViewCommand}"
@@ -54,7 +54,7 @@
                                Foreground="{DynamicResource SuccessBrush}" FontSize="12"
                                VerticalAlignment="Center" Margin="12,0,0,0"
                                Visibility="{Binding HasExportStatus, Converter={StaticResource BoolToVis}}"/>
-                </StackPanel>
+                </WrapPanel>
             </Border>
 
             <!-- 错误（任何视图都可见） -->
@@ -180,7 +180,7 @@
                             <TextBlock Text="AI 分析" Style="{StaticResource SectionTitleStyle}"/>
                             <Button Content="{Binding AnalyzeButtonLabel}"
                                     Command="{Binding AnalyzeCommand}"
-                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Style="{StaticResource TechButtonStyle}"
                                     Padding="12,6" HorizontalAlignment="Right"/>
                         </Grid>
                         <Button Content="取消分析" Command="{Binding CancelAnalysisCommand}" HorizontalAlignment="Left"
@@ -188,7 +188,15 @@
                         <!-- M4.5E.2 Gate C：分析中提示按会话隔离（IsCurrentDetailAnalyzing），全局 IsAnalyzing 只作并发守卫 -->
                         <TextBlock Text="正在分析录制结果…" Foreground="{DynamicResource WarningBrush}" FontSize="12"
                                    Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}"/>
-                        <TextBlock Text="{Binding AnalysisError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding AnalysisError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
 
                         <StackPanel Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}">
                             <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
@@ -198,24 +206,42 @@
                                 <TextBlock Text="{Binding ConfidenceText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="10,0,0,0"/>
                                 <TextBlock Text="{Binding AnalysisDurationText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="12,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="{Binding AnalysisSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,4,0,8"/>
+                            <TextBlock Text="{Binding AnalysisSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="15"
+                                       TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,12"/>
 
-                            <TextBlock Text="主要发现" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,3"/>
+                            <TextBlock Text="发现与引用" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" FontWeight="SemiBold"/>
                             <ItemsControl ItemsSource="{Binding Findings}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel Margin="0,3">
-                                            <TextBlock Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12">
-                                                <Run Text="• "/><Run Text="{Binding Title, Mode=OneWay}"/><Run Text="{Binding Category, Mode=OneWay, StringFormat= · {0}}"/>
-                                            </TextBlock>
-                                            <TextBlock Text="{Binding Explanation}" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
-                                                       TextWrapping="Wrap" Margin="14,1,0,0"/>
-                                        </StackPanel>
+                                        <Grid Margin="0,9,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="238"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,2,16,0">
+                                                <TextBlock Text="{Binding Title}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                <TextBlock Text="{Binding Explanation}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="20"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                            </StackPanel>
+                                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Evidence}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Command="{Binding Open}" ToolTip="{Binding Description}" ToolTipService.ShowOnDisabled="True"
+                                                                Background="{DynamicResource SelectionBrush}" Style="{StaticResource QuietButtonStyle}"
+                                                                HorizontalContentAlignment="Stretch" Margin="0,0,0,4" Padding="10,5" FontSize="12">
+                                                            <DockPanel>
+                                                                <TextBlock DockPanel.Dock="Right" Text="↗" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                            </DockPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-
                             <TextBlock Text="建议" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,3"/>
                             <ItemsControl ItemsSource="{Binding Recommendations}">
                                 <ItemsControl.ItemTemplate>
@@ -227,7 +253,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
 
-                            <TextBlock Text="数据限制" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,3"/>
+                            <TextBlock Text="判断边界" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,3"/>
                             <ItemsControl ItemsSource="{Binding Uncertainties}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -338,15 +364,16 @@
                 </Border>
 
                 <Border Style="{StaticResource CardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="语音摘要" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6"/>
+                    <Expander Header="扩展 · 语音摘要" Foreground="{DynamicResource SecondaryTextBrush}">
+                        <StackPanel Margin="0,8,0,0">
                         <TextBlock Text="{Binding SpokenSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                    TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <Button Content="▶ 播放摘要" Command="{Binding PlaySpokenSummaryCommand}"
                                 Style="{StaticResource SecondaryButtonStyle}" Padding="14,6"
                                 HorizontalAlignment="Left"/>
                         <TextBlock Text="{Binding VoiceStateText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,6,0,0"/>
-                    </StackPanel>
+                        </StackPanel>
+                    </Expander>
                 </Border>
             </StackPanel>
         </Grid>
