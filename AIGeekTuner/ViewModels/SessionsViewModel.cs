@@ -1036,7 +1036,7 @@ namespace AIGeekTuner.ViewModels
                     FormatDuration((session.CompletedAtUtc ?? session.StartedAtUtc) - session.StartedAtUtc),
                     session.SampleCount,
                     // M4.5E.1 补充：已分析/未分析状态（只查文件存在，绝不触发分析）。
-                    isAnalyzed: _analysisStore.AnalysisExists(session.Id))).ToArray();
+                    isAnalyzed: session.HasAnalysis ?? _analysisStore.AnalysisExists(session.Id))).ToArray();
 
         private void ApplyRecent(IReadOnlyList<SessionListItem> rows)
         {

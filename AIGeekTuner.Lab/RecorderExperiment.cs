@@ -169,6 +169,9 @@ internal static class RecorderExperiment
             finalState = saved.Status.ToString(), sourceChanges = saved.Events.Count(e =>
                 e.Type == TelemetrySessionEventType.MetricSourceChanged),
             measurements = saved.Samples.Sum(s => s.Readings.Count),
+            // 只按目录中的指标键统计覆盖，不输出设备名称、原始标签或读数。
+            coverage = saved.Summary.Statistics.GroupBy(s => s.MetricKey)
+                .ToDictionary(group => group.Key, group => group.Max(s => s.SampleCount)),
             gapsOver1p5Intervals = intervals.Count(g => g > intervalMs * 1.5),
             maxGapMs = intervals.DefaultIfEmpty().Max(),
             readP50Ms = TelemetrySessionAnalyzer.PercentileNearestRank(costs, 0.5),

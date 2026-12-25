@@ -51,7 +51,10 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         string Id,
         DateTimeOffset StartedAtUtc,
         DateTimeOffset? CompletedAtUtc,
-        int SampleCount);
+        int SampleCount)
+    {
+        public bool? HasAnalysis { get; init; }
+    }
 
     /// <summary>
     /// 文件存储：Sessions/{id}/session.json。M2 只记录 canonical 指标，

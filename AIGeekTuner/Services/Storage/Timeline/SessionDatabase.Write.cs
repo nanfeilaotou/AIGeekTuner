@@ -101,6 +101,7 @@ internal sealed partial class SessionDatabase
         frame.Prepare();
         point.Prepare();
 
+        var frameKeys = new HashSet<(TelemetryDeviceKind Kind, string Device, string Metric)>();
         for (var i = start; i < samples.Count; i++)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -111,9 +112,12 @@ internal sealed partial class SessionDatabase
             time.Value = sample.CapturedAtUtc.UtcTicks;
             duration.Value = sample.ReadDurationMs;
             frame.ExecuteNonQuery();
+            frameKeys.Clear();
             for (var n = 0; n < sample.Readings.Count; n++)
             {
                 var r = sample.Readings[n];
+                if (!frameKeys.Add((r.Device.Kind, r.Device.DeviceKey, r.MetricKey.Value)))
+                    throw new InvalidDataException("同一帧含重复设备指标，无法计算有效覆盖率。");
                 if (!double.IsFinite(r.Value)) throw new InvalidDataException("指标不是有限数值。");
                 var key = new Signal(r.Device, r.MetricKey, r.Unit, r.Source, r.SourceMetricId, r.SourceLabel);
                 if (!signals.TryGetValue(key, out var id))

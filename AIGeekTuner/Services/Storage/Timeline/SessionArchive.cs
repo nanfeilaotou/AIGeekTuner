@@ -31,7 +31,11 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
             try
             {
                 var db = new SessionDatabase(Path.Combine(paths.RootDirectory, "Timeline"), capacity);
-                try { Recovered = db.RecoverInterrupted(findFallback: _files.Load); }
+                try
+                {
+                    Recovered = db.RecoverInterrupted(findFallback: _files.Load,
+                        onFailure: _ => Warning = "部分录制未能恢复，已保留原检查点。");
+                }
                 catch (Exception error) when (IsStorageError(error))
                 {
                     Report(error, "存在未能恢复的录制，请检查历史库后重试。");
@@ -116,14 +120,15 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
     public int DeleteIndexed(IReadOnlyList<string> ids)
     {
         if (Database == null) return 0;
-        var count = Database.DeleteFinished(ids);
-        foreach (var id in ids)
+        var removed = Database.RemoveSessions(ids);
+        foreach (var id in removed)
         {
             // 导入的文件夹属于旧版备份，清理库时绝不删除。只回收已删除会话的语音缓存。
-            if (Database.Contains(id) || File.Exists(_files.PathOf(id))) continue;
-            var folder = Path.GetDirectoryName(_files.PathOf(id))!;
             try
             {
+                var file = _files.PathOf(id);
+                var folder = Path.GetDirectoryName(file)!;
+                if (!Directory.Exists(folder) || File.Exists(file) || Database.Contains(id)) continue;
                 File.Delete(Path.Combine(folder, "voice.wav"));
                 File.Delete(Path.Combine(folder, "voice.wav.meta.json"));
                 if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
@@ -134,7 +139,7 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
                 Report(error, "历史已删除，部分语音缓存未能清理。");
             }
         }
-        return count;
+        return removed.Count;
     }
 
     public IReadOnlyList<TelemetrySessionMetadata> LoadMetadata(out IReadOnlyList<string> errors) =>
@@ -160,7 +165,7 @@ internal sealed class SessionArchive : ITelemetrySessionStore, ISessionIncidentS
                     foreach (var item in page)
                     {
                         if (item.Status == RecordingStatus.Interrupted && entries.ContainsKey(item.Id)) continue;
-                        entries[item.Id] = new(item.Id, item.Start, item.End, item.SampleCount);
+                        entries[item.Id] = new(item.Id, item.Start, item.End, item.SampleCount) { HasAnalysis = item.Analyzed };
                     }
                     if (page.Count < take) break;
                     remaining -= page.Count;
