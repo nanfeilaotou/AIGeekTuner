@@ -47,7 +47,9 @@ namespace AIGeekTuner.Services.Telemetry
 
         private CancellationTokenSource? _cts;
         private Task? _loop;
-        private int _firstSnapshotLogged;
+        private Task? _firstSnapshotLog;
+        internal Action LogFirstSnapshot { get; init; } =
+            static () => StartupBreadcrumbLogger.Write("FIRST_TELEMETRY_READY");
         private long _generation;
         private int _disposed;
         private bool _isRunning;
@@ -140,12 +142,14 @@ namespace AIGeekTuner.Services.Telemetry
         {
             CancellationTokenSource? cancellation;
             Task? loop;
+            Task? firstLog;
             lock (_gate)
             {
                 _isRunning = false;
                 _generation++;
                 cancellation = _cts;
                 loop = _loop;
+                firstLog = _firstSnapshotLog;
                 _cts = null;
                 _loop = null;
             }
@@ -169,6 +173,7 @@ namespace AIGeekTuner.Services.Telemetry
                         // Expected stop path.
                     }
                 }
+                if (firstLog != null) await firstLog.ConfigureAwait(false);
             }
             finally
             {
@@ -285,13 +290,11 @@ namespace AIGeekTuner.Services.Telemetry
 
                 _mode = sourceMode;
                 _latestSnapshot = snapshot;
+                // 诊断日志可能同步刷盘。只提交一次，停止时收尾，不能挡住首帧通知或下一次采样。
+                _firstSnapshotLog ??= Task.Run(LogFirstSnapshot);
                 subscribers = SnapshotUpdated;
             }
 
-            if (Interlocked.Exchange(ref _firstSnapshotLogged, 1) == 0)
-            {
-                StartupBreadcrumbLogger.Write("FIRST_TELEMETRY_READY");
-            }
             subscribers?.Invoke(snapshot);
             return true;
         }

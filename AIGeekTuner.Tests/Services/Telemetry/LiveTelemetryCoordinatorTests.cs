@@ -27,6 +27,44 @@ namespace AIGeekTuner.Tests.Services.Telemetry
         }
 
         [Fact]
+        public async Task SlowStartupLog_CannotHoldTheFirstOrNextFrame()
+        {
+            using var release = new ManualResetEventSlim();
+            var logging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var twoFrames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int calls = 0, frames = 0;
+            await using var coordinator = new LiveTelemetryCoordinator(new FakeHub())
+            {
+                LogFirstSnapshot = () =>
+                {
+                    Interlocked.Increment(ref calls);
+                    logging.TrySetResult();
+                    if (!release.Wait(TimeSpan.FromSeconds(8))) throw new TimeoutException();
+                }
+            };
+            coordinator.SnapshotUpdated += _ =>
+            {
+                if (Interlocked.Increment(ref frames) == 2) twoFrames.TrySetResult();
+            };
+            coordinator.Start(200);
+            try
+            {
+                await logging.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                await twoFrames.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.Equal(1, calls);
+                var stopping = coordinator.StopAsync();
+                Assert.False(stopping.IsCompleted);
+                release.Set();
+                await stopping.WaitAsync(TimeSpan.FromSeconds(3));
+            }
+            finally
+            {
+                release.Set();
+                await coordinator.StopAsync();
+            }
+        }
+
+        [Fact]
         public void NotStarted_RecorderSample_IsIgnored()
         {
             var recorder = new FakeRecorder();

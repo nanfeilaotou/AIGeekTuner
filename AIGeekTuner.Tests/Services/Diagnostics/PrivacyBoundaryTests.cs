@@ -15,10 +15,20 @@ public class PrivacyBoundaryTests
     public void WrappedException_DoesNotRecordPrivateMessagesOrPaths()
     {
         const string marker = "private-placeholder-d5f7";
-        ExceptionLogWriter.Write(new InvalidOperationException("wrapper", new IOException(marker)), "test/privacy");
+        var operation = $"test/privacy/{Guid.NewGuid():N}";
+        ExceptionLogWriter.Write(new InvalidOperationException("wrapper", new IOException(marker)), operation);
+        // 同一轮的其他错误用例可能正在追加。读取时允许它们继续写，仍须找到本次唯一的一行。
+        static IEnumerable<string> ReadShared(string path)
+        {
+            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(file, Encoding.UTF8);
+            while (reader.ReadLine() is { } line) yield return line;
+        }
         var entries = Directory.GetFiles(ApplicationDataPaths.Default.LogsDirectory, "exceptions-*.log")
-            .SelectMany(File.ReadAllLines).ToArray();
-        Assert.Contains(entries, line => line.Contains("test/privacy"));
+            .SelectMany(ReadShared).ToArray();
+        var entry = Assert.Single(entries, line => line.Contains(operation));
+        Assert.Contains("type=System.IO.IOException", entry);
+        Assert.DoesNotContain("wrapper", entry);
         Assert.DoesNotContain(entries, line => line.Contains(marker));
     }
 
