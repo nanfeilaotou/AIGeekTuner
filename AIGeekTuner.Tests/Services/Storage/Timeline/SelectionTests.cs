@@ -227,6 +227,39 @@ public sealed class SelectionTests : IDisposable
     }
 
     [Fact]
+    public void LeadingEmptyRounds_ArePreservedEvenBeforeTheSelectedDeviceFirstAppears()
+    {
+        var session = Example("late", 7);
+        var frames = session.Samples.Select((sample, n) => sample with
+        {
+            Readings = n switch
+            {
+                0 or 1 => [],
+                2 => [sample.Readings[0]],
+                _ => sample.Readings
+            }
+        }).ToArray();
+        _db.Write(Finish(session with { Samples = frames, Summary = null }));
+        var metric = _db.ListMetrics("late").Single(m => m.DeviceKey.EndsWith("B"));
+        var at = Start.ToUniversalTime();
+        var range = new AnalysisRange("late", metric, at, at.AddSeconds(7).AddTicks(1));
+        var full = Assert.Single(_db.Load("late")!.Summary!.TopEvents, e => e.Gap != null);
+        var local = Assert.Single(_db.ReadSelection(range).Session.Summary!.TopEvents, e => e.Gap != null);
+        Assert.Equal(GapKind.Capture, local.Gap!.Kind);
+        Assert.Equal(2, local.Gap.MissingFrames);
+        Assert.Equal(full.TimestampUtc, local.TimestampUtc);
+        Assert.Equal(full.Gap!.ResumedUtc, local.Gap.ResumedUtc);
+        var prefix = _db.ReadSelection(range with { UntilUtc = at.AddSeconds(2) });
+        Assert.True(prefix.Session.Summary!.TopEvents.Single().Gap!.CutRight);
+        var noFailure = _db.ReadSelection(range with { FromUtc = at.AddSeconds(3), UntilUtc = at.AddSeconds(4) });
+        Assert.Empty(noFailure.Session.Summary!.TopEvents);
+        Assert.Equal(1, noFailure.BeforeFirstObservation);
+        Assert.Equal(3, _db.Range("late", metric, range.FromUtc, range.UntilUtc).BeforeFirstObservation);
+        Assert.Equal(1, noFailure.Evidence().Telemetry.Metadata.Selection!.BeforeFirstObservation);
+        Assert.Contains("尚未见过", new SessionAnalysisPromptBuilder().BuildUserPrompt(noFailure.Evidence()));
+    }
+
+    [Fact]
     public async Task NoFrames_MissingMetric_AndCancelledQueriesNeverFallbackToWhole()
     {
         await OfflineCase.SeedAsync(_db);

@@ -79,6 +79,8 @@ namespace AIGeekTuner.Services.SessionAnalysis
                     builder.AppendLine("分段数值引用本窗口的 stat 证据，禁止使用最近邻替代同刻缺测。");
                 }
                 if (context.Statistics.Count == 0) builder.AppendLine("此范围内无有效读数，均值、峰值及分位数未知。");
+                if (selected.BeforeFirstObservation > 0)
+                    builder.AppendLine($"开头 {selected.BeforeFirstObservation} 帧尚未见过此指标，不能据此认定传感器中断。");
             }
             builder.AppendLine();
             builder.AppendLine("[SOURCES]");

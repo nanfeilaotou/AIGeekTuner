@@ -3,9 +3,11 @@ using AIGeekTuner.Models.Telemetry;
 
 namespace AIGeekTuner.Services.Telemetry.Recording;
 
+internal enum AdjacentFrame { EndOrPresent, OtherReadings, Empty }
+
 /// <summary>单指标切片仅补充存在性，不用其他指标的数值，也不把过滤后的空列表误判为整轮失败。</summary>
 internal sealed record CoverageBoundary(TelemetryDeviceIdentity Device, string Metric, TelemetryUnit Unit,
-    bool SeenBefore, bool MissingBefore, bool MissingAfter, IReadOnlyList<GapKind> Absences);
+    bool SeenBefore, AdjacentFrame Before, AdjacentFrame After, IReadOnlyList<GapKind> Absences);
 
 /// <summary>以真实帧的下标计数。每个指标从首次出现开始追踪，恢复或录制结束时结算。</summary>
 internal static class SamplingGaps
@@ -64,7 +66,7 @@ internal static class SamplingGaps
                     if (here != GapKind.Capture) kind = here;
                     if (kind == GapKind.Metric) break;
                 }
-                if (boundary == null && kind == GapKind.Capture) continue;
+                if (kind == GapKind.Capture) continue; // 整轮缺测由帧级检测统一结算。
                 Gap(run.First, end, kind, run.Device, signals);
             }
             closed.Clear();
@@ -75,8 +77,10 @@ internal static class SamplingGaps
             var start = frames[first].CapturedAtUtc;
             var last = frames[end - 1].CapturedAtUtc;
             DateTimeOffset? resumed = end < frames.Count ? frames[end].CapturedAtUtc : null;
+            bool Continues(AdjacentFrame? neighbor) => kind == GapKind.Capture
+                ? neighbor == AdjacentFrame.Empty : neighbor is AdjacentFrame.Empty or AdjacentFrame.OtherReadings;
             var gap = new SamplingGap(kind, last, resumed, end - first, signals,
-                first == 0 && boundary?.MissingBefore == true, resumed == null && boundary?.MissingAfter == true);
+                first == 0 && Continues(boundary?.Before), resumed == null && Continues(boundary?.After));
             var subject = kind switch
             {
                 GapKind.Capture => "整轮无读数",
@@ -107,11 +111,12 @@ internal static class SamplingGaps
                     frames[i - 1].CapturedAtUtc.ToString("O"), frame.CapturedAtUtc.ToString("O"),
                     $"两帧间隔 {elapsed.TotalSeconds:0.###} 秒，期间没有采样时刻。"), 70);
             }
-            if (boundary == null)
+            if (frame.Readings.Count == 0 && (boundary == null || boundary.Absences[i] == GapKind.Capture))
             {
-                if (frame.Readings.Count == 0) { emptyFrom ??= i; continue; }
-                if (emptyFrom is { } first) { Gap(first, i, GapKind.Capture, null, []); emptyFrom = null; }
+                emptyFrom ??= i;
+                continue;
             }
+            if (emptyFrom is { } first) { Gap(first, i, GapKind.Capture, null, []); emptyFrom = null; }
             foreach (var reading in frame.Readings)
             {
                 var signal = new Signal(reading.Device.Kind, reading.Device.DeviceKey, reading.MetricKey.Value, reading.Unit);

@@ -275,6 +275,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
                      nameof(Missing), nameof(SourceText), nameof(WindowText) })
             OnPropertyChanged(name);
         FocusAt(cursor ?? history?.Peak?.At ?? history?.From ?? DateTimeOffset.UnixEpoch);
+        if (cursor != null && Focused is { } actual && cursor != actual.At) SetCursorLabel("最近采样");
     }
 
     public void Deactivate()

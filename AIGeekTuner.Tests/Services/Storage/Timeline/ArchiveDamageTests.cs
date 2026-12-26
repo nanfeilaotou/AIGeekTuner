@@ -25,6 +25,23 @@ public sealed class ArchiveDamageTests : IDisposable
     }
 
     [Fact]
+    public void MissingGapDetails_AreRejectedWithoutInvalidatingOlderEvents()
+    {
+        var original = Example();
+        Assert.True(ArchiveValidation.Session(original));
+        Assert.Null(Assert.Single(original.Events).Gap); // 旧录制没有结构化缺口。
+        var summary = original.Summary!;
+        var entry = Assert.Single(summary.TopEvents, e => e.Gap != null);
+        foreach (var gap in new[] { entry.Gap! with { Signals = null! },
+                     entry.Gap! with { Signals = [null!] }, entry.Gap! with { MissingFrames = 0 } })
+        {
+            var damaged = entry with { Gap = gap };
+            Assert.False(ArchiveValidation.Session(original with { Events = [damaged] }));
+            Assert.False(ArchiveValidation.Summary(summary with { TopEvents = [damaged] }));
+        }
+    }
+
+    [Fact]
     public void InvalidSidecars_DoNotPreventOpeningSession()
     {
         var store = new TelemetrySessionStore(_temp.FullPath);

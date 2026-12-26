@@ -13,7 +13,7 @@ internal static class ArchiveValidation
         session is { Samples: not null, Events: not null, InitialSources: not null, LatestSources: not null }
         && session.RequestedIntervalMs > 0 && Enum.IsDefined(session.Status)
         && session.Samples.All(s => s?.Readings != null && s.Readings.All(ValidReading))
-        && session.Events.All(e => e != null)
+        && session.Events.All(ValidEvent)
         && session.InitialSources.All(r => r != null) && session.LatestSources.All(r => r != null)
         && (session.Summary == null || Summary(session.Summary));
 
@@ -22,9 +22,16 @@ internal static class ArchiveValidation
         && r.SourceMetricId != null && double.IsFinite(r.Value) && Enum.IsDefined(r.Unit)
         && Enum.IsDefined(r.Source) && Enum.IsDefined(r.Device.Kind);
 
+    private static bool ValidEvent(TelemetrySessionEvent e) =>
+        e != null && Enum.IsDefined(e.Type) && (e.Gap == null ||
+            e.Type == TelemetrySessionEventType.SampleGap && Enum.IsDefined(e.Gap.Kind) &&
+            e.Gap.MissingFrames > 0 && e.Gap.Signals?.All(s => s is { Metric.Length: > 0 } &&
+                Enum.IsDefined(s.Unit) && (s.PreviousSource == null || Enum.IsDefined(s.PreviousSource.Value)) &&
+                (s.ResumedSource == null || Enum.IsDefined(s.ResumedSource.Value))) == true);
+
     public static bool Summary(TelemetrySessionSummary summary) =>
         summary.Statistics?.All(s => s is { MetricKey: not null, DeviceKey: not null, Unit: not null }) == true
-        && summary.TopEvents?.All(e => e != null) == true && summary.FinalSources?.All(s => s != null) == true;
+        && summary.TopEvents?.All(ValidEvent) == true && summary.FinalSources?.All(s => s != null) == true;
 
     public static bool Incidents([NotNullWhen(true)] SessionIncidentEnvelope? envelope) =>
         envelope?.Channels?.All(c => c != null) == true &&

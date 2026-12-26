@@ -59,6 +59,8 @@ internal sealed record TimelineSummary(string Headline, string Notes, DateTimeOf
             gap == null ? "读数完整仅表示每帧有值。仍须核对来源变化与采样间隔。" :
             $"首个缺测点 {gap.Value.ToLocalTime():HH:mm:ss.fff}，最后缺测点 {lastGap!.Value.ToLocalTime():HH:mm:ss.fff}。" +
             "缺测不计为零，也无法据此判断硬件是否损坏。";
+        if (h.BeforeFirstObservation > 0)
+            notes = $"开头 {h.BeforeFirstObservation} 帧未见过此指标。保留在覆盖率分母中，不能认定为传感器中断。";
         return new(headline, notes, gap, zero, []);
     }
 }

@@ -62,6 +62,7 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
                 last_ms = Offset(selected.UntilUtc.AddTicks(-1)),
                 anchor_ms = selected.AnchorUtc is { } anchor ? (long?)Offset(anchor) : null,
                 anchor_id = anchorId,
+                before_first = selected.BeforeFirstObservation,
                 parts = selected.Parts is { } parts ? new
                 {
                     before = Part(parts.Before), at = Part(parts.At), after = Part(parts.After)

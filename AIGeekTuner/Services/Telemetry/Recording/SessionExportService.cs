@@ -124,7 +124,7 @@ public sealed class SessionExportService : ISessionExportService
                 .ConfigureAwait(false);
             analysis = analysis with { Result = screened.Result };
         }
-        return new(facts.Session, facts.Incidents, analysis, request.Range, version);
+        return new(facts.Session, facts.Incidents, analysis, request.Range, version, facts.BeforeFirstObservation);
     }
 
     private static string BuildMarkdown(SessionBundle bundle)
@@ -142,6 +142,8 @@ public sealed class SessionExportService : ISessionExportService
             builder.AppendLine($"- 单指标选区  {Inline(range.Series.DeviceKey)} · {Inline(range.Series.Metric)} ({range.Series.Unit})");
             builder.AppendLine($"- UTC 左闭右开  [{range.FromUtc:O}, {range.UntilUtc:O})");
             builder.AppendLine($"- 选定时刻（含首尾）  {range.Bounds}  {range.Clipped}");
+            if (bundle.BeforeFirstObservation > 0)
+                builder.AppendLine($"- 开头 {bundle.BeforeFirstObservation} 帧尚未观测到该指标，不能判作传感器中断。");
             if (range.AnchorUtc != null) builder.AppendLine($"- 核对时刻（UTC）  {range.AnchorUtc:O} {range.AnchorId}");
             if (range.AnchorUtc is { } at)
             {
@@ -438,7 +440,7 @@ public sealed class SessionExportService : ISessionExportService
                     {
                         range.Id, range.Series.Kind, range.Series.DeviceKey, range.Series.Metric, range.Series.Unit,
                         range.FromUtc, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd,
-                        range.AnchorId,
+                        range.AnchorId, bundle.BeforeFirstObservation,
                         Frames = bundle.Session.Samples.Select(f => new
                         {
                             f.Sequence, f.CapturedAtUtc, f.ReadDurationMs,
@@ -533,5 +535,5 @@ AI analysis 与原始 telemetry 是分离层；时间相关性不等于因果关
         TelemetryRecordingSession Session,
         SessionIncidentEnvelope? Incidents,
         SessionAnalysisEnvelope? Analysis,
-        AnalysisRange? Range = null, ReportInfo? Version = null);
+        AnalysisRange? Range = null, ReportInfo? Version = null, int BeforeFirstObservation = 0);
 }

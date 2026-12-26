@@ -9,6 +9,11 @@ namespace AIGeekTuner.Services.Storage.Timeline;
 
 internal sealed partial class SessionDatabase
 {
+    private const string SeenBefore = """
+        SELECT 1 FROM samples f JOIN metric_samples p USING(sid,seq) JOIN signals g USING(sid,signal_id)
+        WHERE f.sid=$sid AND g.kind=$kind AND g.device_key=$key AND g.metric=$metric AND g.unit=$unit
+          AND f.at_utc < $from LIMIT 1
+        """;
     // 只为缺测的帧查询其他值是否存在。禁止把其他设备的读数、全程摘要和原始事件正文混进选区。
     private const string SelectionSql = """
         SELECT f.seq, f.at_utc, f.read_ms, p.value, p.observed_utc, g.provider, g.native_id, g.label,
@@ -76,27 +81,26 @@ internal sealed partial class SessionDatabase
         if (samples.Count == 0) throw new InvalidDataException("选区内没有采样时刻。");
 
         // 边界只取存在性。首个读数之前没有预期，切到缺口中部也不泄漏范围外的来源和恢复时间。
-        bool Has(string sql)
+        AdjacentFrame Adjacent(bool before)
         {
-            using var query = Command(db, tx, sql, args);
-            return query.ExecuteScalar() != null;
+            const string query = """
+                SELECT CASE
+                    WHEN NOT EXISTS (SELECT 1 FROM metric_samples p WHERE p.sid=f.sid AND p.seq=f.seq) THEN 2
+                    WHEN EXISTS (SELECT 1 FROM metric_samples p JOIN signals g USING(sid, signal_id)
+                         WHERE p.sid=f.sid AND p.seq=f.seq AND g.kind=$kind AND g.device_key=$key
+                           AND g.metric=$metric AND g.unit=$unit) THEN 0
+                    ELSE 1 END
+                FROM samples f WHERE f.sid=$sid AND
+                """;
+            var side = before ? " at_utc < $from ORDER BY at_utc DESC,seq DESC" : " at_utc >= $until ORDER BY at_utc,seq";
+            using var statement = Command(db, tx, query + side + " LIMIT 1", args);
+            return (AdjacentFrame)Convert.ToInt32(statement.ExecuteScalar());
         }
-        const string seen = """
-            SELECT 1 FROM samples f JOIN metric_samples p USING(sid,seq) JOIN signals g USING(sid,signal_id)
-            WHERE f.sid=$sid AND g.kind=$kind AND g.device_key=$key AND g.metric=$metric AND g.unit=$unit
-              AND f.at_utc < $from LIMIT 1
-            """;
-        const string neighbor = """
-            SELECT 1 FROM samples f WHERE f.sid=$sid AND NOT EXISTS
-             (SELECT 1 FROM metric_samples p JOIN signals g USING(sid,signal_id)
-              WHERE p.sid=f.sid AND p.seq=f.seq AND g.kind=$kind AND g.device_key=$key AND g.metric=$metric AND g.unit=$unit)
-             AND f.seq = (SELECT seq FROM samples WHERE sid=$sid AND
-            """;
-        bool seenBefore = samples[0].Readings.Count == 0 && Has(seen);
-        bool cutLeft = seenBefore && Has(neighbor + " at_utc < $from ORDER BY at_utc DESC,seq DESC LIMIT 1)");
-        bool cutRight = samples[^1].Readings.Count == 0 &&
-            Has(neighbor + " at_utc >= $until ORDER BY at_utc,seq LIMIT 1)");
-        var boundary = new CoverageBoundary(device, series.Metric, series.Unit, seenBefore, cutLeft, cutRight, absence);
+        using var prior = Command(db, tx, SeenBefore, args);
+        var firstMissing = samples[0].Readings.Count == 0;
+        var seenBefore = firstMissing && prior.ExecuteScalar() != null;
+        var boundary = new CoverageBoundary(device, series.Metric, series.Unit, seenBefore,
+            firstMissing ? Adjacent(true) : default, samples[^1].Readings.Count == 0 ? Adjacent(false) : default, absence);
         var incidents = ReadIncidents(db, tx, range.Id, range);
         if (range.AnchorId != null && incidents?.Incidents.Any(i => i.EvidenceId == range.AnchorId &&
             i.OccurredAtUtc == range.AnchorUtc) != true) throw new InvalidDataException("锚点与系统事件不一致。");
@@ -105,6 +109,7 @@ internal sealed partial class SessionDatabase
         var selection = new TelemetryRecordingSession(range.Id, range.FromUtc, range.UntilUtc.AddTicks(-1),
             interval, status, samples, [], null, []);
         var summary = TelemetrySessionAnalyzer.Analyze(selection, boundary);
-        return new(selection with { Summary = summary }, incidents, range);
+        return new(selection with { Summary = summary }, incidents, range,
+            seenBefore ? 0 : samples.TakeWhile(frame => frame.Readings.Count == 0).Count());
     }
 }

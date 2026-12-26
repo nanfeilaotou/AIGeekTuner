@@ -41,6 +41,7 @@ internal sealed partial class SessionDatabase
         if (limit is < 5 or > 4096) throw new ArgumentOutOfRangeException(nameof(limit));
         cancellation.ThrowIfCancellationRequested();
         var points = new List<HistoryPoint>();
+        int initial = 0;
         using (var db = Open())
         using (var tx = db.BeginTransaction(deferred: true))
         {
@@ -54,10 +55,11 @@ internal sealed partial class SessionDatabase
                 sid = row.GetInt64(0);
                 interval = row.GetInt32(1);
             }
-            using var query = Command(db, tx, RangeSql,
+            (string Key, object? Value)[] args = [
                 ("$sid", sid), ("$kind", (int)series.Kind), ("$key", series.DeviceKey),
                 ("$metric", series.Metric), ("$unit", (int)series.Unit), ("$from", from.UtcTicks),
-                ("$until", until.UtcTicks));
+                ("$until", until.UtcTicks)];
+            using var query = Command(db, tx, RangeSql, args);
             using var reader = query.ExecuteReader();
             while (reader.Read())
             {
@@ -70,8 +72,15 @@ internal sealed partial class SessionDatabase
                     || (at - points[^1].At).TotalMilliseconds > 2.5 * interval);
                 points.Add(new(seq, at, reader.IsDBNull(2) ? null : reader.GetDouble(2), source, gap));
             }
+            reader.Close();
+            if (points.Count != 0 && points[0].Value == null)
+            {
+                using var prior = Command(db, tx, SeenBefore, args);
+                if (prior.ExecuteScalar() == null) initial = points.TakeWhile(p => p.Value == null).Count();
+            }
         }
 
-        return MetricHistory.Build(series, from, until, points, limit);
+        var result = MetricHistory.Build(series, from, until, points, limit);
+        return initial == 0 ? result : result with { BeforeFirstObservation = initial };
     }
 }

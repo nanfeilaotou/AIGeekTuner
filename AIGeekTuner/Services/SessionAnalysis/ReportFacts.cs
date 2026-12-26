@@ -7,7 +7,7 @@ using AIGeekTuner.Services.Telemetry.Recording;
 namespace AIGeekTuner.Services.SessionAnalysis;
 
 internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionIncidentEnvelope? Incidents,
-    AnalysisRange? Range = null)
+    AnalysisRange? Range = null, int BeforeFirstObservation = 0)
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -26,7 +26,7 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
                 Session.Samples.Select(f => (f.CapturedAtUtc, f.Readings.SingleOrDefault()?.Value)), at) : null;
             var selection = new TelemetrySessionAnalyzer.SelectedSignal(signal.DeviceKey, signal.Metric,
                 signal.Unit.ToString(), sources, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd,
-                parts, range.AnchorId);
+                parts, range.AnchorId, BeforeFirstObservation);
             telemetry = telemetry with { Metadata = telemetry.Metadata with { Selection = selection } };
         }
         return DiagnosticEvidenceContextBuilder.Build(telemetry, Incidents);

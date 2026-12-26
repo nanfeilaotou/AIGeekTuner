@@ -44,7 +44,9 @@ public sealed partial class SessionsViewModel
         _progress = stage;
         OnPropertyChanged(nameof(ProgressText));
     }
-    public string StatsNote => Statistics.Count == 0
+    public string StatsNote => _facts is { BeforeFirstObservation: > 0 } initial
+        ? $"开头 {initial.BeforeFirstObservation} 帧未见过该指标。缺少读数不代表传感器中断，统计仅包含有效值。"
+        : Statistics.Count == 0
         ? "没有有效读数。均值、峰值和分位数均未知。"
         : "覆盖率按全部采样帧计算。P95 取有效读数的最近秩，缺测不补零。";
     public string ChangeHeading => Events.Count == 0 ? "未检测到关键变化" : "关键变化";

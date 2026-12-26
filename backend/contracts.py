@@ -70,6 +70,7 @@ class SelectedSignal(Contract):
     last_ms: int = Field(ge=0)
     anchor_ms: int | None = Field(ge=0)
     anchor_id: Alias | None = None
+    before_first: int = Field(default=0, ge=0, le=21600)
     parts: Parts | None = None
     cut_start: bool
     cut_end: bool
@@ -138,6 +139,7 @@ class Snapshot(Contract):
         focus = self.selection
         if focus:
             if (len(self.statistics) > 1 or self.frames == 0
+                    or focus.before_first > self.frames - sum(s.samples for s in self.statistics)
                     or focus.anchor_ms is not None and focus.anchor_ms > focus.last_ms
                     or any((s.device, s.metric, s.unit) != (focus.device, focus.metric, focus.unit)
                            for s in self.statistics)

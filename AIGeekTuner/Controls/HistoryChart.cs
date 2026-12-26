@@ -413,7 +413,7 @@ public sealed class HistoryChart : FrameworkElement
         var label = point.Value.HasValue
             ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " +
               (point.Source.HasValue ? TelemetrySourceStatusViewModel.SourceDisplayName(point.Source.Value) : "来源未知")
-            : "缺测   ·   来源未知";
+            : index < h.BeforeFirstObservation ? "尚无记录   ·   来源未知" : "缺测   ·   来源未知";
         var first = $"{point.At.ToLocalTime():HH:mm:ss.fff}     预览";
         if (Pair is { } pair)
         {

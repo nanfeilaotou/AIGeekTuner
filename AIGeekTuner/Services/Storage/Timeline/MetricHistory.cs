@@ -15,6 +15,7 @@ internal sealed record MetricHistory(
     IReadOnlyList<TelemetrySourceKind> Sources, IReadOnlyList<HistoryPoint> Points,
     IReadOnlyList<HistoryPoint> Frames)
 {
+    public int BeforeFirstObservation { get; init; }
     public double? MissingPercent => Total == 0 ? null : (Total - Valid) * 100d / Total;
 
     // 先按全部原始点统计，再为绘制抽稀。SQL NULL 表示有采样帧而该项缺失，不能补成 0。

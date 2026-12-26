@@ -199,7 +199,8 @@ def test_selected_signal_excludes_foreign_values_and_events(client):
     analysis = client.get(path + "/result", headers=AUTH).json()["result"]
     assert "4101" not in json.dumps(analysis)
     assert analysis["findings"][0]["evidenceIds"] == ["s1"]
-    for patch in (dict(selection=dict(signal, device="d2")), dict(incidents=SAMPLE["incidents"]),
+    for patch in (dict(selection=dict(signal, before_first=3)), dict(selection=dict(signal, device="d2")),
+                  dict(incidents=SAMPLE["incidents"]),
                   dict(changes=SAMPLE["changes"]), dict(selection=dict(signal, anchor_ms=60001))):
         assert client.post(URI, json=payload | patch, headers=AUTH).status_code == 422
 

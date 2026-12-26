@@ -72,6 +72,8 @@ internal sealed class ObservationReport : ISessionAnalysisService
             unknown.Add("事件未采集或查询不完整，缺少记录不能排除故障。");
         if (incidents != null) headline += $"关联窗口有 {incidents.TotalIncidentCount} 条系统事件。";
         bool incomplete = stats.Count == 0 || stats.Any(s => s.Samples < frames);
+        if (selected is { BeforeFirstObservation: > 0 })
+            unknown.Add($"起始 {selected.BeforeFirstObservation} 帧中该指标尚未出现，无法判断此时是否应有数据。");
         if (incomplete) unknown.Add("缺测期间的实际数值无法还原。");
         unknown.Add(visibleEvents.Length > 0 ? "事件与读数在时间上接近，仍不能确定故障原因。" :
             "仅凭这段采样无法判断范围外是否发生异常。");

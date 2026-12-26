@@ -60,6 +60,7 @@ class Ollama:
             raise InvalidOutput
         instructions = (
             "用简体中文分析匿名硬件观测。只依据输入，时间相关不说明因果，缺测不代表零。"
+            "before_first 表示首次见到指标之前的帧数，不能当作传感器中断。"
             "每条发现用 evidenceIds 引用本次给出的 id。不能证明的推断写进 uncertainties。"
             "仅给低风险、可逆的检查建议。不要建议更改电压、关闭保护或执行命令。"
             "spokenSummary 用 180 字以内纯文本。输出符合 schema 的 JSON。"
