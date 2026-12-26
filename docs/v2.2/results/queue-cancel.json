@@ -1,0 +1,48 @@
+{
+  "transport": "C# QueueAnalysisService and Uvicorn on loopback",
+  "mode": "controlled synthetic inference, default deadlines, no model",
+  "client": {
+    "cases": [
+      {
+        "timing": "before receipt",
+        "Created": 1,
+        "Cleanup": "key",
+        "Message": "队列已确认取消，底层模型仍可能在执行。"
+      },
+      {
+        "timing": "while running",
+        "Created": 1,
+        "Cleanup": "id",
+        "Message": "队列已确认取消，底层模型仍可能在执行。"
+      },
+      {
+        "timing": "after completion",
+        "Created": 1,
+        "Cleanup": "key",
+        "Message": "任务已完成，取消未生效，结果未采用。"
+      }
+    ],
+    "waiting": {
+      "seconds": 20.542,
+      "ErrorMessage": "排队超时，未启动推理。",
+      "RequestCount": 1
+    },
+    "running": {
+      "seconds": 90.702,
+      "ErrorMessage": "模型推理超时，底层计算可能仍在执行。",
+      "RequestCount": 1
+    }
+  },
+  "server": {
+    "running": 0,
+    "queued": 0,
+    "retained": 5,
+    "inference_calls": 4,
+    "totals": {
+      "submitted": 5,
+      "cancelled": 2,
+      "succeeded": 1,
+      "timed_out": 2
+    }
+  }
+}

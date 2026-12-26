@@ -22,6 +22,15 @@ dotnet run --project AIGeekTuner.Lab -c Release -- windows 250
 
 每次查询含开启短连接、读取、统计与抽稀，不含 WPF 布局。未清空操作系统缓存，首读含运行时预热，不能据此推算磁盘冷启动。
 
+**写锁会影响采样吗**　用 `dotnet run --project AIGeekTuner.Lab -c Release -- hold-writer` 做配套检查。另一连接在首帧附近持有 SQLite 写事务 1.3 秒。合成录制每 200 毫秒读一次，16 帧自动结束。这个间隔只用于实验。
+
+| 三次独立录制 | 持锁时已采帧数 | 各次最长帧间隔 | 最终入库 |
+| --- | --- | --- | --- |
+| [采样循环同步写入](results/hold-writer-before.json) | 1、1、1 | 1,602、1,601、1,600 ms | 每次 16 帧 |
+| [至多一批异步写入](results/hold-writer-after.json) | 7、7、7 | 209、213、215 ms | 每次 16 帧 |
+
+[复现程序](../../AIGeekTuner.Lab/RecorderExperiment.cs) 与[录制器](../../AIGeekTuner/Services/Telemetry/Recording/TelemetryRecordingService.cs) 分别见 bf0cb62、36efb20。写入慢时，采样按原时钟继续，下一批依据库内进度补交。代价是内存多保留一份结构共享的索引，停止时要等当前写入结束。异常退出仍可能丢失未提交的尾部。此对照能单独复现写锁影响，无法证明某次真实硬件采样延迟由写锁造成。
+
 ## 2 · 鼠标移动是否需要重画曲线
 
 ```powershell
@@ -61,6 +70,8 @@ dotnet run --project AIGeekTuner.Lab -c Release -- windows 250
 | 服务完成数 | 2 | 1 |
 
 原实现第一次报错，实验模拟用户重新提交。[新客户端](../../AIGeekTuner/Services/SessionAnalysis/QueueAnalysisService.cs) 持有同一键和序列化正文，最多一次仅找回重试。[服务端](../../backend/jobs.py) 正常接单一次、复用一次，模拟推理计数为 1。代价是首次响应丢失后多一次本机请求。任务过期或服务重启后找回失败，不能保证跨重启去重。按键取消从不创建任务。默认保留期实测 [901.1 秒](results/idle-expiry.json)，查询、重试和取消均返回 404。
+
+**取消与超时**　[实测记录](results/queue-cancel.json) 使用 C# 客户端、Uvicorn 和延迟返回的合成推理。未收到编号时按键取消，运行中按编号取消，已完成时保留服务原状态。启用默认时限，客户端分别在 20.54 秒和 90.70 秒读到排队与执行超时，包含轮询延迟。ac38423 修复了适配器吞掉取消后返回成功的情况，终态先固定，执行位待清理完才释放。可用 `./backend/.venv/Scripts/python.exe -m pytest backend/test_server.py -k "timeout or overdue or expired"` 快速验证同类边界，单元测试使用缩短的时限。
 
 **可以自己改**　在 [test_loopback.py](../../backend/test_loopback.py) 的 create_app 调用加 `waiting=2`，先观察原有容量断言为何失败。保持一个执行位时，11 次不同键的后续提交应有 2 次排队、9 次拒绝。改回默认 4 个等待位可重现[原始并发结果](results/burst.json)。并发实验只测 Python HTTP，桌面端跨语言验收另用 `./scripts/Start-LocalAnalysis.ps1 -Verify`。
 
