@@ -118,6 +118,49 @@ namespace AIGeekTuner.Tests.ViewModels
         }
 
         [Fact]
+        public async Task FailedRevision_CannotBorrowEarlierVersionIdOrItsJumpTargets()
+        {
+            var (archive, vm) = CreateIndexed(new ObservationReport());
+            var db = archive.Database!;
+            await OfflineCase.SeedAsync(db);
+            var id = OfflineCase.Id;
+            var metric = db.ListMetrics(id).Single(m => m.Metric == "gpu.core.utilization");
+            var range = new AnalysisRange(id, metric, OfflineCase.Start, OfflineCase.Start.AddSeconds(31));
+            TimelineTarget? destination = null;
+            vm.ShowEvidence = target => destination = target;
+            await vm.OpenReportAsync(new(id, range));
+            await vm.SaveObservations.ExecuteAsync();
+            var previous = vm.SelectedReport!;
+            Assert.NotNull(previous.Revision);
+            var earlierLink = vm.Findings.SelectMany(f => f.Evidence).First();
+            using (var connection = db.Open())
+                SessionDatabase.Execute(connection, """
+                    CREATE TRIGGER deny_revision BEFORE INSERT ON diagnoses BEGIN
+                        SELECT RAISE(FAIL, 'test write failed');
+                    END
+                    """);
+            await vm.SaveObservations.ExecuteAsync();
+            Assert.True(vm.HasAnalysis);
+            Assert.Contains("保存失败", vm.AnalysisError);
+            Assert.Contains("未保存", vm.ReportSource);
+            Assert.Null(vm.CurrentReport);
+            Assert.Null(vm.SelectedReport!.Revision);
+            Assert.Contains(previous, vm.ReportOptions);
+            Assert.False(vm.LocateReport.CanExecute(null));
+            Assert.All(vm.Findings.SelectMany(f => f.Evidence), link => Assert.False(link.Open.CanExecute(null)));
+            earlierLink.Open.Execute(null);
+            Assert.Null(destination);
+            Assert.Single(db.Reports(id));
+            using (var connection = db.Open()) SessionDatabase.Execute(connection, "DROP TRIGGER deny_revision");
+            await vm.SaveObservations.ExecuteAsync();
+            Assert.Equal(2, db.Reports(id).Count);
+            Assert.True(vm.CurrentReport!.Revision > previous.Revision);
+            Assert.True(vm.LocateReport.CanExecute(null));
+            vm.Findings.SelectMany(f => f.Evidence).First().Open.Execute(null);
+            Assert.Equal(vm.CurrentReport.Revision, destination!.Version!.Revision);
+        }
+
+        [Fact]
         public async Task RapidVersionSwitch_A_B_A_ShowsOnlyRequestedReport()
         {
             var (archive, vm) = CreateIndexed(new ObservationReport());
@@ -1342,6 +1385,7 @@ namespace AIGeekTuner.Tests.ViewModels
             var playback = new RecordingWavPlayback();
             var (vm, _) = Create(voice: voice, playback: playback, enableVoice: false);
             OpenDetail(vm, "voice-disabled");
+            Assert.Equal("已保存到本地文件", vm.ReportSource);
             vm.PlaySpokenSummary();
             await Task.Delay(100);
             Assert.Equal(0, voice.Calls);

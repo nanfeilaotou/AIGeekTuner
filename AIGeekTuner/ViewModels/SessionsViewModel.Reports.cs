@@ -57,7 +57,7 @@ public sealed partial class SessionsViewModel
     public string CoverageText { get; private set; } = "";
     public string ReportSource { get; private set; } = "";
     public IReadOnlyList<ReportOption> ReportOptions { get; private set; } = [];
-    internal ReportRequest? CurrentReport => CurrentDetailSessionId is { } id
+    internal ReportRequest? CurrentReport => !_unsaved && CurrentDetailSessionId is { } id
         ? new(id, _facts?.Range, _report?.Revision) : null;
 
     public ReportOption? SelectedReport
@@ -147,15 +147,18 @@ public sealed partial class SessionsViewModel
         }
     }
 
-    private void SetReportOptions(ReportFacts facts, IReadOnlyList<ReportInfo> versions, ReportInfo? current)
+    private enum ReportStorage { History, File, Temporary }
+
+    private void SetReportOptions(ReportFacts facts, IReadOnlyList<ReportInfo> versions, ReportInfo? current,
+        ReportStorage storage = ReportStorage.History)
     {
         _facts = facts;
-        _unsaved = false;
+        _unsaved = storage == ReportStorage.Temporary;
         NotifyExportState();
         _versions = versions;
         var range = facts.Range;
         var session = facts.Session;
-        _voiceAllowed = range == null && versions.FirstOrDefault(v => v.Range == null)?.Revision == current?.Revision;
+        _voiceAllowed = !_unsaved && range == null && versions.FirstOrDefault(v => v.Range == null)?.Revision == current?.Revision;
         var stats = session.Summary?.Statistics;
         var target = range?.Series.Kind switch
         {
@@ -173,15 +176,22 @@ public sealed partial class SessionsViewModel
             : $"{range.Series.Name}  ·  {range.Series.DeviceKey}   ·   {stats?.SingleOrDefault()?.SampleCount ?? 0}/{session.Samples.Count} 帧有效" +
               $"   ·   {(observed == "" ? "未知来源" : observed)}" +
               (range.Clipped.Length > 0 ? $"   ·   {range.Clipped}" : "");
-        ReportSource = current == null ? "未保存" :
-            $"版本 {current.Revision}    ·    {current.Analyzed.ToLocalTime():MM-dd HH:mm:ss}" +
-            (current.Snapshot == null ? "    ·    旧版报告" : $"    ·    快照 {current.Snapshot[..8]}");
+        ReportSource = storage switch
+        {
+            ReportStorage.Temporary => "临时结果 · 未保存",
+            ReportStorage.File => "已保存到本地文件",
+            _ when current == null => versions.Any(v => v.Range == range) ? "未加载已保存版本" : "尚未生成报告",
+            _ => $"版本 {current.Revision}    ·    {current.Analyzed.ToLocalTime():MM-dd HH:mm:ss}" +
+                 (current.Snapshot == null ? "    ·    旧版报告" : $"    ·    快照 {current.Snapshot[..8]}")
+        };
 
         var options = versions.Select(v => new ReportOption(
             $"#{v.Revision}   " + (v.Range is { } r ? $"{MetricLabel(r.Series.Metric)}  {r.Bounds}  ·  {r.Series.DeviceKey}" : "整段录制") +
             $"   ·   {v.Analyzed.ToLocalTime():MM-dd HH:mm:ss}", v.Revision) { Range = v.Range }).ToList();
-        if (!options.Any(o => o.Range == null)) options.Insert(0, new("整段录制 · 未分析", null));
-        if (range != null && current == null)
+        if (!options.Any(o => o.Range == null) && (!_unsaved || range != null))
+            options.Insert(0, new(storage == ReportStorage.File ? "整段录制 · 已保存" : "整段录制 · 未分析", null));
+        if (_unsaved) options.Insert(0, new(ReportSource, null) { Range = range });
+        else if (range != null && current == null)
             options.Insert(0, new("当前选区 · 未分析", null) { Range = range });
         _bindingOptions = true;
         ReportOptions = options;

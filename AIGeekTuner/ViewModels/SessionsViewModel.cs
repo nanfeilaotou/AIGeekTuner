@@ -290,7 +290,7 @@ namespace AIGeekTuner.ViewModels
             SaveObservations = new AsyncRelayCommand(() => RunAnalysisAsync(true), CanAnalyze);
             SaveScene = new AsyncRelayCommand(SaveRecordingSceneAsync, () => IsRecording);
             AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync, CanAnalyze);
-            LocateReport = new RelayCommand(ReturnToRange, () => !_opening && CurrentDetailSessionId != null && ShowEvidence != null);
+            LocateReport = new RelayCommand(ReturnToRange, () => !_opening && CurrentReport != null && ShowEvidence != null);
             ExportSessionReportCommand = new AsyncRelayCommand(
                 ExportSessionReportAsync,
                 () => !_opening && !_unsaved && _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
@@ -691,11 +691,12 @@ namespace AIGeekTuner.ViewModels
             LoadIncidentEvidence(facts.Incidents);
             ResetAnalysisState();
             ExportStatusMessage = "";
-            SetReportOptions(facts, page?.Versions ?? [], page?.Saved?.Info);
+            var analysis = page == null ? _analysisStore.Load(session.Id) : page.Saved?.Analysis;
+            SetReportOptions(facts, page?.Versions ?? [], page?.Saved?.Info,
+                page == null && analysis != null ? ReportStorage.File : ReportStorage.History);
             SetReportStatus(page?.Rejected == true ? "报告快照与原始证据不符。已保留采样，未载入该版本的结论。" :
                 page?.Saved?.MissingContext == true ? "旧版未保留分析输入，引用无法复核。" : "");
             if (page?.Saved?.MissingContext == true) _voiceAllowed = false;
-            var analysis = page == null ? _analysisStore.Load(session.Id) : page.Saved?.Analysis;
             if (analysis is not null)
             {
                 // Re-apply the common SafetyGuard when opening legacy or
@@ -1293,6 +1294,7 @@ namespace AIGeekTuner.ViewModels
                     (long)run.Duration.TotalMilliseconds, run.RepairUsed, safe.Result,
                     run.EvidenceContextJson ?? JsonSerializer.Serialize(input), run.ProviderId, run.ProviderName);
                 ReportInfo? versionInfo = null;
+                bool temporary = false;
                 if (_store is SessionArchive && !facts.Matches(envelope))
                 {
                     AnalysisError = "结果中的引用不属于本次实际证据，已停止显示和保存。";
@@ -1317,15 +1319,13 @@ namespace AIGeekTuner.ViewModels
                         AnalysisError = "原始证据已变化或不可用，未显示本次结果。";
                         return;
                     }
-                    _voiceAllowed = false;
-                    AnalysisError = "分析结果已生成，但保存失败。导出和语音暂不可用。";
-                    _unsaved = true;
-                    NotifyExportState();
+                    temporary = true;
+                    AnalysisError = "分析结果已生成，但保存失败。当前仅供查看，无法回跳、导出或播放语音。切换版本后临时结果会丢失。";
                 }
                 if (!Current() || token.IsCancellationRequested) return;
                 LoadRecent();
                 if (versionInfo != null) SetReportOptions(facts, [versionInfo, .._versions], versionInfo);
-                else if (!_unsaved) _voiceAllowed = true;
+                else SetReportOptions(facts, _versions, null, temporary ? ReportStorage.Temporary : ReportStorage.File);
                 _displayedVoiceIdentity = _unsaved ? null : SessionAnalysisStore.ComputeAnalysisIdentity(envelope);
                 RenderAnalysis(safe.Result, run.ModelName, envelope.DurationMs, envelope.ContextJson, id, run.ProviderId);
             }
@@ -1398,7 +1398,7 @@ namespace AIGeekTuner.ViewModels
             OnPropertyChanged(nameof(FindingHeading));
             OnPropertyChanged(nameof(CanUseVoice));
             var owner = CurrentReport;
-            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence == null ? null : target =>
+            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence == null || owner == null ? null : target =>
             {
                 if (!_opening && owner == CurrentReport) ShowEvidence?.Invoke(target);
             }, _facts?.Range, DisplayedVersion);
