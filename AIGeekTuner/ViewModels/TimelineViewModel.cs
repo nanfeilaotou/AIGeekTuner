@@ -90,7 +90,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         }, () => Range != null && History?.Total > 0 && !Busy && ShowSelection != null);
         Whole = new(() => LoadRangeAsync(null));
         Zoom = new(() => LoadRangeAsync(Focused?.At ?? Selected?.Entry.Start));
-        Peak = new(() => { if (History?.Peak is { } peak) FocusAt(peak.At); });
+        Peak = new(() => { if (History?.Peak is { } peak) FocusAt(peak.At); }, () => History?.Peak != null);
         Locate = new(item => LoadRangeAsync(item.Incident.OccurredAtUtc, item.Incident.EvidenceId));
     }
 
@@ -169,7 +169,8 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     public bool HasRange => Range != null;
     public string RangeLabel => HasRange ? "选区" : "全程";
     public string Valid => History is { } h ? $"{h.Valid:N0} / {h.Total:N0}" : "—";
-    public string Sources => History is { Sources.Count: > 0 } h ? string.Join(" / ", h.Sources) : "无读数来源";
+    public string Sources => History is { Sources.Count: > 0 } h ?
+        string.Join(" / ", h.Sources.Select(TelemetrySourceStatusViewModel.SourceDisplayName)) : "无读数来源";
     public string NameOfSession => Selected == null ? "历史回溯" : IsDemo ? OfflineCase.Title(Selected.Entry.Id) :
         Selected.Entry.Scenario.Length > 0 ? Selected.Entry.Scenario : "录制调查";
     public string WindowHint => Range?.Clipped is { Length: > 0 } text ? text + " · 含首尾" : "含首尾采样";
@@ -228,10 +229,11 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     public string Missing => History?.MissingPercent is { } percent ? $"{percent:0.#}%" : "—";
     public string SourceText => History == null ? "" :
         $"{History.Valid:N0} / {History.Total:N0} 帧有效   ·   " +
-        (History.Sources.Count == 0 ? "无有效来源" : string.Join(" / ", History.Sources)) +
+        Sources +
         (History.Points.Count < History.Total ? $"   ·   图中 {History.Points.Count} 点" : "");
     public string PointText => Focused is not { } point ? "暂无读数" :
-        $"{point.At.ToLocalTime():HH:mm:ss}   ·   {(point.Value.HasValue ? Format(point.Value) : "缺测")}   {point.Source}";
+        $"{point.At.ToLocalTime():HH:mm:ss.fff}   ·   {(point.Value.HasValue ? Format(point.Value) : "缺测")}   " +
+        (point.Source.HasValue ? TelemetrySourceStatusViewModel.SourceDisplayName(point.Source.Value) : "");
     public string WindowText => History == null ? "" : AnalysisRange.Format(History.From, History.Until);
 
     public void FocusPoint(int index)
@@ -251,6 +253,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     {
         Range = range;
         History = history;
+        Peak.NotifyCanExecuteChanged();
         VisibleEvents = range == null ? Events : Events.Where(e => range.Contains(e.Incident.OccurredAtUtc))
             .Select(e => e with { Anchor = range.AnchorId == e.Incident.EvidenceId })
             .OrderByDescending(e => e.Anchor).ToArray();

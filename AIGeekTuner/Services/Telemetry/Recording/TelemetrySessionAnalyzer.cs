@@ -316,7 +316,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 TelemetryUnit.Megahertz => $"{value:0} MHz",
                 TelemetryUnit.Percent => $"{value:0.#} %",
                 TelemetryUnit.Volt => $"{value:0.###} V",
-                TelemetryUnit.Byte => $"{value / 1073741824d:0.##} GB",
+                TelemetryUnit.Byte => $"{value / 1073741824d:0.##} GiB",
                 _ => $"{value:0.###}"
             };
 

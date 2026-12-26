@@ -35,6 +35,7 @@ public sealed class HistoryChart : FrameworkElement
     private static readonly Typeface Face = new("Segoe UI, Microsoft YaHei UI");
     private readonly List<(double X, TimelineEvent Item)> _markers = [];
     private double? _dragFrom;
+    private int? _keyboardAnchor;
     private double _dragTo;
     private int _hover = -1;
     private TimelineEvent? _event;
@@ -68,6 +69,7 @@ public sealed class HistoryChart : FrameworkElement
 
     private void ResetPointer()
     {
+        _keyboardAnchor = null;
         _dragFrom = null;
         if (IsMouseCaptured) ReleaseMouseCapture();
         _hover = -1;
@@ -89,17 +91,23 @@ public sealed class HistoryChart : FrameworkElement
             return;
         }
         if (!CaptureMouse()) return;
-        var position = e.GetPosition(this);
+        BeginGesture(e.GetPosition(this));
+        e.Handled = true;
+    }
+
+    internal void BeginGesture(Point position)
+    {
+        if (Plot is not MetricHistory || WidthOfPlot <= 0 || Pair != null) return;
+        _keyboardAnchor = null;
         _dragFrom = _dragTo = Math.Clamp(position.X, Left, ActualWidth - Right);
         Preview(position);
-        e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e) => Preview(e.GetPosition(this));
 
     internal void Preview(Point position)
     {
-        if (Plot is not MetricHistory h || WidthOfPlot <= 0) return;
+        if (Plot is not MetricHistory h || WidthOfPlot <= 0 || _keyboardAnchor != null) return;
         var x = Math.Clamp(position.X, Left, ActualWidth - Right);
         var marker = position.Y <= Top + 6
             ? _markers.MinBy(m => Math.Abs(m.X - x)) : default;
@@ -128,14 +136,22 @@ public sealed class HistoryChart : FrameworkElement
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (!IsMouseCaptured || _dragFrom is not { } start) return;
-        Preview(e.GetPosition(this));
+        if (!IsMouseCaptured) return;
+        try { FinishGesture(e.GetPosition(this)); }
+        finally { ReleaseMouseCapture(); }
+        e.Handled = true;
+    }
+
+    internal void FinishGesture(Point position)
+    {
+        if (_dragFrom is not { } start) return;
+        Preview(position);
         var end = _dragTo;
         var select = Dragging;
         var incident = _event;
-        ReleaseMouseCapture();
-        if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        _dragFrom = null;
         ClearHover();
+        if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
         if (select)
         {
             var first = history.NearestFrame(TimeAt(start, history));
@@ -144,7 +160,6 @@ public sealed class HistoryChart : FrameworkElement
         }
         else if (incident != null) vm.Locate.Execute(incident);
         else vm.FocusAt(TimeAt(end, history));
-        e.Handled = true;
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
@@ -161,9 +176,25 @@ public sealed class HistoryChart : FrameworkElement
         if (e.Key == Key.Escape)
         {
             if (IsMouseCaptured) ReleaseMouseCapture();
+            else if (_keyboardAnchor != null) { _keyboardAnchor = null; DrawCursor(); }
             else if (Pair != null) SetCurrentValue(IndexProperty, -1);
             else if (DataContext is TimelineViewModel viewModel) viewModel.Whole.Execute(null);
             e.Handled = true;
+            return;
+        }
+        if (IsMouseCaptured) return;
+        if (Pair == null && e.Key is Key.Space or Key.Enter && DataContext is TimelineViewModel current &&
+            Index >= 0 && Index < history.Frames.Count)
+        {
+            e.Handled = true;
+            if (e.IsRepeat) return;
+            if (_keyboardAnchor is { } first)
+            {
+                _keyboardAnchor = null;
+                _ = current.SelectSpanAsync(history.Frames[first].At, history.Frames[Index].At);
+            }
+            else _keyboardAnchor = Index;
+            DrawCursor();
             return;
         }
         var index = e.Key switch
@@ -181,6 +212,7 @@ public sealed class HistoryChart : FrameworkElement
     protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnIsKeyboardFocusedChanged(e);
+        if (!IsKeyboardFocused) _keyboardAnchor = null;
         DrawCursor();
     }
 
@@ -347,7 +379,14 @@ public sealed class HistoryChart : FrameworkElement
         var ink = (Brush)GetValue(InkProperty);
         if (IsKeyboardFocused)
             dc.DrawRoundedRectangle(null, new Pen(ColorOf("Focus"), 1.3), new Rect(1, 1, ActualWidth - 2, ActualHeight - 2), 6, 6);
-        if (Dragging && _dragFrom is { } start)
+        if (_keyboardAnchor is { } key && key < h.Frames.Count && Index >= 0 && Index < h.Frames.Count)
+        {
+            var a = X(h, h.Frames[key].At);
+            var b = X(h, h.Frames[Index].At);
+            dc.DrawRectangle(ColorOf("ChartFill"), new Pen(ink, 1),
+                new Rect(Math.Min(a, b), Top, Math.Max(1, Math.Abs(a - b)), HeightOfPlot));
+        }
+        else if (Dragging && _dragFrom is { } start)
         {
             dc.DrawRectangle(ColorOf("ChartFill"), new Pen(ink, 1),
                 new Rect(Math.Min(start, _dragTo), Top, Math.Abs(start - _dragTo), HeightOfPlot));
@@ -370,9 +409,10 @@ public sealed class HistoryChart : FrameworkElement
             if (previewing) dc.DrawLine(edge, new(Left, Y(value)), new(Left + WidthOfPlot, Y(value)));
             dc.DrawEllipse(ink, new Pen(ColorOf("CardBackground"), 2), new(x, Y(value)), 5, 5);
         }
-        if (!previewing && Pair == null) return;
+        if (!previewing && Pair == null && _keyboardAnchor == null) return;
         var label = point.Value.HasValue
-            ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " + point.Source
+            ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " +
+              (point.Source.HasValue ? TelemetrySourceStatusViewModel.SourceDisplayName(point.Source.Value) : "来源未知")
             : "缺测   ·   来源未知";
         var first = $"{point.At.ToLocalTime():HH:mm:ss.fff}     预览";
         if (Pair is { } pair)
@@ -396,10 +436,10 @@ public sealed class HistoryChart : FrameworkElement
             first = $"{_event.Time}     点击定位";
             label = _event.Title;
         }
-        if (Dragging && _dragFrom.HasValue)
+        if (Dragging || _keyboardAnchor != null)
         {
-            first = "松开确认选区";
-            var anchor = h.Frames[h.NearestFrame(TimeAt(_dragFrom.Value, h))].At;
+            first = _keyboardAnchor != null ? "空格确认   ·   Esc 取消" : "松开确认选区";
+            var anchor = h.Frames[_keyboardAnchor ?? h.NearestFrame(TimeAt(_dragFrom!.Value, h))].At;
             var (a, b) = anchor < point.At ? (anchor, point.At) : (point.At, anchor);
             label = $"{a.ToLocalTime():HH:mm:ss.fff} – {b.ToLocalTime():HH:mm:ss.fff}";
         }

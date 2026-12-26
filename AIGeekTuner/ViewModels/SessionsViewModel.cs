@@ -1496,26 +1496,7 @@ namespace AIGeekTuner.ViewModels
             _ => TelemetryUnit.None,
         };
 
-        internal static string MetricLabel(string metricKey) => metricKey switch
-        {
-            "cpu.package.temperature" => "温度",
-            "cpu.package.power" => "Package Power",
-            "cpu.total.utilization" => "使用率",
-            "cpu.clock" => "时钟频率",
-            "cpu.throttling" => "降频占比",
-            "gpu.core.temperature" => "温度",
-            "gpu.hotspot.temperature" => "热点温度",
-            "gpu.memory.temperature" => "显存温度",
-            "gpu.board.power" => "功耗",
-            "gpu.core.utilization" => "使用率",
-            "gpu.core.clock" => "核心频率",
-            "gpu.memory.used" => "已用显存",
-            "memory.used" => "已用内存",
-            "memory.utilization" => "使用率",
-            "memory.clock" => "内存频率",
-            "storage.temperature" => "温度",
-            _ => metricKey,
-        };
+        internal static string MetricLabel(string metricKey) => TelemetryMetricCatalog.ShortLabel(metricKey);
 
         private static string FormatDuration(TimeSpan duration)
             => (int)duration.TotalHours > 0

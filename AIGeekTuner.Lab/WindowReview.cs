@@ -149,7 +149,23 @@ internal static class WindowReview
         plot.Preview(new Point(62, 50));
         if (plot.HoverIndex != 0 || index != vm.PointIndex) throw new InvalidOperationException("首帧预览不准确。");
         await Capture("hover-left");
-        await vm.Locate.ExecuteAsync(vm.Events.Single());
+        Point At(int second, double y = 60) => new(62 + second * (plot.ActualWidth - 76) / 360, y);
+        plot.BeginGesture(At(244));
+        plot.FinishGesture(At(244));
+        if (vm.PointIndex != 244 || vm.Focused?.Value != 0 || vm.History.Total != 361)
+            throw new InvalidOperationException("单击固定位置错误。");
+        plot.BeginGesture(At(215));
+        plot.Preview(At(210));
+        if (vm.Range != null || vm.History.Total != 361) throw new InvalidOperationException("拖动预览提前提交。");
+        plot.FinishGesture(At(210));
+        await Until(() => !vm.Busy && vm.History?.Total == 6);
+        if (vm.History.Valid != 0 || vm.History.P95 != null) throw new InvalidOperationException("全空窗口读数被补零。");
+        await Capture("missing-only");
+        await vm.Whole.ExecuteAsync();
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        plot.BeginGesture(At(213, 19));
+        plot.FinishGesture(At(213, 19));
+        await Until(() => !vm.Busy && vm.History?.Total == 61);
         if (vm.History?.Total != 61 || vm.Focused?.Value != null || vm.Focused is null)
             throw new InvalidOperationException("缺测时间定位错误。");
         ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -174,6 +190,23 @@ internal static class WindowReview
         chart.RaiseEvent(right);
         if (!right.Handled || vm.PointIndex != before + 1)
             throw new InvalidOperationException("键盘逐帧查看失败。");
+        void Press(System.Windows.Input.Key key)
+        {
+            var gesture = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(chart), 0, key) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            chart.RaiseEvent(gesture);
+            if (!gesture.Handled) throw new InvalidOperationException("图表键未处理。");
+        }
+        Press(System.Windows.Input.Key.Space);
+        Press(System.Windows.Input.Key.Left);
+        Press(System.Windows.Input.Key.Escape);
+        if (vm.Busy || vm.History?.Total != 61) throw new InvalidOperationException("取消预览时意外更改已确认范围。");
+        Press(System.Windows.Input.Key.Space);
+        Press(System.Windows.Input.Key.Right);
+        Press(System.Windows.Input.Key.Right);
+        Press(System.Windows.Input.Key.Enter);
+        await Until(() => !vm.Busy && vm.History?.Total == 3);
+        if (vm.History.Valid != 0) throw new InvalidOperationException("键盘选区未保留缺口。");
         await vm.SelectSpanAsync(OfflineCase.Start.AddSeconds(222), OfflineCase.Start.AddSeconds(202));
         if (vm.History?.Total != 21 || vm.History.Valid != 15)
             throw new InvalidOperationException("窗口统计与原始帧不一致。");

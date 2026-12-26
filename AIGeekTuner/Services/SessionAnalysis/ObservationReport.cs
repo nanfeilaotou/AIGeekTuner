@@ -58,8 +58,10 @@ internal sealed class ObservationReport : ISessionAnalysisService
         {
             var unit = Enum.TryParse<TelemetryUnit>(s.Unit, out var u) ? u : TelemetryUnit.None;
             string F(double value) => TelemetrySessionAnalyzer.FormatValue(value, unit);
+            var label = TelemetryMetricCatalog.ShortLabel(s.MetricKey);
+            var series = selected == null ? $"{s.DeviceKey} · {label}" : label;
             findings.Add(new($"{s.Samples} / {frames} 帧有效", SessionFindingCategory.DataQuality, "范围统计",
-                $"{s.MetricKey}   平均 {F(s.Avg)}，峰值 {F(s.Max)}，P95 {F(s.P95)}。", [s.EvidenceId]));
+                $"{series}   平均 {F(s.Avg)}，峰值 {F(s.Max)}，P95 {F(s.P95)}。", [s.EvidenceId]));
         }
         var headline = selected != null
             ? stats.Count == 0 ? $"{frames} 个采样时刻都没有该指标的读数。均值、峰值和 P95 未知。"

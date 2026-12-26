@@ -209,21 +209,32 @@
                                     </StackPanel>
                                     <StackPanel>
                                         <TextBlock Text="缺测率" Style="{StaticResource Hint}"/>
-                                        <TextBlock Text="{Binding Missing}" Style="{StaticResource Value}" Foreground="{DynamicResource WarningBrush}"/>
+                                        <TextBlock Text="{Binding Missing}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Value}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Summary.HasGap}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </UniformGrid>
                             </Border>
                             <TextBlock Grid.Row="2" HorizontalAlignment="Center" Style="{StaticResource Hint}" Text="没有有效传感器读数，仍可检查下方系统事件。"
                                        Visibility="{Binding NoMetrics, Converter={StaticResource VisibleWhenTrue}}"/>
                             <controls:HistoryChart x:Name="Chart" Grid.Row="2" Plot="{Binding History}" Index="{Binding PointIndex}"
-                                AutomationProperties.Name="{Binding PointText}" AutomationProperties.HelpText="方向键逐帧查看，Home 和 End 定位首尾，Esc 返回全程。"/>
+                                AutomationProperties.Name="{Binding PointText}" AutomationProperties.HelpText="用方向键逐帧查看，Home 和 End 定位首尾。空格标记起点和终点，Esc 取消选择或返回全程。"/>
                             <DockPanel Grid.Row="3" Margin="0,4,0,0" Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button Content="定位峰值" Command="{Binding Peak}" Style="{StaticResource QuietButtonStyle}"/>
                                     <Button Content="前后 30 秒" Command="{Binding Zoom}" Style="{StaticResource QuietButtonStyle}"/>
                                     <Button Content="恢复全程" Command="{Binding Whole}" Style="{StaticResource QuietButtonStyle}" ToolTip="Esc"/>
                                 </StackPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="{Binding CursorLabel}" Style="{StaticResource Hint}" Margin="0,0,10,0"/>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding CursorLabel}" Style="{StaticResource Hint}" Margin="0,0,10,0"
+                                           ToolTip="单击固定，拖动选区。键盘用方向键移动，按两次空格确定区间，Esc 取消或复位。"/>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0">
                                     <Border Style="{StaticResource ScopePill}" Background="{DynamicResource GapBrush}" Width="10" Height="10" Padding="0" CornerRadius="2"/>
                                     <TextBlock Text="缺测" Style="{StaticResource Hint}" Margin="5,0,14,0"/>
@@ -294,7 +305,7 @@
                                 <StackPanel Visibility="{Binding Summary.ShowNotes, Converter={StaticResource VisibleWhenTrue}}">
                                     <TextBlock Text="{Binding Summary.Notes}" Margin="0,9,0,0" TextWrapping="Wrap" LineHeight="21"
                                                Foreground="{DynamicResource SecondaryTextBrush}"/>
-                                    <TextBlock Text="在图上选择事件，或拖动选区以核对局部统计。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
+                                    <TextBlock Text="单击固定读数，拖动选时段。方向键逐帧，空格标记两端。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
                                 </StackPanel>
                                 <StackPanel Visibility="{Binding Summary.HasBreakdown, Converter={StaticResource VisibleWhenTrue}}">
                                     <UniformGrid Columns="5" Margin="0,7,0,0">
