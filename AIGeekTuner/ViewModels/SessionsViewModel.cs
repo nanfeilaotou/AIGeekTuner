@@ -602,11 +602,7 @@ namespace AIGeekTuner.ViewModels
                     return _voiceFailureText ?? "语音预生成失败，播放时会重试";
                 }
 
-                var analysisIdentity = CurrentDetailSessionId is null
-                    ? null
-                    : _analysisStore.TryGetAnalysisIdentity(CurrentDetailSessionId);
-                if (analysisIdentity is not null
-                    && CurrentDetailSessionId is { } detailSessionId
+                if (_displayedVoiceIdentity is { } analysisIdentity && CurrentDetailSessionId is { } detailSessionId
                     && _analysisStore.HasCachedVoice(detailSessionId, analysisIdentity))
                 {
                     return "语音已生成 · 播放将直接使用缓存";
@@ -663,6 +659,8 @@ namespace AIGeekTuner.ViewModels
         /// </summary>
         public void OnPageEntered()
         {
+            OnPropertyChanged(nameof(CanUseVoice));
+            PlaySpokenSummaryCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(IntervalHint));
             SyncFromRecorder();
             if (IsRecording)
@@ -722,6 +720,7 @@ namespace AIGeekTuner.ViewModels
                     }
                 }
 
+                _displayedVoiceIdentity = SessionAnalysisStore.ComputeAnalysisIdentity(analysis);
                 RenderAnalysis(
                     analysis.Result,
                     analysis.ModelName,
@@ -1092,6 +1091,7 @@ namespace AIGeekTuner.ViewModels
         /// <summary>切换会话时清空上一会话的 AI 展示状态（Gate 0.3）。</summary>
         private void ResetAnalysisState()
         {
+            _displayedVoiceIdentity = null;
             HasAnalysis = false;
             AssessmentBadge = string.Empty;
             ConfidenceText = string.Empty;
@@ -1325,6 +1325,7 @@ namespace AIGeekTuner.ViewModels
                 LoadRecent();
                 if (versionInfo != null) SetReportOptions(facts, [versionInfo, .._versions], versionInfo);
                 else if (!_unsaved) _voiceAllowed = true;
+                _displayedVoiceIdentity = _unsaved ? null : SessionAnalysisStore.ComputeAnalysisIdentity(envelope);
                 RenderAnalysis(safe.Result, run.ModelName, envelope.DurationMs, envelope.ContextJson, id, run.ProviderId);
             }
             catch (QueueCancelledException cancelled)
@@ -1432,7 +1433,7 @@ namespace AIGeekTuner.ViewModels
             RefreshIncidentAiMarkers(contextJson);
 
             // V2-M4.5D：分析完成 → 自动预生成语音并按会话缓存（命中缓存则跳过）。
-            if (CanUseVoice) StartVoiceGenerationIfMissing();
+            BeginVoice(play: false);
         }
 
         /// <summary>
@@ -1463,294 +1464,6 @@ namespace AIGeekTuner.ViewModels
 
             return evidenceId;
         }
-
-        /// <summary>
-        /// M4.5E.2 Gate J：播放绑定发起时的目标会话。缓存命中直接播；
-        /// 用户中途切走时完成回调不污染当前 Detail、也不在别的会话页上突然出声。
-        /// </summary>
-        public void PlaySpokenSummary()
-        {
-            var sessionId = CurrentDetailSessionId;
-            if (!CanUseVoice || _opening || VoiceState is VoicePlaybackState.Generating or VoicePlaybackState.Playing
-                || string.IsNullOrWhiteSpace(SpokenSummary)
-                || sessionId is null)
-            {
-                return;
-            }
-
-            var text = SpokenSummary;
-            var configuration = _voiceSnapshot();
-            var operationVersion = Interlocked.Read(ref _sessionOperationVersion);
-            _activeVoiceSessionId = sessionId;
-            _voiceFailureText = null;
-            VoiceState = VoicePlaybackState.Generating;
-            var cancellation = new CancellationTokenSource();
-            var previousCancellation = Interlocked.Exchange(
-                ref _voiceCancellation, cancellation);
-            previousCancellation?.Cancel();
-            previousCancellation?.Dispose();
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    // V2-M4.5D：会话级 voice.wav 缓存命中 → 不再重复调用 GPT-SoVITS
-                    //（M4.5E.2 Gate K-14：损坏/空文件按未命中处理，自动重新合成）。
-                     var analysisIdentity = _analysisStore.TryGetAnalysisIdentity(sessionId);
-                     byte[]? wav = analysisIdentity is null
-                         ? null
-                         : _analysisStore.TryLoadVoiceWav(sessionId, analysisIdentity);
-                    if (wav is null)
-                    {
-                        var result = await _voiceService.SynthesizeAsync(text, configuration, cancellation.Token);
-                        if (!result.Succeeded || result.WavBytes is null)
-                        {
-                            if (CurrentDetailSessionId == sessionId)
-                            {
-                                ReportVoiceFailureOnTarget(sessionId, result.ErrorMessage ?? "语音合成失败。");
-                            }
-
-                            FinishVoiceOperation(sessionId, failed: true, failureText: "语音播放失败");
-                            return;
-                        }
-
-                        wav = result.WavBytes;
-                        cancellation.Token.ThrowIfCancellationRequested();
-                        if (analysisIdentity is null
-                            || operationVersion != Interlocked.Read(ref _sessionOperationVersion)
-                            || CurrentDetailSessionId != sessionId
-                            || !_store.Exists(sessionId)
-                            || !string.Equals(
-                                _analysisStore.TryGetAnalysisIdentity(sessionId),
-                                analysisIdentity,
-                                StringComparison.Ordinal))
-                        {
-                            return;
-                        }
-
-                        if (!_analysisStore.TrySaveVoiceWav(sessionId, wav, analysisIdentity))
-                        {
-                            return;
-                        }
-                    }
-
-                    // Gate J：只有用户仍停留在发起会话上才真正出声。
-                    // M4.5E.3 Gate E：VoiceState 必须经捕获的 UI 上下文变更——后台线程直接
-                    // set_VoiceState 会同步触发 CanExecuteChanged（VerifyAccess 异常），
-                    // 且发生在 PlayWav 之前 → 无声无报错（E.2 播放回归根因）。
-                    if (CurrentDetailSessionId == sessionId)
-                    {
-                        RunOnUiThread(() => VoiceState = VoicePlaybackState.Playing);
-                        _wavPlayback.PlayWav(wav);
-                    }
-
-                    FinishVoiceOperation(sessionId, failed: false);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Navigation, deletion, or a newer request superseded this
-                    // operation; do not surface it as a synthesis failure.
-                }
-                catch (Exception exception)
-                {
-                    Services.Diagnostics.ExceptionLogWriter.Write(exception, "Sessions voice playback");
-                    if (CurrentDetailSessionId == sessionId)
-                    {
-                        ReportVoiceFailureOnTarget(sessionId, exception.Message);
-                    }
-
-                    FinishVoiceOperation(sessionId, failed: true, failureText: "语音播放失败");
-                }
-                finally
-                {
-                    if (ReferenceEquals(_voiceCancellation, cancellation))
-                    {
-                        _voiceCancellation = null;
-                    }
-
-                    cancellation.Dispose();
-                }
-            });
-        }
-
-        /// <summary>
-        /// M4.5E.2 Gate J：语音预生成绑定发起时的目标会话（只对可见会话发起）；
-        /// 完成回调只影响目标会话的显示——用户已切走时绝不污染当前 Detail。
-        /// </summary>
-        private void StartVoiceGenerationIfMissing()
-        {
-            var sessionId = CurrentDetailSessionId;
-            if (string.IsNullOrWhiteSpace(SpokenSummary)
-                || VoiceState is VoicePlaybackState.Generating or VoicePlaybackState.Playing
-                || sessionId is null
-                || (_analysisStore.TryGetAnalysisIdentity(sessionId) is { } existingIdentity
-                    && _analysisStore.HasCachedVoice(sessionId, existingIdentity)))
-            {
-                return;
-            }
-
-            var text = SpokenSummary;
-            var configuration = _voiceSnapshot();
-            var operationVersion = Interlocked.Read(ref _sessionOperationVersion);
-            var analysisIdentity = _analysisStore.TryGetAnalysisIdentity(sessionId);
-            if (analysisIdentity is null)
-            {
-                return;
-            }
-            if (string.IsNullOrWhiteSpace(configuration.Endpoint))
-            {
-                return;
-            }
-
-            _activeVoiceSessionId = sessionId;
-            VoiceState = VoicePlaybackState.Generating;
-            var cancellation = new CancellationTokenSource();
-            var previousCancellation = Interlocked.Exchange(
-                ref _voiceCancellation, cancellation);
-            previousCancellation?.Cancel();
-            previousCancellation?.Dispose();
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var result = await _voiceService.SynthesizeAsync(text, configuration, cancellation.Token);
-                    if (!result.Succeeded || result.WavBytes is null)
-                    {
-                        FinishVoiceOperation(
-                            sessionId, failed: true, failureText: "语音预生成失败，播放时会重试");
-                        return;
-                    }
-
-                    // Gate G：缓存先落盘（磁盘是事实源），再结束操作状态——
-                    // 完成后 VoiceStateText 按缓存事实自动显示“已生成”。
-                    cancellation.Token.ThrowIfCancellationRequested();
-                    if (operationVersion != Interlocked.Read(ref _sessionOperationVersion)
-                        || CurrentDetailSessionId != sessionId
-                        || !_store.Exists(sessionId)
-                        || !string.Equals(
-                            _analysisStore.TryGetAnalysisIdentity(sessionId),
-                            analysisIdentity,
-                            StringComparison.Ordinal))
-                    {
-                        return;
-                    }
-
-                    if (!_analysisStore.TrySaveVoiceWav(sessionId, result.WavBytes, analysisIdentity))
-                    {
-                        return;
-                    }
-                    FinishVoiceOperation(sessionId, failed: false);
-                }
-                catch (OperationCanceledException)
-                {
-                    // Navigation, deletion, or a newer request superseded this operation.
-                }
-                catch (Exception exception)
-                {
-                    Services.Diagnostics.ExceptionLogWriter.Write(exception, "Sessions voice pregenerate");
-                    FinishVoiceOperation(
-                        sessionId, failed: true, failureText: "语音预生成失败，播放时会重试");
-                }
-                finally
-                {
-                    if (ReferenceEquals(_voiceCancellation, cancellation))
-                    {
-                        _voiceCancellation = null;
-                    }
-
-                    cancellation.Dispose();
-                }
-            });
-        }
-
-        private void CancelVoiceOperation()
-        {
-            try
-            {
-                _voiceCancellation?.Cancel();
-            }
-            catch (ObjectDisposedException)
-            {
-                // Completion and navigation may race; cancellation is best effort.
-            }
-        }
-
-        /// <summary>
-        /// M4.5E.3 Gate E：后台语音线程的唯一 UI 状态回写通道。使用构造时捕获的
-        /// SynchronizationContext；无捕获上下文或已在同一上下文 → 内联执行
-        /// （单元测试 / 无 WPF 宿主）。绝不依赖 Application.Current。
-        /// </summary>
-        private void RunOnUiThread(Action action)
-        {
-            var context = _uiSynchronizationContext;
-            if (context is null || Environment.CurrentManagedThreadId == _uiThreadId)
-            {
-                action();
-                return;
-            }
-
-            context.Post(static state =>
-            {
-                try
-                {
-                    ((Action)state!).Invoke();
-                }
-                catch (Exception exception)
-                {
-                    // Post 回调逃逸异常会变成 UI 线程未处理异常——留痕即可。
-                    Services.Diagnostics.ExceptionLogWriter.Write(exception, "Sessions voice UI state");
-                }
-            }, action);
-        }
-
-        /// <summary>
-        /// M4.5E.3 Gate F：失败只对仍在目标会话上的用户可见——ErrorText 承载技术细节，
-        /// 简短用户文案由 VoiceStateText（_voiceFailureText）呈现。
-        /// </summary>
-        private void ReportVoiceFailureOnTarget(string sessionId, string technicalMessage)
-        {
-            RunOnUiThread(() =>
-            {
-                if (CurrentDetailSessionId == sessionId)
-                {
-                    ErrorText = technicalMessage;
-                    HasError = true;
-                }
-            });
-        }
-
-        /// <summary>
-        /// 结束一次语音操作：清除 per-session 忙标记；失败只对仍在目标会话上的用户可见。
-        /// M4.5E.3 Gate E：本方法从后台语音线程调用，所有状态变更经 RunOnUiThread 回到
-        /// UI 上下文——后台线程直接 set_VoiceState 会同步触发 CanExecuteChanged 的
-        /// VerifyAccess 异常（真机日志实锤的播放无声回归根因，禁止改回）。
-        /// </summary>
-        private void FinishVoiceOperation(string sessionId, bool failed, string? failureText = null)
-        {
-            RunOnUiThread(() =>
-            {
-                _activeVoiceSessionId = null;
-                if (CurrentDetailSessionId == sessionId)
-                {
-                    if (failed)
-                    {
-                        _voiceFailureText = failureText ?? "语音预生成失败，播放时会重试";
-                        VoiceState = VoicePlaybackState.Error;
-                    }
-                    else
-                    {
-                        _voiceFailureText = null;
-                        VoiceState = VoicePlaybackState.Idle;
-                    }
-                }
-                else
-                {
-                    // 用户在其它会话上：全局操作状态归位，但当前 Detail 的显示不被触碰。
-                    _voiceFailureText = null;
-                    VoiceState = VoicePlaybackState.Idle;
-                }
-            });
-        }
-
 
         private void SyncFromRecorder()
         {

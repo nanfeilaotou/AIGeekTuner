@@ -212,7 +212,7 @@ namespace AIGeekTuner.Tests.ViewModels
         public async Task AnalyzeSuccess_AutoGeneratesVoiceWav_PlayReusesCache()
         {
             var settings = new FakeSettingsService();
-            settings.Current = new ApplicationSettings { RecordingIntervalMs = 200 };
+            settings.Current = new ApplicationSettings { RecordingIntervalMs = 200, Voice = new VoiceSettings { Enabled = true } };
             var store = new TelemetrySessionStore(_temp.FullPath);
             var analysisStore = new SessionAnalysisStore(_temp.FullPath);
             var voice = new CountingVoiceService();

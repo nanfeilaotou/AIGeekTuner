@@ -328,10 +328,11 @@ namespace AIGeekTuner.Tests.ViewModels
             int intervalMs = 200,
             string voiceEndpoint = "http://localhost:9880",
             IVoiceSynthesisService? voice = null,
-            IWavPlaybackService? playback = null)
+            IWavPlaybackService? playback = null, bool enableVoice = true)
         {
             var settings = new FakeSettingsService();
-            settings.Current = new ApplicationSettings { RecordingIntervalMs = intervalMs };
+            settings.Current = new ApplicationSettings { RecordingIntervalMs = intervalMs,
+                Voice = new VoiceSettings { Enabled = enableVoice } };
             var store = new TelemetrySessionStore(_temp.FullPath);
             var recorder = new TelemetryRecordingService(new EmptyHub(), store);
             var viewModel = new SessionsViewModel(
@@ -1326,6 +1327,42 @@ namespace AIGeekTuner.Tests.ViewModels
         }
 
         /// <summary>Gate I(1)+(2)：冷启动缓存 WAV → 播放后端收到与磁盘逐字节一致的 bytes，零合成调用。</summary>
+        [Fact]
+        public async Task DisabledVoice_NeverContactsEndpointEvenWhenItWasPreviouslyConfigured()
+        {
+            var store = new TelemetrySessionStore(_temp.FullPath);
+            var analysis = MakeAnalyzedSession(store, "voice-disabled");
+            var voice = new RecordingVoiceService();
+            var playback = new RecordingWavPlayback();
+            var (vm, _) = Create(voice: voice, playback: playback, enableVoice: false);
+            OpenDetail(vm, "voice-disabled");
+            vm.PlaySpokenSummary();
+            await Task.Delay(100);
+            Assert.Equal(0, voice.Calls);
+            Assert.Equal(0, playback.Calls);
+            Assert.False(vm.CanUseVoice);
+            Assert.False(analysis.VoiceWavExists("voice-disabled"));
+        }
+
+        [Fact]
+        public async Task Playback_CannotUseACacheCommittedForANewerReportAfterOpening()
+        {
+            var store = new TelemetrySessionStore(_temp.FullPath);
+            var analysis = MakeAnalyzedSession(store, "voice-old");
+            var voice = new RecordingVoiceService();
+            var playback = new RecordingWavPlayback();
+            var (vm, _) = Create(voiceEndpoint: "", voice: voice, playback: playback);
+            OpenDetail(vm, "voice-old");
+            var before = analysis.Load("voice-old")!;
+            analysis.Save(before with { Result = before.Result with { SpokenSummary = "外部更新的摘要" } });
+            analysis.SaveVoiceWav("voice-old", TestWav.Create());
+            vm.PlaySpokenSummary();
+            await WaitUntilAsync(() => !vm.IsCurrentDetailVoiceBusy);
+            Assert.Equal(0, playback.Calls);
+            Assert.Equal(0, voice.Calls);
+            Assert.DoesNotContain("直接使用缓存", vm.VoiceStateText);
+        }
+
         [Fact]
         public async Task Play_CachedWav_ColdStart_BackendReceivesExactDiskBytes_ZeroSynthesis()
         {

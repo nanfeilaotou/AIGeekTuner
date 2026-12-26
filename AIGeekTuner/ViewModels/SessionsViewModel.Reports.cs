@@ -26,7 +26,7 @@ public sealed partial class SessionsViewModel
     public AsyncRelayCommand SaveObservations { get; }
     public RelayCommand LocateReport { get; }
     public bool HasRange => _facts?.Range != null;
-    public bool CanUseVoice => !IsOfflineExample && _voiceAllowed;
+    public bool CanUseVoice => _settingsService.Current.Voice.Enabled && !IsOfflineExample && _voiceAllowed;
     public bool OpeningReport => _opening;
     public bool HasOptions => ReportOptions.Count > 1;
     public bool ShowObservationAction => !IsOfflineExample || UseQueue;
