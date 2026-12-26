@@ -22,6 +22,7 @@ public partial class TimelinePage : Page
         if (target != null)
         {
             Requested = null;
+            ReturnToReport.Visibility = target.FromReport ? Visibility.Visible : Visibility.Collapsed;
             await vm.OpenTargetAsync(target);
         }
         else if (StartWithDemo)
@@ -43,6 +44,9 @@ public partial class TimelinePage : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs args) =>
         (DataContext as TimelineViewModel)?.Deactivate();
+
+    private void GoBack(object sender, RoutedEventArgs args) =>
+        (DataContext as TimelineViewModel)?.ReturnToReport?.Invoke();
 
     private void ToggleLibrary(object sender, RoutedEventArgs args)
     {

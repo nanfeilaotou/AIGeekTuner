@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using AIGeekTuner.ViewModels;
+using AIGeekTuner.Services.Storage.Timeline;
 
 namespace AIGeekTuner.Views
 {
@@ -10,6 +11,7 @@ namespace AIGeekTuner.Views
         private readonly DispatcherTimer _uiTimer;
 
         internal string? RequestedId { get; set; }
+        internal ReportRequest? RequestedReport { get; set; }
 
         public SessionsPage()
         {
@@ -37,7 +39,13 @@ namespace AIGeekTuner.Views
                 if (DataContext is SessionsViewModel enteredViewModel)
                 {
                     enteredViewModel.OnPageEntered();
-                    if (RequestedId is { } id)
+                    if (RequestedReport is { } request)
+                    {
+                        RequestedReport = null;
+                        await enteredViewModel.OpenReportAsync(request);
+                        if (IsLoaded) ContentScroll.ScrollToTop();
+                    }
+                    else if (RequestedId is { } id)
                     {
                         RequestedId = null;
                         await enteredViewModel.OpenArchivedAsync(id);

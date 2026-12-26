@@ -45,8 +45,8 @@ function Invoke-DesktopButton([string]$Name) {
     Start-Sleep -Milliseconds 250
 }
 
-try {
-    $app = Start-Process -FilePath $target.FullName -WorkingDirectory $target.DirectoryName -ArgumentList '--demo' `
+function Open-DemoWindow {
+    $script:app = Start-Process -FilePath $target.FullName -WorkingDirectory $target.DirectoryName -ArgumentList '--demo' `
         -Environment @{ AIGEEKTUNER_DATA_DIR = $temp.FullName; AIGEEKTUNER_SERVICE_TOKEN = $null; AIGEEKTUNER_SERVICE_PORT = $null } -PassThru
     $handle = Wait-DesktopCondition {
         $app.Refresh()
@@ -54,6 +54,12 @@ try {
     } '主窗口'
     $window = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     if ($window.Current.ProcessId -ne $app.Id) { throw '主窗口不属于本次进程。' }
+    $script:window = $window
+    $script:handle = $handle
+}
+
+try {
+    Open-DemoWindow
     $dpi = [WindowProbe]::GetDpiForWindow($handle)
     $screens = [WindowProbe]::GetSystemMetrics(80)
     $perMonitor = [WindowProbe]::AreDpiAwarenessContextsEqual(
@@ -63,6 +69,29 @@ try {
     Invoke-DesktopButton '查看整段报告'
     Invoke-DesktopButton '回放离线分析'
     $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '核对分析结果'
+    $time = ([DateTimeOffset]::Parse('2026-05-18T12:43:33Z')).ToLocalTime().ToString('HH:mm:ss')
+    Invoke-DesktopButton "Display 4101 · $time"
+    Invoke-DesktopButton '分析当前选区'
+    Invoke-DesktopButton '生成统计报告'
+    $null = Wait-DesktopCondition { Find-DesktopElement '55 / 61 帧有效' } '核对事件附近有效覆盖'
+    Invoke-DesktopButton '在曲线核对'
+    Invoke-DesktopButton '恢复全程'
+    Invoke-DesktopButton '查看零值'
+    Invoke-DesktopButton '前后 30 秒'
+    Invoke-DesktopButton '分析当前选区'
+    Invoke-DesktopButton '生成统计报告'
+    $null = Wait-DesktopCondition { Find-DesktopElement '59 / 61 帧有效' } '核对零值选区'
+    Invoke-DesktopButton '关闭'
+    if (-not $app.WaitForExit(15000) -or $app.ExitCode) { throw '重开前退出失败。' }
+    $app.Dispose()
+    $app = $null
+    Open-DemoWindow
+    Invoke-DesktopButton '定位事件'
+    Invoke-DesktopButton '分析当前选区'
+    $null = Wait-DesktopCondition { Find-DesktopElement '55 / 61 帧有效' } '重启还原选区'
+    Invoke-DesktopButton '在曲线核对'
+    Invoke-DesktopButton '查看整段报告'
+    $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '重启还原整段'
     if ($CheckSql) {
         $interpreter = Join-Path $PSScriptRoot '../backend/.venv/Scripts/python.exe'
         $prior = $env:AIGEEKTUNER_DATA_DIR
@@ -72,7 +101,11 @@ try {
             if ($LASTEXITCODE -or $example.full.valid -ne 355 -or $example.around_event.frames -ne 61 -or
                 $example.citations.Count -ne 4 -or $example.around_event.missing_pct -ne 9.8 -or
                 $example.before.valid -ne 27 -or $example.after.valid -ne 28 -or
-                $example.before.average -ne 82.6 -or $example.after.average -ne 5.5) {
+                $example.before.average -ne 82.6 -or $example.after.average -ne 5.5 -or
+                $example.before.p95 -ne 98 -or $example.after.p95 -ne 7 -or
+                $example.at.frames -ne 1 -or $example.at.valid -ne 0 -or $example.full.zeroes -ne 1 -or
+                $example.reports.Count -ne 3 -or $example.reports[0].incident_count -ne 0 -or
+                $example.reports[1].incident_count -ne 1 -or $example.reports[2].scope -ne 'whole') {
                 throw '演示库与界面预期不符。'
             }
             $example | ConvertTo-Json -Depth 4

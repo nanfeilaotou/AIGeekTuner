@@ -9,13 +9,43 @@ namespace AIGeekTuner.Services.Storage.Timeline;
 
 internal sealed record ReportRequest(string Id, AnalysisRange? Range = null, long? Revision = null);
 internal sealed record ReportInfo(long Revision, DateTimeOffset Analyzed, AnalysisRange? Range, string? Snapshot);
-internal sealed record SavedReport(ReportInfo Info, SessionAnalysisEnvelope Analysis);
+internal sealed record SavedReport(ReportInfo Info, SessionAnalysisEnvelope Analysis)
+{
+    // 早期只有结果、未封存请求的整段报告可读，但不能从当前录制反推当时提交过哪些引用。
+    public bool MissingContext => Info.Range == null &&
+        (string.IsNullOrWhiteSpace(Analysis.ContextJson) || Analysis.ContextJson.Trim() == "{}");
+}
+internal sealed record ReportPage(ReportFacts Facts, IReadOnlyList<ReportInfo> Versions, SavedReport? Saved,
+    bool Rejected);
 
 internal sealed partial class SessionDatabase
 {
     // 旧调用方始终指向最近的整段分析，绝不能让选区覆盖原语音或默认导出。
     public SessionAnalysisEnvelope? LoadAnalysis(string id) => ReadReport(id)?.Analysis;
     public void SaveAnalysis(SessionAnalysisEnvelope envelope) => AppendReport(envelope, null);
+
+    public ReportPage OpenReport(ReportRequest request, bool includeSamples = false, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var id = request.Id;
+        if (request.Range != null && request.Range.Id != id) throw new InvalidDataException("范围归属错误。");
+        var versions = Reports(id);
+        var selected = request.Revision is { } revision
+            ? versions.SingleOrDefault(v => v.Revision == revision)
+            : versions.FirstOrDefault(v => v.Range == request.Range);
+        if (request.Revision != null && (selected == null || selected.Range != request.Range))
+            throw new InvalidDataException("指定报告已被删除或不在该范围。");
+        var facts = request.Range is { } range ? ReadSelection(range, token) :
+            new ReportFacts(Load(id, !includeSamples, token) ?? throw new InvalidDataException("找不到录制。"),
+                LoadIncidents(id));
+        token.ThrowIfCancellationRequested();
+        if (selected == null) return new(facts, versions, null, false);
+        var saved = ReadReport(id, selected.Revision);
+        // 未通过复核仍可以看原始读数，但不展示报告、引用或读取其他版本兜底。
+        var rejected = saved == null || saved.Info != selected ||
+            !saved.MissingContext && !facts.Matches(saved.Analysis, legacy: selected.Snapshot == null);
+        return new(facts, versions, rejected ? null : saved, rejected);
+    }
 
     private static string Identity(string? rangeJson, string context) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((rangeJson ?? "whole") + "\n" + context)));

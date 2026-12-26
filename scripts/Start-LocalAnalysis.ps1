@@ -53,7 +53,8 @@ try {
     if ($desktop.ExitCode -ne 0) { throw "桌面验证失败 $($desktop.ExitCode)" }
     if ($Verify) {
         $metrics = Invoke-RestMethod "$endpoint/v1/metrics" -NoProxy -MaximumRedirection 0 -TimeoutSec 3 -Headers $headers
-        if ($metrics.totals.succeeded -ne 1 -or $metrics.totals.submitted -ne 1) { throw '服务任务数量不符。' }
+        if ($metrics.totals.succeeded -ne 3 -or $metrics.totals.submitted -ne 3 -or
+            $metrics.running -ne 0 -or $metrics.queued -ne 0) { throw '整段和两个选区的服务任务数量不符。' }
         $metrics | ConvertTo-Json
     }
 } finally {

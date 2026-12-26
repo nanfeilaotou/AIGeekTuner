@@ -63,13 +63,12 @@
                                 </ToggleButton.Template>
                             </ToggleButton>
 
-                            <!-- 非编辑态（selection-only）的选中内容展示：
-                                 默认模板靠它显示 SelectedItem/DisplayMemberPath 结果；
-                                 旧模板缺失导致闭合状态永远空白（V2-M5.1A.1 修复）。 -->
+                            <!-- 绑定数据对象时直接显示已选对象，避免 ItemsSource 重置后
+                                 SelectionBoxItem 仍是旧的空字符串。静态 ComboBoxItem 继续由 WPF 解包。 -->
                             <ContentPresenter x:Name="ContentSite"
                                               IsHitTestVisible="False"
-                                              Content="{TemplateBinding SelectionBoxItem}"
-                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Content="{TemplateBinding SelectedItem}"
+                                              ContentTemplate="{TemplateBinding ItemTemplate}"
                                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
                                               Margin="8,0,26,0"
                                               VerticalAlignment="Center"
@@ -103,6 +102,10 @@
                             </Popup>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="ItemsSource" Value="{x:Null}">
+                                <Setter TargetName="ContentSite" Property="Content" Value="{Binding SelectionBoxItem, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <Setter TargetName="ContentSite" Property="ContentTemplate" Value="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
                             </Trigger>

@@ -29,7 +29,7 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
     }
 
     // 容许模型请求按预算裁掉末尾的事件。统计、设备、时间和证据内容必须与实际录制一致。
-    public bool Matches(SessionAnalysisEnvelope envelope)
+    public bool Matches(SessionAnalysisEnvelope envelope, bool legacy = false)
     {
         if (envelope.SessionId != Session.Id || string.IsNullOrWhiteSpace(envelope.ContextJson)) return false;
         DiagnosticEvidenceContext? actual;
@@ -48,10 +48,17 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
                 OmittedIncidentCount = incidents.TotalIncidentCount - sent.Count
             };
         }
+        var changes = expected.Telemetry.Events.Take(actual.Telemetry.Events.Count).ToArray();
+        if (legacy && Range == null)
+        {
+            // 2.1 的 AnalysisEvent 没有 DeviceKey。仍按原顺序、时刻、内容和编号核对。
+            for (var i = 0; i < changes.Length; i++)
+                if (actual.Telemetry.Events[i]?.DeviceKey == null) changes[i] = changes[i] with { DeviceKey = null };
+        }
         var projected = expected with
         {
             Metadata = expected.Metadata with { GeneratedAtUtc = actual.Metadata.GeneratedAtUtc },
-            Telemetry = expected.Telemetry with { Events = expected.Telemetry.Events.Take(actual.Telemetry.Events.Count).ToArray() },
+            Telemetry = expected.Telemetry with { Events = changes },
             WindowsIncidents = incidents
         };
         if (JsonSerializer.Serialize(actual, Json) != JsonSerializer.Serialize(projected, Json)) return false;

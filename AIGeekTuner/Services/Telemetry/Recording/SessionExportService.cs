@@ -11,6 +11,7 @@ using AIGeekTuner.Services.Incidents;
 using AIGeekTuner.Services.Safety;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Storage;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Diagnostics;
 
 namespace AIGeekTuner.Services.Telemetry.Recording;
@@ -58,63 +59,29 @@ public sealed class SessionExportService : ISessionExportService
         _incidentStore = incidentStore ?? throw new ArgumentNullException(nameof(incidentStore));
     }
 
-    public async Task<string> ExportReportAsync(
-        string sessionId,
-        string destinationPath,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var bundle = await Task.Run(() => LoadBundleAsync(sessionId, cancellationToken), cancellationToken).ConfigureAwait(false);
-            await AtomicFileWriter.WriteTextAsync(
-                destinationPath,
-                BuildMarkdown(bundle),
-                cancellationToken);
-            return Path.GetFullPath(destinationPath);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (SessionExportException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is IOException
-                                             or UnauthorizedAccessException
-                                             or ArgumentException
-                                             or NotSupportedException)
-        {
-            throw new SessionExportException("录制报告导出失败，请检查目标文件夹权限。", exception);
-        }
-    }
+    public Task<string> ExportReportAsync(string sessionId, string destinationPath,
+        CancellationToken cancellationToken = default) =>
+        ExportAsync(new(sessionId), destinationPath, false, cancellationToken);
 
-    public async Task<string> ExportEvidencePackageAsync(
-        string sessionId,
-        string destinationPath,
-        CancellationToken cancellationToken = default)
+    public Task<string> ExportEvidencePackageAsync(string sessionId, string destinationPath,
+        CancellationToken cancellationToken = default) =>
+        ExportAsync(new(sessionId), destinationPath, true, cancellationToken);
+
+    internal async Task<string> ExportAsync(ReportRequest request, string destinationPath, bool package,
+        CancellationToken cancellationToken = default, bool exact = false)
     {
         try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var bundle = await Task.Run(() => LoadBundleAsync(sessionId, cancellationToken), cancellationToken).ConfigureAwait(false);
-            await WriteZipAtomicallyAsync(destinationPath, bundle, cancellationToken).ConfigureAwait(false);
+            var bundle = await Task.Run(() => LoadBundleAsync(request, exact, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            if (package) await WriteZipAtomicallyAsync(destinationPath, bundle, cancellationToken).ConfigureAwait(false);
+            else await AtomicFileWriter.WriteTextAsync(destinationPath, BuildMarkdown(bundle), cancellationToken);
             return Path.GetFullPath(destinationPath);
         }
-        catch (OperationCanceledException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or Microsoft.Data.Sqlite.SqliteException or InvalidDataException)
         {
-            throw;
-        }
-        catch (SessionExportException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is IOException
-                                             or UnauthorizedAccessException
-                                             or ArgumentException
-                                             or NotSupportedException)
-        {
-            throw new SessionExportException("证据包导出失败，请检查目标文件夹权限。", exception);
+            throw new SessionExportException("导出失败，请确认范围和保存目录。", exception);
         }
     }
 
@@ -127,27 +94,37 @@ public sealed class SessionExportService : ISessionExportService
         return BuildMarkdown(new SessionBundle(session, incidents, analysis));
     }
 
-    private async Task<SessionBundle> LoadBundleAsync(string sessionId, CancellationToken cancellation)
+    private async Task<SessionBundle> LoadBundleAsync(ReportRequest request, bool exact, CancellationToken cancellation)
     {
-        if (!SessionPathGuard.TryNormalizeId(sessionId, out _))
+        var id = request.Id;
+        if (!SessionPathGuard.TryNormalizeId(id, out _)) throw new SessionExportException("录制编号无效。");
+        ReportFacts facts;
+        SessionAnalysisEnvelope? analysis;
+        ReportInfo? version = null;
+        if (_sessionStore is SessionArchive archive && archive.UseDatabase(id))
         {
-            throw new SessionExportException("会话 ID 不能为空。" );
+            var page = archive.Database!.OpenReport(request, true, cancellation);
+            if (page.Rejected || exact && page.Saved?.Info.Revision != request.Revision)
+                throw new SessionExportException("原始报告已变化，请重新打开核对后再导出。");
+            facts = page.Facts;
+            version = page.Saved?.Info;
+            analysis = page.Saved?.Analysis;
         }
-
-        var session = _sessionStore.Load(sessionId);
-        if (session is null)
+        else
         {
-            throw new SessionExportException("找不到该录制会话或会话文件已损坏。" );
+            if (request.Range != null || request.Revision != null)
+                throw new SessionExportException("无法读取指定版本，已停止导出。");
+            var session = _sessionStore.Load(id) ?? throw new SessionExportException("找不到该录制会话或会话文件已损坏。");
+            facts = new(session, _incidentStore.Load(id));
+            analysis = _analysisStore.Load(id);
         }
-
-        var analysis = _analysisStore.Load(sessionId);
         if (analysis != null)
         {
             var screened = await new SafetyGuardService().ValidateSessionAsync(analysis.Result, cancellation)
                 .ConfigureAwait(false);
             analysis = analysis with { Result = screened.Result };
         }
-        return new SessionBundle(session, _incidentStore.Load(sessionId), analysis);
+        return new(facts.Session, facts.Incidents, analysis, request.Range, version);
     }
 
     private static string BuildMarkdown(SessionBundle bundle)
@@ -159,7 +136,20 @@ public sealed class SessionExportService : ISessionExportService
         var builder = new StringBuilder();
         builder.AppendLine("# AIGeekTuner 录制报告");
         if (OfflineCase.IsDemo(session.Id))
-            builder.AppendLine("> 离线示例 · 全部指标与系统事件为合成数据，分析为固定回放。");
+            builder.AppendLine("> 离线示例 · 全部指标与系统事件为合成数据。");
+        if (bundle.Range is { } range)
+        {
+            builder.AppendLine($"- 单指标选区  {Inline(range.Series.DeviceKey)} · {Inline(range.Series.Metric)} ({range.Series.Unit})");
+            builder.AppendLine($"- UTC 左闭右开  [{range.FromUtc:O}, {range.UntilUtc:O})");
+            builder.AppendLine($"- 选定时刻（含首尾）  {range.Bounds}  {range.Clipped}");
+            if (range.AnchorUtc != null) builder.AppendLine($"- 事件锚点（UTC）  {range.AnchorUtc:O}");
+            if (summary.Statistics.Count == 0) builder.AppendLine("- 整个选区无有效读数，统计未知。");
+        }
+        else builder.AppendLine("- 范围  整段录制");
+        if (bundle.Version != null)
+            builder.AppendLine($"- 报告版本  {bundle.Version.Revision} · 快照 {bundle.Version.Snapshot ?? "旧版"}");
+        if (bundle.Analysis != null && (string.IsNullOrWhiteSpace(bundle.Analysis.ContextJson) ||
+            bundle.Analysis.ContextJson.Trim() == "{}")) builder.AppendLine("- 未保存原始分析输入，旧版引用无法复核。");
         if (session.Status == RecordingStatus.Interrupted)
             builder.AppendLine("> 录制曾中断，以下统计只包含已提交的采样。");
         builder.AppendLine();
@@ -308,6 +298,7 @@ public sealed class SessionExportService : ISessionExportService
         if (incidents is null || incidents.Incidents.Count == 0)
         {
             builder.AppendLine("本次时间窗口内未记录到相关事件。");
+            builder.AppendLine($"- 事件查询  {incidents?.QueryStatus.ToString() ?? "未采集"}");
             builder.AppendLine();
             return;
         }
@@ -327,7 +318,8 @@ public sealed class SessionExportService : ISessionExportService
         StringBuilder builder,
         SessionAnalysisEnvelope? analysis)
     {
-        builder.AppendLine("## 6. AI Analysis");
+        var rules = analysis?.ProviderId == ObservationReport.Provider;
+        builder.AppendLine(rules ? "## 6. 本地统计 · 未调用模型" : "## 6. AI Analysis");
         builder.AppendLine();
         if (analysis is null)
         {
@@ -341,7 +333,8 @@ public sealed class SessionExportService : ISessionExportService
         builder.AppendLine($"- Model：{Inline(analysis.ModelName)}");
         builder.AppendLine($"- Summary：{Inline(result.Summary)}");
         builder.AppendLine($"- Overall assessment：{result.OverallAssessment}");
-        builder.AppendLine($"- Confidence：{result.Confidence.ToString("P0", CultureInfo.InvariantCulture)}");
+        if (!rules && !OfflineCase.IsDemo(analysis.SessionId))
+            builder.AppendLine($"- 模型自评  {result.Confidence.ToString("P0", CultureInfo.InvariantCulture)}（未经校准）");
         builder.AppendLine();
 
         builder.AppendLine("### Findings");
@@ -428,12 +421,29 @@ public sealed class SessionExportService : ISessionExportService
                              FileOptions.Asynchronous | FileOptions.WriteThrough))
             {
                 using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-                AddEntry(archive, "README.md", BuildReadme(bundle.Session));
                 AddEntry(archive, "report.md", BuildMarkdown(bundle));
-                // 只序列化选中会话的快照，永远不能把整份 SQLite 库打包。
-                await AddJsonAsync(archive, "session.json", bundle.Session, cancellationToken);
-                if (bundle.Incidents != null)
-                    await AddJsonAsync(archive, "incidents.json", bundle.Incidents, cancellationToken);
+                if (bundle.Range is { } range)
+                {
+                    AddEntry(archive, "README.md", "# 单指标选区\n\nwindow.json 使用 UTC 左闭右开。null 表示缺测。系统事件仅含窗内摘要。");
+                    await AddJsonAsync(archive, "window.json", new
+                    {
+                        range.Id, range.Series.Kind, range.Series.DeviceKey, range.Series.Metric, range.Series.Unit,
+                        range.FromUtc, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd,
+                        Frames = bundle.Session.Samples.Select(f => new
+                        {
+                            f.Sequence, f.CapturedAtUtc, f.ReadDurationMs,
+                            Value = f.Readings.FirstOrDefault()?.Value, Source = f.Readings.FirstOrDefault()?.Source
+                        }),
+                        QueryStatus = bundle.Incidents?.QueryStatus, Incidents = bundle.Incidents?.Incidents
+                    }, cancellationToken);
+                }
+                else
+                {
+                    AddEntry(archive, "README.md", BuildReadme(bundle.Session));
+                    await AddJsonAsync(archive, "session.json", bundle.Session, cancellationToken);
+                    if (bundle.Incidents != null)
+                        await AddJsonAsync(archive, "incidents.json", bundle.Incidents, cancellationToken);
+                }
                 if (bundle.Analysis != null)
                     await AddJsonAsync(archive, "analysis.json",
                         new { SchemaVersion = 1, Analysis = bundle.Analysis }, cancellationToken);
@@ -512,5 +522,6 @@ AI analysis 与原始 telemetry 是分离层；时间相关性不等于因果关
     private sealed record SessionBundle(
         TelemetryRecordingSession Session,
         SessionIncidentEnvelope? Incidents,
-        SessionAnalysisEnvelope? Analysis);
+        SessionAnalysisEnvelope? Analysis,
+        AnalysisRange? Range = null, ReportInfo? Version = null);
 }

@@ -125,7 +125,7 @@ namespace AIGeekTuner.ViewModels
 
         public bool IsInAiContext => _isInAiContext;
         public bool HasAiMarker => _isInAiContext;
-        public string AiMarkerText => _isInAiContext ? "AI 分析上下文" : string.Empty;
+        public string AiMarkerText => _isInAiContext ? "已纳入报告" : string.Empty;
 
         /// <summary>Gate H：只标记真正进入 AI 分析上下文的 incident（reducer omitted 的不标）。</summary>
         public void SetAiContext(bool isInAiContext)
@@ -187,7 +187,7 @@ namespace AIGeekTuner.ViewModels
     }
 
     /// <summary>V2-M2 数据录制页 ViewModel：空态 / 录制中 / 摘要三态。</summary>
-    public sealed class SessionsViewModel : ViewModelBase
+    public sealed partial class SessionsViewModel : ViewModelBase
     {
         private readonly ITelemetryRecordingService _recorder;
         private readonly ITelemetrySessionStore _store;
@@ -237,7 +237,7 @@ namespace AIGeekTuner.ViewModels
         }
 
         public string PageHeading => IsDetailMode ? "录制报告" : IsRecordMode ? "数据录制" : "最近录制";
-        public string PageHint => IsDetailMode ? "悬停查看引用原文和数值，点击引用回到时间轴。模型自评仅供参考。"
+        public string PageHint => IsDetailMode ? ReportLabel
             : IsRecordMode ? "记录传感器读数，在历史回溯中对照系统事件。" : "显示最近 20 份录制，更多记录可在历史回溯中筛选。";
         public string IntervalHint => $"每 {_settingsService.Current.RecordingIntervalMs / 1000d:0.#} 秒采样一次，最多 {TelemetryRecordingService.MaxSamples:N0} 帧。";
         public bool IsRecordMode => PageMode == SessionPageMode.Record;
@@ -282,16 +282,18 @@ namespace AIGeekTuner.ViewModels
             _uiThreadId = Environment.CurrentManagedThreadId;
 
             CancelAnalysisCommand = new RelayCommand(CancelAnalysis);
-            AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync,
-                () => !IsAnalyzing && CurrentDetailSessionId is not null);
+            bool CanAnalyze() => !IsAnalyzing && !_opening && CurrentDetailSessionId is not null;
+            SaveObservations = new AsyncRelayCommand(() => RunAnalysisAsync(true), CanAnalyze);
+            AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync, CanAnalyze);
+            LocateReport = new RelayCommand(ReturnToRange, () => !_opening && CurrentDetailSessionId != null && ShowEvidence != null);
             ExportSessionReportCommand = new AsyncRelayCommand(
                 ExportSessionReportAsync,
-                () => _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
+                () => !_opening && !_unsaved && _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
             ExportEvidencePackageCommand = new AsyncRelayCommand(
                 ExportEvidencePackageAsync,
-                () => _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
+                () => !_opening && !_unsaved && _sessionExportService is not null && IsDetailMode && CurrentDetailSessionId is not null);
             PlaySpokenSummaryCommand = new RelayCommand(PlaySpokenSummary, () =>
-                !IsOfflineExample && !IsRecording && HasAnalysis && !string.IsNullOrWhiteSpace(SpokenSummary)
+                CanUseVoice && !_opening && !IsRecording && HasAnalysis && !string.IsNullOrWhiteSpace(SpokenSummary)
                 && VoiceState is VoicePlaybackState.Idle or VoicePlaybackState.Error);
 
             StartRecordingCommand = new RelayCommand(StartRecording, () => !IsRecording && !IsFinalizing);
@@ -420,6 +422,7 @@ namespace AIGeekTuner.ViewModels
                 if (SetProperty(ref _isAnalyzing, value))
                 {
                     AnalyzeCommand.NotifyCanExecuteChanged();
+                    SaveObservations.NotifyCanExecuteChanged();
                 }
             }
         }
@@ -478,44 +481,24 @@ namespace AIGeekTuner.ViewModels
             set
             {
                 if (SetProperty(ref _useQueue, value && _queue != null))
+                {
                     OnPropertyChanged(nameof(AnalyzeButtonLabel));
+                    OnPropertyChanged(nameof(ShowObservationAction));
+                    OnPropertyChanged(nameof(SubmissionHint));
+                }
             }
         }
         public string AnalyzeButtonLabel => UseQueue
             ? IsOfflineExample ? "服务端离线回放" : "提交本机服务"
-            : IsOfflineExample ? "回放离线分析" : "使用当前 AI 分析";
+            : IsOfflineExample ? (HasRange || CurrentDetailSessionId is OfflineCase.NoGap or OfflineCase.NoIncident
+                ? "生成统计报告" : "回放离线分析") : "使用当前 AI 分析";
         private string _reportLabel = "";
         public string ReportLabel { get => _reportLabel; private set => SetProperty(ref _reportLabel, value); }
         public RelayCommand CancelAnalysisCommand { get; }
 
-        public async Task OpenArchivedAsync(string id)
-        {
-            var version = Interlocked.Increment(ref _sessionOperationVersion);
-            try
-            {
-                var session = await Task.Run(() => _store.LoadSummary(id));
-                if (version != Interlocked.Read(ref _sessionOperationVersion)) return;
-                if (session is null) throw new InvalidDataException();
-                HasError = false;
-                ErrorText = "";
-                ShowDetail(session);
-            }
-            catch (Exception error)
-            {
-                ExceptionLogWriter.Write(error, "Timeline/open report");
-                HasError = true;
-                ErrorText = "录制无法打开，可能已删除或数据不完整。";
-            }
-        }
-
-        /// <summary>更新 Detail 展示会话并刷新依赖它的命令（分析/播放/状态显示都以 Detail 会话为准）。</summary>
         private void SetCurrentDetailSession(string? sessionId)
         {
-            if (_currentSessionId == sessionId)
-            {
-                return;
-            }
-
+            // 同一录制的另一选区也有独立的分析与播放所有权。
             Interlocked.Increment(ref _sessionOperationVersion);
             CancelAnalysis();
             CancelVoiceOperation();
@@ -524,6 +507,9 @@ namespace AIGeekTuner.ViewModels
             _currentSessionId = sessionId;
             OnPropertyChanged(nameof(CurrentDetailSessionId));
             OnPropertyChanged(nameof(IsOfflineExample));
+            OnPropertyChanged(nameof(CanUseVoice));
+            SaveObservations.NotifyCanExecuteChanged();
+            LocateReport.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(AnalyzeButtonLabel));
             AnalyzeCommand.NotifyCanExecuteChanged();
             ExportSessionReportCommand.NotifyCanExecuteChanged();
@@ -538,6 +524,7 @@ namespace AIGeekTuner.ViewModels
         /// <summary>页面离开时取消只属于页面/当前会话的后台 AI 工作。</summary>
         public void OnPageExited()
         {
+            _openReport?.Cancel();
             Interlocked.Increment(ref _sessionOperationVersion);
             CancelAnalysis();
             CancelVoiceOperation();
@@ -591,6 +578,7 @@ namespace AIGeekTuner.ViewModels
         {
             get
             {
+                if (!CanUseVoice) return "语音仅用于最新的整段模型报告";
                 if (IsCurrentDetailVoiceBusy)
                 {
                     // 忙即“进行中”：生成（或操作状态被会话切换重置后回到生成会话）都显示生成中。
@@ -647,6 +635,7 @@ namespace AIGeekTuner.ViewModels
         /// </summary>
         private void OpenRecordView()
         {
+            OnPageExited();
             PageMode = SessionPageMode.Record;
         }
 
@@ -657,6 +646,7 @@ namespace AIGeekTuner.ViewModels
         /// </summary>
         private void OpenHistoryView()
         {
+            OnPageExited();
             LoadRecent();
             PageMode = SessionPageMode.History;
         }
@@ -685,23 +675,23 @@ namespace AIGeekTuner.ViewModels
         /// Detail 展示的会话 = 本方法收到的 session 对象，绝不从 History 列表选择、
         /// 列表排序或上一次浏览状态推断。
         /// </summary>
-        private void ShowDetail(TelemetryRecordingSession session)
+        private void ShowDetail(TelemetryRecordingSession session, ReportPage? page = null)
         {
-            var status = OfflineCase.IsDemo(session.Id) ? "离线示例 · 合成数据 · 固定响应回放"
+            var status = OfflineCase.IsDemo(session.Id) ? "合成示例 · 离线"
                 : session.Status == RecordingStatus.Interrupted ? "中断恢复 · 只包含已提交采样"
-                : session.Status == RecordingStatus.Failed ? "录制异常" : "录制报告";
+                : session.Status == RecordingStatus.Failed ? "录制异常" : "本机录制";
             ReportLabel = $"{status}    {session.StartedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
             BuildSummary(session);
             SetCurrentDetailSession(session.Id);
-
-            // 先载入 Windows 事件证据行（旧 Session 无文件 → NotCaptured），
-            // 再恢复 AI 状态——RenderAnalysis 的 AI 标记刷新需要行已存在才能落到对应 incident 上。
-            LoadIncidentEvidence(session.Id);
-
-            // 切换展示会话必须重置上一会话的 AI 展示状态——
-            // 修复“浏览过 A 的分析残留到 B 的 Detail”（stale 的另一半）。
+            var facts = page?.Facts ?? new ReportFacts(session, _incidentStore.Load(session.Id));
+            LoadIncidentEvidence(facts.Incidents);
             ResetAnalysisState();
-            var analysis = _analysisStore.Load(session.Id);
+            ExportStatusMessage = "";
+            SetReportOptions(facts, page?.Versions ?? [], page?.Saved?.Info);
+            SetReportStatus(page?.Rejected == true ? "报告快照与原始证据不符。已保留采样，未载入该版本的结论。" :
+                page?.Saved?.MissingContext == true ? "旧版未保留分析输入，引用无法复核。" : "");
+            if (page?.Saved?.MissingContext == true) _voiceAllowed = false;
+            var analysis = page == null ? _analysisStore.Load(session.Id) : page.Saved?.Analysis;
             if (analysis is not null)
             {
                 // Re-apply the common SafetyGuard when opening legacy or
@@ -716,7 +706,8 @@ namespace AIGeekTuner.ViewModels
                     var sanitized = analysis with { Result = safe.Result };
                     try
                     {
-                        _analysisStore.Save(sanitized);
+                        if (page == null) _analysisStore.Save(sanitized);
+                        else _voiceAllowed = false;
                         analysis = sanitized;
                     }
                     catch (Exception exception)
@@ -731,7 +722,7 @@ namespace AIGeekTuner.ViewModels
                     analysis.ModelName,
                     analysis.DurationMs,
                     analysis.ContextJson,
-                    analysis.SessionId);
+                    analysis.SessionId, analysis.ProviderId);
             }
 
             PageMode = SessionPageMode.Detail;
@@ -829,7 +820,7 @@ namespace AIGeekTuner.ViewModels
         /// 旧 Session 无文件是合法状态（NotCaptured，不报错）；损坏文件 Load 返回 null
         /// → 同 NotCaptured，绝不影响会话本体展示。UI display cap 50 只影响展示。
         /// </summary>
-        private void LoadIncidentEvidence(string sessionId)
+        private void LoadIncidentEvidence(SessionIncidentEnvelope? envelope)
         {
             IncidentRows.Clear();
             _incidentEvidenceLookup.Clear();
@@ -840,7 +831,6 @@ namespace AIGeekTuner.ViewModels
             IncidentOverflowText = string.Empty;
             IncidentHeaderText = "Windows 事件证据";
 
-            var envelope = _incidentStore.Load(sessionId);
             if (envelope is null)
             {
                 IncidentStateText = "未采集 Windows 事件证据";
@@ -1186,228 +1176,140 @@ namespace AIGeekTuner.ViewModels
             HasResult = true;
         }
 
-        private async Task ExportSessionReportAsync()
+        private Task ExportSessionReportAsync() => ExportAsync(false);
+        private Task ExportEvidencePackageAsync() => ExportAsync(true);
+
+        private async Task ExportAsync(bool package)
         {
-            var sessionId = CurrentDetailSessionId;
-            if (_sessionExportService is null || _fileDialogs is null || sessionId is null)
-            {
-                return;
-            }
-
-            var session = _store.LoadSummary(sessionId);
-            if (session is null)
-            {
-                ExportStatusMessage = "会话不存在或文件已损坏。";
-                return;
-            }
-
-            var path = _fileDialogs.PickSaveFile(
-                "导出录制报告",
-                "Markdown 报告 (*.md)|*.md|所有文件 (*.*)|*.*",
-                $"AIGeekTuner_Session_{session.StartedAtUtc.ToLocalTime():yyyyMMdd_HHmmss}.md");
-            if (path is null)
-            {
-                return;
-            }
-
+            if (_sessionExportService == null || _fileDialogs == null || _unsaved || _opening ||
+                CurrentReport is not { } request || _facts == null) return;
+            var suffix = request.Revision is { } rev ? $"_r{rev}" : "";
+            var date = _facts.Session.StartedAtUtc.ToLocalTime().ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            var path = package
+                ? _fileDialogs.PickSaveFile("导出录制证据包", "ZIP 证据包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+                    $"AIGeekTuner_Evidence_{date}{suffix}.zip")
+                : _fileDialogs.PickSaveFile("导出录制报告", "Markdown 报告 (*.md)|*.md|所有文件 (*.*)|*.*",
+                    $"AIGeekTuner_Session_{date}{suffix}.md");
+            if (path == null) return;
+            string status;
             try
             {
-                await _sessionExportService.ExportReportAsync(sessionId, path);
-                ExportStatusMessage = "录制报告已导出。";
+                if (_sessionExportService is SessionExportService selected)
+                    await selected.ExportAsync(request, path, package, exact: true);
+                else if (request.Range != null || request.Revision != null)
+                    throw new SessionExportException("导出器不支持此报告版本。");
+                else if (package) await _sessionExportService.ExportEvidencePackageAsync(request.Id, path);
+                else await _sessionExportService.ExportReportAsync(request.Id, path);
+                status = package ? "已导出当前范围的证据包。" : "录制报告已导出。";
             }
-            catch (SessionExportException exception)
+            catch (Exception error)
             {
-                ExportStatusMessage = exception.Message;
-                ExceptionLogWriter.Write(exception, "Session report export");
+                status = error is SessionExportException ? error.Message : "导出失败，请稍后重试。";
+                ExceptionLogWriter.Write(error, "Session export");
             }
-            catch (Exception exception)
-            {
-                ExportStatusMessage = "录制报告导出失败，请稍后重试。";
-                ExceptionLogWriter.Write(exception, "Session report export");
-            }
+            if (CurrentReport == request) ExportStatusMessage = status;
         }
 
-        private async Task ExportEvidencePackageAsync()
+        public Task AnalyzeAsync() => RunAnalysisAsync(false);
+
+        private async Task RunAnalysisAsync(bool observations)
         {
-            var sessionId = CurrentDetailSessionId;
-            if (_sessionExportService is null || _fileDialogs is null || sessionId is null)
-            {
-                return;
-            }
-
-            var session = _store.LoadSummary(sessionId);
-            if (session is null)
-            {
-                ExportStatusMessage = "会话不存在或文件已损坏。";
-                return;
-            }
-
-            var path = _fileDialogs.PickSaveFile(
-                "导出录制证据包",
-                "ZIP 证据包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
-                $"AIGeekTuner_Evidence_{session.StartedAtUtc.ToLocalTime():yyyyMMdd_HHmmss}.zip");
-            if (path is null)
-            {
-                return;
-            }
-
-            try
-            {
-                await _sessionExportService.ExportEvidencePackageAsync(sessionId, path);
-                ExportStatusMessage = "证据包已导出（未包含 voice.wav、设置或凭据）。";
-            }
-            catch (SessionExportException exception)
-            {
-                ExportStatusMessage = exception.Message;
-                ExceptionLogWriter.Write(exception, "Session evidence export");
-            }
-            catch (Exception exception)
-            {
-                ExportStatusMessage = "证据包导出失败，请稍后重试。";
-                ExceptionLogWriter.Write(exception, "Session evidence export");
-            }
-        }
-
-        public async Task AnalyzeAsync()
-        {
-            // M4.5E.2 Gate B：开始时捕获目标会话，本次 operation（上下文/请求/持久化/渲染）
-            // 全程绑定它；await 之后绝不重读 CurrentDetailSessionId 判断结果归属。
-            var targetSessionId = CurrentDetailSessionId;
-            if (IsAnalyzing || targetSessionId is null)
-            {
-                return;
-            }
-
-            // A new analysis also supersedes an in-flight voice generation for the
-            // same session; page navigation is not the only ownership boundary.
-            var operationVersion = Interlocked.Increment(ref _sessionOperationVersion);
-            IsAnalyzing = true;                          // 全局并发守卫（当前只允许一个分析）
-            _activeAnalysisSessionId = targetSessionId;  // per-session 显示归属
+            var id = CurrentDetailSessionId;
+            var facts = _facts;
+            if (IsAnalyzing || _opening || id == null || facts == null || facts.Session.Id != id) return;
+            var version = Interlocked.Increment(ref _sessionOperationVersion);
+            bool Current() => version == Interlocked.Read(ref _sessionOperationVersion)
+                && CurrentDetailSessionId == id && ReferenceEquals(_facts, facts);
+            CancelVoiceOperation();
+            using var cancellation = new CancellationTokenSource();
+            _analysisCancellation = cancellation;
+            var token = cancellation.Token;
+            _activeAnalysisSessionId = id;
+            IsAnalyzing = true;
             OnPropertyChanged(nameof(IsCurrentDetailAnalyzing));
-            AnalysisError = string.Empty;
-            var contextJson = string.Empty;
-            var cancellation = new CancellationTokenSource();
-            var previousCancellation = Interlocked.Exchange(
-                ref _analysisCancellation, cancellation);
-            previousCancellation?.Cancel();
-            previousCancellation?.Dispose();
+            AnalysisError = "";
+            SetReportStatus("");
+            var service = observations ? new ObservationReport() : UseQueue ? _queue!
+                : OfflineCase.IsDemo(id) ? OfflineCase.Replay() : _analysisService;
+
             try
             {
-                var session = _store is SessionArchive
-                    ? await Task.Run(() => _store.LoadSummary(targetSessionId), cancellation.Token)
-                    : _store.LoadSummary(targetSessionId);
-                cancellation.Token.ThrowIfCancellationRequested();
-                if (session is null)
+                if (!_store.Exists(id))
                 {
-                    AnalysisError = "会话不存在，无法分析。";
+                    AnalysisError = "录制已不可用，未提交分析。";
                     return;
                 }
-                var summary = session.Summary ?? TelemetrySessionAnalyzer.Analyze(session);
-                var telemetryContext = TelemetrySessionAnalyzer.BuildAnalysisContext(
-                    session with { Summary = summary });
-
-                // V2-M4.3：组合有界确定性证据（Gate H）。旧 Session 无 incidents.json 属
-                // 合法状态 → telemetry-only；不 backfill、不重新查询 Windows Event Log。
-                // reducer 只影响 AI 输入，incidents.json 原样保留。
-                var incidentEnvelope = _store is SessionArchive
-                    ? await Task.Run(() => _incidentStore.Load(session.Id), cancellation.Token)
-                    : _incidentStore.Load(session.Id);
-                cancellation.Token.ThrowIfCancellationRequested();
-                var evidenceContext = DiagnosticEvidenceContextBuilder.Build(
-                    telemetryContext, incidentEnvelope);
-                contextJson = JsonSerializer.Serialize(evidenceContext);
-
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                var service = UseQueue ? _queue!
-                    : OfflineCase.IsDemo(targetSessionId) ? OfflineCase.Replay() : _analysisService;
-                var run = await service.AnalyzeAsync(evidenceContext, cancellation.Token);
-                cancellation.Token.ThrowIfCancellationRequested();
-                sw.Stop();
-
-                if (!run.Success || run.Result is null)
+                var input = facts.Evidence();
+                var run = await service.AnalyzeAsync(input, token);
+                token.ThrowIfCancellationRequested();
+                if (!Current()) return;
+                if (!run.Success || run.Result == null)
                 {
-                    // Gate J：失败只写给“仍在目标会话上”的可见界面，不污染其它 Detail。
-                    if (CurrentDetailSessionId == targetSessionId)
-                    {
-                        AnalysisError = $"AI 分析失败：{run.ErrorMessage}（请求 {run.RequestCount} 次）";
-                    }
+                    AnalysisError = $"AI 分析失败。{run.ErrorMessage}（请求 {run.RequestCount} 次）";
                     return;
                 }
+                var safe = await _safetyService.ValidateSessionAsync(run.Result, token);
+                token.ThrowIfCancellationRequested();
+                if (!Current() || !_store.Exists(id)) return;
 
-                contextJson = run.EvidenceContextJson ?? contextJson;
-
-                SessionSafetyOutcome safetyOutcome;
+                // 封存实际发送的子集。直连模型裁剪过的条目不能重新进入可点击集合。
+                var envelope = new SessionAnalysisEnvelope(1, id, DateTimeOffset.UtcNow, run.ModelName,
+                    (long)run.Duration.TotalMilliseconds, run.RepairUsed, safe.Result,
+                    run.EvidenceContextJson ?? JsonSerializer.Serialize(input), run.ProviderId, run.ProviderName);
+                ReportInfo? versionInfo = null;
+                if (_store is SessionArchive && !facts.Matches(envelope))
+                {
+                    AnalysisError = "结果中的引用不属于本次实际证据，已停止显示和保存。";
+                    return;
+                }
                 try
                 {
-                    safetyOutcome = await _safetyService.ValidateSessionAsync(
-                        run.Result,
-                        cancellation.Token);
-                }
-                catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
-                {
-                    throw;
-                }
-
-                // Persist and render the post-SafetyGuard result. The raw model
-                // result never reaches analysis.json, the UI collections, or TTS.
-                var safeResult = safetyOutcome.Result;
-
-                // The request may finish after deletion or after the user moved
-                // to another detail. Recheck ownership and disk identity before
-                // allowing analysis.json to be recreated.
-                if (operationVersion != Interlocked.Read(ref _sessionOperationVersion)
-                    || CurrentDetailSessionId != targetSessionId
-                    || !_store.Exists(targetSessionId))
-                {
-                    return;
-                }
-
-                // Gate D ①：持久化永远属于目标会话（analysis.json for A），与界面无关。
-                bool CommitResult() => PersistAnalysis(targetSessionId, safeResult, run.ModelName,
-                    sw.ElapsedMilliseconds, contextJson, run.RepairUsed, run.ProviderId, run.ProviderName);
-                var saved = _store is SessionArchive
-                    ? await Task.Run(CommitResult, cancellation.Token)
-                    : CommitResult();
-
-                // Gate D ②：刷新历史元数据（“已分析”标记），无论当前 Detail 是谁。
-                LoadRecent();
-
-                // Gate D ③：只有用户仍在目标会话上才渲染到可见 Detail；
-                // 否则绝不碰当前 B 的 Summary/Findings/SpokenSummary——切回 A 时经 analysis.json 恢复。
-                if (CurrentDetailSessionId == targetSessionId)
-                {
-                    if (!saved)
+                    if (_store is SessionArchive archive && archive.UseDatabase(id))
                     {
-                        AnalysisError = "分析结果已生成，但保存失败。";
+                        versionInfo = await Task.Run(() => archive.Database!.AppendReport(envelope, facts.Range, token), token);
                     }
-
-                    RenderAnalysis(safeResult, run.ModelName, sw.ElapsedMilliseconds,
-                        contextJson, targetSessionId);
+                    else if (facts.Range == null) _analysisStore.Save(envelope);
+                    else throw new InvalidDataException("无法写入选区报告。");
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                // 用户取消：保留旧分析。
-            }
-            catch (Exception exception)
-            {
-                Services.Diagnostics.ExceptionLogWriter.Write(exception, "Sessions analyze");
-                if (CurrentDetailSessionId == targetSessionId)
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception error)
                 {
-                    AnalysisError = "AI 分析失败，请检查服务和会话数据。";
+                    ExceptionLogWriter.Write(error, "SessionAnalysis save");
+                    if (!Current()) return;
+                    if (!_store.Exists(id) || error is InvalidDataException)
+                    {
+                        AnalysisError = "原始证据已变化或不可用，未显示本次结果。";
+                        return;
+                    }
+                    _voiceAllowed = false;
+                    AnalysisError = "分析结果已生成，但保存失败。导出和语音暂不可用。";
+                    _unsaved = true;
+                    NotifyExportState();
                 }
+                if (!Current() || token.IsCancellationRequested) return;
+                LoadRecent();
+                if (versionInfo != null) SetReportOptions(facts, [versionInfo, .._versions], versionInfo);
+                else if (!_unsaved) _voiceAllowed = true;
+                RenderAnalysis(safe.Result, run.ModelName, envelope.DurationMs, envelope.ContextJson, id, run.ProviderId);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                if (Current()) SetReportStatus("已停止等待，保留上一次已保存的结果。");
+            }
+            catch (Exception error)
+            {
+                ExceptionLogWriter.Write(error, "Sessions analyze");
+                if (Current()) AnalysisError = "分析失败，请检查服务和会话数据。";
             }
             finally
             {
-                IsAnalyzing = false;
                 if (ReferenceEquals(_analysisCancellation, cancellation))
                 {
                     _analysisCancellation = null;
+                    _activeAnalysisSessionId = null;
+                    IsAnalyzing = false;
+                    OnPropertyChanged(nameof(IsCurrentDetailAnalyzing));
                 }
-
-                cancellation.Dispose();
-                _activeAnalysisSessionId = null;
-                OnPropertyChanged(nameof(IsCurrentDetailAnalyzing));
             }
         }
 
@@ -1425,14 +1327,14 @@ namespace AIGeekTuner.ViewModels
 
         /// <summary>
         /// M4.5E.2 Gate D：把 AI 结果渲染到“当前可见”的 Detail——调用方必须保证
-        /// CurrentDetailSessionId == sessionId。持久化由 PersistAnalysis 独立负责。
+        /// CurrentDetailSessionId == sessionId。实际证据和版本在显示前完成核验。
         /// </summary>
         private void RenderAnalysis(
             SessionAnalysisResult result,
             string modelName,
             long durationMs,
             string contextJson,
-            string sessionId)
+            string sessionId, string? providerId = null)
         {
             AssessmentBadge = result.OverallAssessment switch
             {
@@ -1444,7 +1346,17 @@ namespace AIGeekTuner.ViewModels
             ConfidenceText = $"模型自评 {result.Confidence * 100:0}%";
             AnalysisSummary = result.Summary;
             AnalysisDurationText = $"{modelName}   ·   {durationMs} ms";
-            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence);
+            if (providerId == ObservationReport.Provider)
+            {
+                AssessmentBadge = "仅描述观测";
+                ConfidenceText = "未调用模型";
+                _voiceAllowed = false;
+            }
+            else if (IsOfflineExample) ConfidenceText = "固定回放 · 非真实推理";
+            FindingHeading = providerId == ObservationReport.Provider ? "观测与证据" : "候选解释与引用";
+            OnPropertyChanged(nameof(FindingHeading));
+            OnPropertyChanged(nameof(CanUseVoice));
+            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence, _facts?.Range);
             Findings.Clear();
             foreach (var finding in result.Findings)
             {
@@ -1481,43 +1393,7 @@ namespace AIGeekTuner.ViewModels
             RefreshIncidentAiMarkers(contextJson);
 
             // V2-M4.5D：分析完成 → 自动预生成语音并按会话缓存（命中缓存则跳过）。
-            if (!IsOfflineExample) StartVoiceGenerationIfMissing();
-        }
-
-        /// <summary>
-        /// Gate D ①：持久化属于目标会话（analysis.json），与“当前 Detail 是谁”无关。
-        /// 保存失败只返回 false，由调用方决定是否展示（仅在用户仍看着目标会话时）。
-        /// </summary>
-        private bool PersistAnalysis(
-            string sessionId,
-            SessionAnalysisResult result,
-            string modelName,
-            long durationMs,
-            string contextJson,
-            bool repairUsed,
-            string? providerId = null,
-            string? providerName = null)
-        {
-            try
-            {
-                _analysisStore.Save(new SessionAnalysisEnvelope(
-                    SchemaVersion: 1,
-                    SessionId: sessionId,
-                    AnalyzedAtUtc: DateTimeOffset.UtcNow,
-                    ModelName: modelName,
-                    DurationMs: durationMs,
-                    RepairUsed: repairUsed,
-                    Result: result,
-                    ContextJson: contextJson,
-                    ProviderId: providerId,
-                    ProviderName: providerName));
-                return true;
-            }
-            catch (Exception exception)
-            {
-                Services.Diagnostics.ExceptionLogWriter.Write(exception, "SessionAnalysis save");
-                return false;
-            }
+            if (CanUseVoice) StartVoiceGenerationIfMissing();
         }
 
         /// <summary>
@@ -1556,7 +1432,7 @@ namespace AIGeekTuner.ViewModels
         public void PlaySpokenSummary()
         {
             var sessionId = CurrentDetailSessionId;
-            if (VoiceState is VoicePlaybackState.Generating or VoicePlaybackState.Playing
+            if (!CanUseVoice || _opening || VoiceState is VoicePlaybackState.Generating or VoicePlaybackState.Playing
                 || string.IsNullOrWhiteSpace(SpokenSummary)
                 || sessionId is null)
             {

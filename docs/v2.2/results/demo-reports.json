@@ -1,0 +1,116 @@
+{
+  "type": "synthetic",
+  "metric": "gpu.core.utilization",
+  "event_offset_s": 213.0,
+  "full": {
+    "frames": 361,
+    "valid": 355,
+    "missing_pct": 1.7,
+    "zeroes": 1,
+    "average": 57.4,
+    "peak": 98.0,
+    "p95": 90.0
+  },
+  "around_event": {
+    "frames": 61,
+    "valid": 55,
+    "missing_pct": 9.8,
+    "zeroes": 0,
+    "average": 43.4,
+    "peak": 98.0,
+    "p95": 98.0
+  },
+  "before": {
+    "frames": 30,
+    "valid": 27,
+    "missing_pct": 10.0,
+    "zeroes": 0,
+    "average": 82.6,
+    "peak": 98.0,
+    "p95": 98.0
+  },
+  "at": {
+    "frames": 1,
+    "valid": 0,
+    "missing_pct": 100.0,
+    "zeroes": 0,
+    "average": null,
+    "peak": null,
+    "p95": null
+  },
+  "after": {
+    "frames": 30,
+    "valid": 28,
+    "missing_pct": 6.7,
+    "zeroes": 0,
+    "average": 5.5,
+    "peak": 7.0,
+    "p95": 7.0
+  },
+  "citations": [
+    {
+      "finding": 0,
+      "title": "驱动恢复事件",
+      "evidence_id": "event:0001"
+    },
+    {
+      "finding": 0,
+      "title": "驱动恢复事件",
+      "evidence_id": "incident:0001"
+    },
+    {
+      "finding": 1,
+      "title": "显卡读数不完整",
+      "evidence_id": "stat:gpu:0:gpu.core.temperature"
+    },
+    {
+      "finding": 1,
+      "title": "显卡读数不完整",
+      "evidence_id": "stat:gpu:0:gpu.core.utilization"
+    }
+  ],
+  "reports": [
+    {
+      "version": 3,
+      "scope": "selected",
+      "metric": "gpu.core.utilization",
+      "frames": 61,
+      "valid": 59,
+      "missing_pct": 3.3,
+      "zeroes": 1,
+      "average": 17.0,
+      "peak": 48.6,
+      "p95": 46.8,
+      "incident_count": 0,
+      "citations": 2
+    },
+    {
+      "version": 2,
+      "scope": "selected",
+      "metric": "gpu.core.utilization",
+      "frames": 61,
+      "valid": 55,
+      "missing_pct": 9.8,
+      "zeroes": 0,
+      "average": 43.4,
+      "peak": 98.0,
+      "p95": 98.0,
+      "incident_count": 1,
+      "citations": 3
+    },
+    {
+      "version": 1,
+      "scope": "whole",
+      "metric": "gpu.core.utilization",
+      "frames": 361,
+      "valid": 355,
+      "missing_pct": 1.7,
+      "zeroes": 1,
+      "average": 57.4,
+      "peak": 98.0,
+      "p95": 90.0,
+      "incident_count": 1,
+      "citations": 4
+    }
+  ]
+}

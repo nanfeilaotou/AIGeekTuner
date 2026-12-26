@@ -43,8 +43,16 @@ internal sealed class ObservationReport : ISessionAnalysisService
                 "MetricSourceChanged" => "来源切换",
                 _ => "采集变化"
             };
-            findings.Add(new(title, SessionFindingCategory.DataQuality, "实测记录",
-                $"{e.TimestampUtc.ToLocalTime():HH:mm:ss.fff}   {e.Detail}", [e.EvidenceId]));
+            var note = e.Detail;
+            if (e.Gap is { } gap)
+            {
+                var end = gap.ResumedUtc is { } recovery
+                    ? $"于 {recovery.ToLocalTime():HH:mm:ss.fff} 恢复。"
+                    : gap.CutRight ? "缺口延续到选区之外。" : "范围内未见恢复。";
+                var start = gap.CutLeft ? "选区开始时已缺测" : $"从 {e.TimestampUtc.ToLocalTime():HH:mm:ss.fff} 开始";
+                note = $"{start}，至 {gap.LastMissingUtc.ToLocalTime():HH:mm:ss.fff} 共缺少 {gap.MissingFrames} 帧。{end}";
+            }
+            findings.Add(new(title, SessionFindingCategory.DataQuality, "采集记录", note, [e.EvidenceId]));
         }
         foreach (var s in stats.OrderBy(s => s.Samples).Take(3))
         {
@@ -63,7 +71,8 @@ internal sealed class ObservationReport : ISessionAnalysisService
         if (incidents != null) headline += $"关联窗口有 {incidents.TotalIncidentCount} 条系统事件。";
         bool incomplete = stats.Count == 0 || stats.Any(s => s.Samples < frames);
         if (incomplete) unknown.Add("缺测期间的实际数值无法还原。");
-        unknown.Add("时间上的重合不足以证明因果关系。");
+        unknown.Add(visibleEvents.Length > 0 ? "事件与读数在时间上接近，仍不能确定故障原因。" :
+            "仅凭这段采样无法判断范围外是否发生异常。");
         var result = new SessionAnalysisResult(headline, SessionOverallAssessment.InsufficientData, 0, findings,
             [new(incomplete ? "复测时同时记录其他指标，核对数据源可用性和采样间隔。" :
                 "在相同负载和来源下复测，核对事件是否重复出现。")], unknown, headline);

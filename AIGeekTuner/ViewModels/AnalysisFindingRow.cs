@@ -20,7 +20,7 @@ public sealed class AnalysisFindingRow(
 public sealed record EvidenceLink(string Label, string Description, RelayCommand Open);
 
 internal sealed record TimelineTarget(string Id, DateTimeOffset? At = null, string? Device = null, string? Metric = null,
-    AnalysisRange? Range = null);
+    AnalysisRange? Range = null, bool FromReport = false);
 
 internal static class EvidenceLinks
 {
@@ -32,15 +32,16 @@ internal static class EvidenceLinks
 
     // 仅用这次报告封存的证据。不同会话可共享同一个 incident:0001，绝不能跨会话匹配。
     public static IReadOnlyDictionary<string, EvidenceLink> Read(
-        string json, string sessionId, Action<TimelineTarget>? navigate)
+        string json, string sessionId, Action<TimelineTarget>? navigate, AnalysisRange? range = null)
     {
         var links = new Dictionary<string, EvidenceLink>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(json)) return links;
         void Add(string id, string label, string detail, TimelineTarget target)
         {
             if (string.IsNullOrWhiteSpace(id) || links.ContainsKey(id)) throw new JsonException("引用标识无效。");
+            var resolved = target with { Range = range, FromReport = true };
             links[id] = new(label, $"{detail}\n{id}",
-                new RelayCommand(() => navigate?.Invoke(target), () => navigate != null));
+                new RelayCommand(() => navigate?.Invoke(resolved), () => navigate != null));
         }
 
         try
@@ -48,6 +49,11 @@ internal static class EvidenceLinks
             var context = JsonSerializer.Deserialize<DiagnosticEvidenceContext>(json, Options);
             if (context?.Metadata?.SessionId != sessionId || context.Telemetry?.Metadata?.SessionId != sessionId)
                 return links;
+            var selected = context.Telemetry.Metadata.Selection;
+            if (range == null && selected != null || range != null && (range.Id != sessionId ||
+                range.FromUtc != context.Telemetry.Metadata.StartedAtUtc || range.UntilUtc != selected?.UntilUtc ||
+                range.Series.DeviceKey != selected.DeviceKey || range.Series.Metric != selected.MetricKey ||
+                range.Series.Unit.ToString() != selected.Unit)) return links;
             foreach (var stat in context.Telemetry.Statistics ?? [])
             {
                 if (stat == null) throw new JsonException();

@@ -276,7 +276,11 @@ namespace AIGeekTuner
 
             _navigationService = new FrameNavigationService(MainFrame, CreatePage);
             _timeline = new TimelineViewModel(sessionStore, _confirmationDialogService,
-                id => _navigationService.NavigateTo(AppPage.Sessions, id));
+                id => _navigationService.NavigateTo(AppPage.Sessions, id))
+            {
+                ShowSelection = request => _navigationService.NavigateTo(AppPage.Sessions, request),
+                ReturnToReport = _navigationService.GoBack
+            };
             _sessionsViewModel.ShowEvidence = target => _navigationService.NavigateTo(AppPage.Timeline, target);
             var mainWindowViewModel = new MainWindowViewModel(_navigationService, _hardwareInfoViewModel);
             DataContext = mainWindowViewModel;
@@ -562,7 +566,8 @@ namespace AIGeekTuner
                 },
                 AppPage.Sessions => new SessionsPage
                 {
-                    DataContext = _sessionsViewModel, RequestedId = parameter as string
+                    DataContext = _sessionsViewModel, RequestedId = parameter as string,
+                    RequestedReport = parameter as ReportRequest
                 },
                 AppPage.Settings => new SettingsPage
                 {

@@ -72,6 +72,10 @@ internal sealed class TimelineViewModel : ViewModelBase
         Import = new(() => RunAsync(ImportAsync));
         Cleanup = new(() => RunAsync(CleanupAsync));
         ShowReport = new(() => { if (Selected != null) showDetail(Selected.Entry.Id); }, () => Selected != null && !Busy);
+        AnalyzeRange = new(() =>
+        {
+            if (Range is { } range) ShowSelection?.Invoke(new(range.Id, range));
+        }, () => Range != null && History?.Total > 0 && !Busy && ShowSelection != null);
         Whole = new(() => LoadRangeAsync(null));
         Zoom = new(() => LoadRangeAsync(Focused?.At ?? Selected?.Entry.Start));
         Peak = new(() => { if (History?.Peak is { } peak) FocusAt(peak.At); });
@@ -93,6 +97,9 @@ internal sealed class TimelineViewModel : ViewModelBase
     public AsyncRelayCommand<TimelineEvent> Locate { get; }
     public RelayCommand Peak { get; }
     public RelayCommand ShowReport { get; }
+    internal Action<ReportRequest>? ShowSelection { get; set; }
+    internal Action? ReturnToReport { get; set; }
+    public RelayCommand AnalyzeRange { get; }
 
     public string FromDate { get; set; } = "";
     public string UntilDate { get; set; } = "";
@@ -129,6 +136,7 @@ internal sealed class TimelineViewModel : ViewModelBase
             Previous.NotifyCanExecuteChanged();
             Next.NotifyCanExecuteChanged();
             ShowReport.NotifyCanExecuteChanged();
+            AnalyzeRange.NotifyCanExecuteChanged();
         }
     }
 
@@ -215,6 +223,7 @@ internal sealed class TimelineViewModel : ViewModelBase
     {
         Range = range;
         History = history;
+        AnalyzeRange.NotifyCanExecuteChanged();
         var incident = history != null && range?.AnchorUtc is { } at && Events.Any(e => e.Incident.OccurredAtUtc == at)
             ? (DateTimeOffset?)at : null;
         Summary = history == null ? TimelineSummary.Empty : TimelineSummary.Describe(history, incident);
@@ -388,7 +397,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         else
         {
             await ReadRangeAsync(db, target?.At, token);
-            if (target is { At: null, Metric.Length: > 0 }) Peak.Execute(null);
+            if (target is { At: null, Metric.Length: > 0 }) FocusPoint(0);
         }
     }
 

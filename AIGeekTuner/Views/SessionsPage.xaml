@@ -9,10 +9,14 @@
             <Setter Property="Padding" Value="18,14"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
+        <DataTemplate x:Key="ReportNote">
+            <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}"
+                       FontSize="13" LineHeight="21" Margin="0,6,0,0"/>
+        </DataTemplate>
     </Page.Resources>
 
     <ScrollViewer x:Name="ContentScroll" VerticalScrollBarVisibility="Auto">
-        <Grid Margin="26,22,26,26">
+        <Grid Margin="23,17,23,24">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -22,14 +26,8 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0" Margin="0,0,0,16">
-                <TextBlock Text="{Binding PageHeading}" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="{Binding PageHint}"
-                           Style="{StaticResource PageSubtitleStyle}"/>
-            </StackPanel>
-
-            <Border Grid.Row="1" Padding="0,0,0,4" Margin="0,0,0,12">
-                <WrapPanel>
+            <DockPanel Grid.Row="0" Margin="0,0,0,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Content="{Binding NewRecordingButtonText}" Command="{Binding OpenRecordViewCommand}"
                             Padding="16,7" MinWidth="120" Margin="0,0,10,0">
                         <Button.Style>
@@ -55,12 +53,18 @@
                             Style="{StaticResource SecondaryButtonStyle}" Padding="14,7" MinWidth="100"
                             Margin="8,0,0,0"
                             Visibility="{Binding IsDetailMode, Converter={StaticResource BoolToVis}}"/>
-                    <TextBlock Text="{Binding ExportStatusMessage}"
-                               Foreground="{DynamicResource SuccessBrush}" FontSize="12"
-                               VerticalAlignment="Center" Margin="12,0,0,0"
-                               Visibility="{Binding HasExportStatus, Converter={StaticResource BoolToVis}}"/>
-                </WrapPanel>
-            </Border>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding PageHeading}" Style="{StaticResource PageTitleStyle}"/>
+                    <TextBlock Text="{Binding PageHint}" Style="{StaticResource PageSubtitleStyle}" FontSize="12" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="{Binding ExportStatusMessage}" Foreground="{DynamicResource SuccessBrush}" FontSize="12"
+                           Margin="0,0,0,8" TextWrapping="Wrap" Visibility="{Binding HasExportStatus, Converter={StaticResource BoolToVis}}"/>
+                <TextBlock Text="正在核对所选范围与保存的报告…" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,8"
+                           Visibility="{Binding OpeningReport, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
 
             <!-- 错误（任何视图都可见） -->
             <Border Grid.Row="2" Background="{DynamicResource DangerSurfaceBrush}" Padding="12,8" Margin="0,0,0,12"
@@ -212,33 +216,57 @@
                 </Border>
             </StackPanel>
 
-            <!-- ============ Detail 视图（Gate F）：既有摘要内容 ============
-                  M4.5E.1 Problem A：Detail 内部不再设任何导航/动作按钮——
-                  Record / History / Detail 的模式切换唯一依赖页头
-                  [新建录制(录制中=返回当前录制)] [历史记录]，不重复、不新增第三套导航。 ============ -->
             <StackPanel Grid.Row="5" Visibility="{Binding IsDetailMode, Converter={StaticResource BoolToVis}}">
-
-                <!-- 摘要：遥测确定性事实 → Windows 事件证据 → AI 分析 → 语音摘要（V2-M4.4 顺序，内容不变） -->
-                <TextBlock Text="{Binding ReportLabel}" FontWeight="SemiBold" Margin="0,0,0,12" Foreground="{DynamicResource AccentBrush}"/>
-                <Border Style="{StaticResource CardStyle}">
+                <Border Style="{StaticResource CardStyle}" Padding="18,15">
                     <StackPanel>
-                        <Grid Margin="0,0,0,6">
-                            <TextBlock Text="AI 分析" Style="{StaticResource SectionTitleStyle}"/>
-                            <CheckBox Content="使用本机队列" Margin="105,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                      Foreground="{DynamicResource SecondaryTextBrush}" IsChecked="{Binding UseQueue}"
-                                      ToolTip="提交匿名化的指标统计和事件类别。关闭后手动使用原有分析路径。"
-                                      Visibility="{Binding CanUseQueue, Converter={StaticResource BoolToVis}}"/>
-                            <Button Content="{Binding AnalyzeButtonLabel}"
-                                    Command="{Binding AnalyzeCommand}"
-                                    Style="{StaticResource TechButtonStyle}"
-                                    Padding="12,6" HorizontalAlignment="Right"/>
-                        </Grid>
-                        <Button Content="取消分析" Command="{Binding CancelAnalysisCommand}" HorizontalAlignment="Left"
-                                Style="{StaticResource QuietButtonStyle}" Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}"/>
-                        <!-- M4.5E.2 Gate C：分析中提示按会话隔离（IsCurrentDetailAnalyzing），全局 IsAnalyzing 只作并发守卫 -->
-                        <TextBlock Text="正在分析录制结果…" Foreground="{DynamicResource WarningBrush}" FontSize="12"
-                                   Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}"/>
-                        <TextBlock Text="{Binding AnalysisError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="在曲线核对" Command="{Binding LocateReport}"
+                                    Style="{StaticResource QuietButtonStyle}" Margin="10,0,0,0"/>
+                            <ComboBox x:Name="Versions" DockPanel.Dock="Right" Width="264" MaxDropDownHeight="260"
+                                      Style="{StaticResource ModelComboStyle}" IsEditable="False"
+                                      ItemsSource="{Binding ReportOptions}" SelectedItem="{Binding SelectedReport, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      AutomationProperties.Name="切换已保存版本" ToolTip="{Binding SelectedReport.Title}"
+                                      Visibility="{Binding HasOptions, Converter={StaticResource BoolToVis}}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Title}" MaxWidth="500" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/></DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <StackPanel Margin="0,0,10,0">
+                                <TextBlock Text="{Binding ScopeText}" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding CoverageText}" Style="{StaticResource InfoLabelStyle}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Margin="0,14,0,0" Padding="0,12,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource GridLineBrush}">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox Content="本机队列" Margin="0,0,12,0" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource SecondaryTextBrush}" IsChecked="{Binding UseQueue}"
+                                              ToolTip="队列仅接收选定范围的匿名证据。关闭后可手动选择桌面分析。"
+                                              Visibility="{Binding CanUseQueue, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Content="保存统计报告" Command="{Binding SaveObservations}" Margin="0,0,8,0"
+                                            Style="{StaticResource SecondaryButtonStyle}" Padding="12,6"
+                                            ToolTip="只使用已有的本地数据，不启动推理或网络请求。"
+                                            Visibility="{Binding ShowObservationAction, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Content="{Binding AnalyzeButtonLabel}" Command="{Binding AnalyzeCommand}"
+                                            Style="{StaticResource TechButtonStyle}" Padding="15,7"/>
+                                </StackPanel>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="{Binding ReportSource}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding ReportSource}"/>
+                                    <TextBlock Text="{Binding SubmissionHint}" Style="{StaticResource InfoLabelStyle}"
+                                               TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <DockPanel Margin="0,10,0,0" Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}">
+                            <Button DockPanel.Dock="Right" Content="取消分析" Command="{Binding CancelAnalysisCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}" Padding="12,5"/>
+                            <TextBlock Text="{Binding ProgressText}" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource AccentBrush}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding ReportStatus}" Foreground="{DynamicResource WarningBrush}" Margin="0,10,0,0"
+                                   TextWrapping="Wrap" Visibility="{Binding HasReportStatus, Converter={StaticResource BoolToVis}}"/>
+                        <TextBlock Text="{Binding AnalysisError}" Foreground="{DynamicResource DangerBrush}" Margin="0,10,0,0" TextWrapping="Wrap">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -247,80 +275,79 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                    </StackPanel>
+                </Border>
 
-                        <StackPanel Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}">
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
-                                <Border Background="{DynamicResource WarningSurfaceBrush}" Padding="8,2" CornerRadius="3">
-                                    <TextBlock Text="{Binding AssessmentBadge}" Foreground="{DynamicResource WarningBrush}" FontSize="12" FontWeight="Bold"/>
-                                </Border>
-                                <TextBlock Text="{Binding ConfidenceText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="10,0,0,0"/>
-                                <TextBlock Text="{Binding AnalysisDurationText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="12,0,0,0"/>
-                            </StackPanel>
-                            <TextBlock Text="{Binding AnalysisSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="15"
-                                       TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,12"/>
-
-                            <TextBlock Text="发现与引用" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" FontWeight="SemiBold"/>
-                            <ItemsControl ItemsSource="{Binding Findings}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,9,0,6">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="238"/>
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,2,16,0">
+                <Border Style="{StaticResource CardStyle}" Padding="18,15" Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Style="{StaticResource ScopePill}" Background="{DynamicResource WarningSurfaceBrush}">
+                                <TextBlock Text="{Binding AssessmentBadge}" Foreground="{DynamicResource WarningBrush}" FontSize="12" FontWeight="SemiBold"/>
+                            </Border>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ConfidenceText}" Margin="12,0,0,0" Style="{StaticResource InfoLabelStyle}"
+                                       VerticalAlignment="Center" ToolTip="模型自评未用真实故障校准，不代表诊断正确率。"/>
+                            <TextBlock Text="{Binding AnalysisDurationText}" Style="{StaticResource InfoLabelStyle}" VerticalAlignment="Center"
+                                       Margin="12,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding AnalysisDurationText}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding AnalysisSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="16"
+                                   TextWrapping="Wrap" FontWeight="SemiBold" LineHeight="26" Margin="0,10,0,13"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="61*"/>
+                                <ColumnDefinition Width="39*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,15,0">
+                                <TextBlock Text="{Binding FindingHeading}" Style="{StaticResource InfoLabelStyle}"/>
+                                <ItemsControl ItemsSource="{Binding Findings}" AutomationProperties.Name="发现与原始证据">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,10,0,5">
                                                 <TextBlock Text="{Binding Title}" FontSize="14" TextWrapping="Wrap" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                                <TextBlock Text="{Binding Explanation}" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="20"
+                                                <TextBlock Text="{Binding Explanation}" Margin="0,4,0,2" TextWrapping="Wrap" LineHeight="20"
                                                            Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                                <ItemsControl ItemsSource="{Binding Evidence}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding Open}" ToolTip="{Binding Description}" ToolTipService.ShowOnDisabled="True"
+                                                                    Background="{DynamicResource SelectionBrush}" Style="{StaticResource QuietButtonStyle}"
+                                                                    AutomationProperties.Name="{Binding Label}" MaxWidth="358"
+                                                                    Margin="0,4,6,0" Padding="9,4" FontSize="12">
+                                                                <DockPanel>
+                                                                    <Path DockPanel.Dock="Right" Data="M1,10 L9,2 M2,2 H9 V9" Width="12" Height="12"
+                                                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.3" Margin="7,0,0,0"/>
+                                                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                                </DockPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
                                             </StackPanel>
-                                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Evidence}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Command="{Binding Open}" ToolTip="{Binding Description}" ToolTipService.ShowOnDisabled="True"
-                                                                Background="{DynamicResource SelectionBrush}" Style="{StaticResource QuietButtonStyle}"
-                                                                HorizontalContentAlignment="Stretch" Margin="0,0,0,4" Padding="10,5" FontSize="12">
-                                                            <DockPanel>
-                                                                <TextBlock DockPanel.Dock="Right" Text="↗" FontWeight="SemiBold" Margin="8,0,0,0"/>
-                                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                                                            </DockPanel>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="建议" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,3"/>
-                            <ItemsControl ItemsSource="{Binding Recommendations}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="8,1,0,0" TextWrapping="Wrap">
-                                            <Run Text="• "/><Run Text="{Binding Mode=OneWay}"/>
-                                        </TextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-
-                            <TextBlock Text="判断边界" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,3"/>
-                            <ItemsControl ItemsSource="{Binding Uncertainties}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" Margin="8,1,0,0" TextWrapping="Wrap">
-                                            <Run Text="• "/><Run Text="{Binding Mode=OneWay}"/>
-                                        </TextBlock>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <Border Grid.Column="1" Background="{DynamicResource CardBackgroundLightBrush}" Padding="16,14"
+                                    CornerRadius="10" VerticalAlignment="Top">
+                                <StackPanel>
+                                    <TextBlock Text="仍然未知" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                    <ItemsControl ItemsSource="{Binding Uncertainties}" ItemTemplate="{StaticResource ReportNote}"/>
+                                    <Border Height="1" Background="{DynamicResource PanelBorderBrush}" Margin="0,13"/>
+                                    <TextBlock Text="下一次如何验证" FontWeight="SemiBold" Foreground="{DynamicResource ChartReferenceBrush}"/>
+                                    <ItemsControl ItemsSource="{Binding Recommendations}" ItemTemplate="{StaticResource ReportNote}"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </StackPanel>
                 </Border>
 
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Text="指标统计" Style="{StaticResource SectionTitleStyle}"/>
-                        <TextBlock Text="覆盖率表示有读数的采样占比。P95 采用最近秩法，缺测不补零。"
+                        <TextBlock Text="{Binding StatsNote}"
                                    Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,4,0,8"/>
                         <ListView ItemsSource="{Binding Statistics}" Background="Transparent" Foreground="{DynamicResource PrimaryTextBrush}"
                                   BorderThickness="0" MaxHeight="260">
@@ -355,17 +382,22 @@
 
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
-                        <TextBlock Text="关键变化" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding ChangeHeading}" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6"/>
                         <ItemsControl ItemsSource="{Binding Events}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,3">
-                                        <TextBlock Text="{Binding TimeText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
-                                        <TextBlock Text="{Binding Headline}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                                   FontWeight="SemiBold" Margin="12,0,0,0"/>
-                                        <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
-                                                   Margin="10,0,0,0"/>
-                                    </StackPanel>
+                                    <Grid Margin="0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="2*"/>
+                                            <ColumnDefinition Width="5*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding TimeText}" Style="{StaticResource InfoLabelStyle}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Headline}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                                   FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   TextWrapping="Wrap" FontSize="12" LineHeight="20"/>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -395,13 +427,13 @@
                                         <TextBlock Text="{Binding CategoryDisplay}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                    FontWeight="SemiBold" Width="120"/>
                                         <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                                   Margin="4,0,0,0" MaxWidth="430" TextAlignment="Left"
+                                                   Margin="4,0,0,0" MaxWidth="290" TextAlignment="Left"
                                                    TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Text="{Binding ProviderEventText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                                    Margin="12,0,0,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding AiMarkerText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="9"
+                                        <TextBlock Text="{Binding AiMarkerText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11"
                                                    Margin="10,0,0,0" VerticalAlignment="Center"
-                                                   ToolTip="该事件已包含在本次 AI 分析的上下文中"
+                                                   ToolTip="该事件已包含在本次报告的证据中"
                                                    Visibility="{Binding HasAiMarker, Converter={StaticResource BoolToVis}}"/>
                                     </StackPanel>
                                 </DataTemplate>
@@ -413,7 +445,7 @@
                     </StackPanel>
                 </Border>
 
-                <Border Style="{StaticResource CardStyle}">
+                <Border Style="{StaticResource CardStyle}" Visibility="{Binding CanUseVoice, Converter={StaticResource BoolToVis}}">
                     <Expander Header="扩展 · 语音摘要" Foreground="{DynamicResource SecondaryTextBrush}">
                         <StackPanel Margin="0,8,0,0">
                         <TextBlock Text="{Binding SpokenSummary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"

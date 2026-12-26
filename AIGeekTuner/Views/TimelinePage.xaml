@@ -111,7 +111,12 @@
                             <TextBlock Text="录制库" Margin="7,0,0,0"/>
                         </StackPanel>
                     </Button>
-                    <Button x:Name="WholeReport" Content="查看整段报告" Command="{Binding ShowReport}" Style="{StaticResource TechButtonStyle}"/>
+                    <Button x:Name="WholeReport" Content="查看整段报告" Command="{Binding ShowReport}" Style="{StaticResource SecondaryButtonStyle}"/>
+                    <Button x:Name="AnalyzeRange" Content="分析当前选区" Margin="8,0,0,0" Command="{Binding AnalyzeRange}"
+                            Style="{StaticResource TechButtonStyle}" ToolTip="先核对范围，再选择本地统计或模型。此操作不会提交数据。"
+                            Visibility="{Binding HasRange, Converter={StaticResource VisibleWhenTrue}}"/>
+                    <Button x:Name="ReturnToReport" Visibility="Collapsed" Click="GoBack" Style="{StaticResource QuietButtonStyle}"
+                            Content="返回报告" Margin="6,0,0,0"/>
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
                     <DockPanel>

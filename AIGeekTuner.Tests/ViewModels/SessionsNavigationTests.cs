@@ -10,6 +10,8 @@ using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.Incidents;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Settings;
+using AIGeekTuner.Services.Storage;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Telemetry;
 using AIGeekTuner.Services.Telemetry.Recording;
 using AIGeekTuner.Services.Voice;
@@ -52,6 +54,91 @@ namespace AIGeekTuner.Tests.ViewModels
             public Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken cancellationToken) =>
                 Task.FromResult(new SessionAnalysisRun(
                     false, null, "not used", [], 0, TimeSpan.Zero, "fake", false));
+        }
+
+        private sealed class LateService : ISessionAnalysisService
+        {
+            public TaskCompletionSource<DiagnosticEvidenceContext> Started { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public async Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken token)
+            {
+                Started.SetResult(context);
+                // 模拟不理会取消、晚于切页返回的服务。
+                await Finish.Task;
+                return await new ObservationReport().AnalyzeAsync(context, CancellationToken.None);
+            }
+        }
+
+        private (SessionArchive Storage, SessionsViewModel Vm) CreateIndexed(ISessionAnalysisService service)
+        {
+            var paths = new ApplicationDataPaths(_temp.FullPath);
+            var archive = new SessionArchive(paths);
+            var recorder = new TelemetryRecordingService(new EmptyHub(), archive);
+            var vm = new SessionsViewModel(recorder, archive, new FakeSettingsService(), service,
+                new SessionAnalysisStore(paths.SessionsDirectory, archive), new FakeVoiceService(),
+                new FakeWavPlayback(), () => new VoiceConfiguration("", "", "", "", "zh", 1, null, null),
+                new CountingIncidentCorrelation(), archive, queue: service);
+            return (archive, vm);
+        }
+
+        [Theory]
+        [InlineData("same-session")]
+        [InlineData("navigate")]
+        [InlineData("delete")]
+        public async Task LateScopedReply_DoesNotOverwriteCurrentSelection(string action)
+        {
+            var service = new LateService();
+            var (archive, vm) = CreateIndexed(service);
+            var db = archive.Database!;
+            await OfflineCase.SeedAsync(db);
+            var id = OfflineCase.Id;
+            var metric = db.ListMetrics(id).Single(m => m.Metric == "gpu.core.utilization");
+            var first = new AnalysisRange(id, metric, OfflineCase.Start, OfflineCase.Start.AddSeconds(31));
+            await vm.OpenReportAsync(new(id, first));
+            Assert.False(vm.CanUseVoice);
+            var pending = vm.AnalyzeCommand.ExecuteAsync();
+            var sent = await service.Started.Task.WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.Equal(31, sent.Telemetry.Metadata.SampleCount);
+            Assert.Empty(sent.WindowsIncidents!.Incidents);
+            if (action == "same-session")
+            {
+                var second = first with { FromUtc = OfflineCase.Start.AddSeconds(183), UntilUtc = OfflineCase.Start.AddSeconds(243).AddTicks(1) };
+                await vm.OpenReportAsync(new(id, second));
+                Assert.False(vm.IsCurrentDetailAnalyzing);
+                Assert.Contains("55/61", vm.CoverageText);
+            }
+            else if (action == "delete") Assert.True(archive.Delete(id));
+            else vm.OnPageExited();
+            service.Finish.SetResult();
+            await pending;
+            Assert.False(vm.HasAnalysis);
+            Assert.Empty(db.Reports(id));
+            Assert.False(vm.PlaySpokenSummaryCommand.CanExecute(null));
+        }
+
+        [Fact]
+        public async Task RapidVersionSwitch_A_B_A_ShowsOnlyRequestedReport()
+        {
+            var (archive, vm) = CreateIndexed(new ObservationReport());
+            var db = archive.Database!;
+            await OfflineCase.SeedAsync(db);
+            var id = OfflineCase.Id;
+            var metric = db.ListMetrics(id).Single(m => m.Metric == "gpu.core.utilization");
+            await vm.OpenArchivedAsync(id);
+            await vm.SaveObservations.ExecuteAsync();
+            await vm.OpenReportAsync(new(id, new(id, metric, OfflineCase.Start, OfflineCase.Start.AddSeconds(31))));
+            await vm.SaveObservations.ExecuteAsync();
+            var a = vm.SelectedReport;
+            var b = vm.ReportOptions.Single(o => o.Range == null);
+            vm.SelectedReport = b;
+            vm.SelectedReport = a;
+            await WaitUntilAsync(() => !vm.OpeningReport);
+            Assert.Equal(a, vm.SelectedReport);
+            Assert.Equal(31, Assert.Single(vm.Statistics).Samples);
+            Assert.True(vm.HasAnalysis);
+            Assert.Empty(vm.IncidentRows);
+            Assert.Equal(2, db.Reports(id).Count);
         }
 
         /// <summary>Gate J(14)：统计真实 AI 调用次数——浏览 Detail 绝不允许触发重分析。</summary>

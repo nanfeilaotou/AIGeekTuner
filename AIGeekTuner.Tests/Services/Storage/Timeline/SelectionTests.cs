@@ -1,9 +1,11 @@
 using System.IO;
+using System.IO.Compression;
 using System.Text.Json;
 using AIGeekTuner.Models.Incidents;
 using AIGeekTuner.Models.Sessions;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.SessionAnalysis;
+using AIGeekTuner.Services.Storage;
 using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Telemetry.Recording;
 using AIGeekTuner.Tests.TestSupport;
@@ -100,6 +102,67 @@ public sealed class SelectionTests : IDisposable
         Assert.Contains("未知", report.Result.Summary);
         Assert.DoesNotContain("min=0", new SessionAnalysisPromptBuilder().BuildUserPrompt(context));
         Assert.True(facts.Matches(report));
+    }
+
+    [Fact]
+    public async Task WholeAndTwoWindows_Restart_ExportOnlySelectedReadings_RejectDeletedTarget()
+    {
+        var paths = new ApplicationDataPaths(_root.FullPath);
+        var archive = new SessionArchive(paths);
+        var db = archive.Database!;
+        await OfflineCase.SeedAsync(db);
+        var id = OfflineCase.Id;
+        var series = db.ListMetrics(id).Single(s => s.Metric == "gpu.core.utilization");
+        var first = new AnalysisRange(id, series, OfflineCase.Start, OfflineCase.Start.AddSeconds(30).AddTicks(1));
+        var second = new AnalysisRange(id, series, OfflineCase.Start.AddSeconds(183),
+            OfflineCase.Start.AddSeconds(243).AddTicks(1), OfflineCase.Start.AddSeconds(213));
+        var all = db.OpenReport(new(id)).Facts;
+        var full = db.AppendReport(await Analyze(all), null);
+        var a = db.AppendReport(await Analyze(db.ReadSelection(first)), first);
+        var b = db.AppendReport(await Analyze(db.ReadSelection(second)), second);
+        var reopened = new SessionArchive(paths);
+        var versions = reopened.Database!.Reports(id);
+        Assert.Equal([b, a, full], versions);
+        foreach (var version in versions)
+        {
+            var item = reopened.Database.OpenReport(new(id, version.Range, version.Revision));
+            Assert.False(item.Rejected);
+            Assert.Equal(version, item.Saved!.Info);
+        }
+        var store = new SessionAnalysisStore(paths.SessionsDirectory, reopened);
+        Assert.Equal(full.Snapshot, reopened.Database.ReadReport(id)!.Info.Snapshot);
+        var service = new SessionExportService(reopened, store, reopened);
+        var request = new ReportRequest(id, first, a.Revision);
+        var path = _root.Combine("test.zip");
+        await service.ExportAsync(request, path, true, exact: true);
+        using (var zip = ZipFile.OpenRead(path))
+        {
+            Assert.Null(zip.GetEntry("session.json"));
+            Assert.Null(zip.GetEntry("incidents.json"));
+            using var points = JsonDocument.Parse(zip.GetEntry("window.json")!.Open());
+            Assert.Equal(31, points.RootElement.GetProperty("Frames").GetArrayLength());
+            foreach (var entry in zip.Entries)
+            {
+                using var input = new StreamReader(entry.Open());
+                var content = await input.ReadToEndAsync();
+                Assert.DoesNotContain("4101，", content);
+                Assert.DoesNotContain("incident:0001", content);
+                Assert.DoesNotContain("gpu.core.temperature", content);
+                Assert.DoesNotContain("cpu.total", content);
+                Assert.DoesNotContain("session.json", content);
+            }
+        }
+        var md = _root.Combine("second.md");
+        await service.ExportAsync(new(id, second, b.Revision), md, false, exact: true);
+        var report = await File.ReadAllTextAsync(md);
+        Assert.Contains("incident:0001", report);
+        Assert.Contains("Sample count：61", report);
+        Assert.Contains("单指标选区", report);
+        Assert.DoesNotContain("gpu.core.temperature", report);
+        Assert.DoesNotContain("Confidence", report);
+        Assert.Throws<InvalidDataException>(() => reopened.Database.OpenReport(new(id, first, b.Revision)));
+        Assert.True(reopened.Delete(id));
+        await Assert.ThrowsAsync<SessionExportException>(() => service.ExportAsync(request, path, true, exact: true));
     }
 
     [Fact]

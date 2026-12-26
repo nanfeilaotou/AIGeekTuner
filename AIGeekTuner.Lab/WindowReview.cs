@@ -172,7 +172,62 @@ internal static class WindowReview
         await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.History?.Total == 61);
         if (vm.Selected?.Entry.Id != OfflineCase.Id || vm.Focused?.Value != null)
             throw new InvalidOperationException("跨页证据定位错误。");
-        return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count, events = report.IncidentRows.Count };
+        var primary = report.CurrentReport!;
+        var incidentRange = vm.Range ?? throw new InvalidOperationException("缺少事件范围。");
+        vm.AnalyzeRange.Execute(null);
+        await Until(() => frame.Content is SessionsPage && !report.OpeningReport && report.CurrentReport?.Range == incidentRange);
+        if (report.HasAnalysis || !report.CoverageText.Contains("55/61") || report.CanUseVoice)
+            throw new InvalidOperationException("整段分析或语音串入选区。");
+        await Capture("range-preview");
+        await report.AnalyzeCommand.ExecuteAsync();
+        var second = report.CurrentReport!;
+        if (!report.HasAnalysis || second.Revision == null || second.Revision == primary.Revision)
+            throw new InvalidOperationException("选区报告保存失败。" + report.AnalysisError);
+        await Capture("range-report");
+        var versions = (ComboBox)((Page)frame.Content).FindName("Versions");
+        if (versions.SelectedItem is not ReportOption option || option.Revision != second.Revision)
+            throw new InvalidOperationException($"版本未选中 VM={report.SelectedReport?.Revision} UI={versions.SelectedIndex} count={versions.Items.Count}");
+        var presenter = (ContentPresenter)versions.Template.FindName("ContentSite", versions);
+        var rendered = VisualTreeHelper.GetChildrenCount(presenter) > 0 ? VisualTreeHelper.GetChild(presenter, 0) as TextBlock : null;
+        if (rendered?.Text != option.Title || !rendered.IsVisible)
+            throw new InvalidOperationException("下拉框闭合时没有正确显示报告版本。");
+        var eventLink = report.Findings.SelectMany(f => f.Evidence).First(e => e.Label.Contains("4101"));
+        eventLink.Open.Execute(null);
+        await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.Range == incidentRange);
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        if (vm.Focused?.At != OfflineCase.Start.AddSeconds(213) || vm.History?.Valid != 55)
+            throw new InvalidOperationException("选区引用定位错误。");
+        await Capture("range-jump");
+        vm.ReturnToReport!();
+        await Until(() => frame.Content is SessionsPage && report.CurrentReport == second);
+        if (!report.UseQueue)
+        {
+            var stat = report.Findings.SelectMany(f => f.Evidence).Single(e => e.Label.Contains("P95"));
+            stat.Open.Execute(null);
+        }
+        else report.LocateReport.Execute(null);
+        await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.Range == incidentRange);
+        await Task.Delay(120);
+        await vm.SelectSpanAsync(OfflineCase.Start, OfflineCase.Start.AddSeconds(30));
+        vm.AnalyzeRange.Execute(null);
+        await Until(() => frame.Content is SessionsPage && !report.OpeningReport && report.CoverageText.Contains("31/31"));
+        await report.AnalyzeCommand.ExecuteAsync();
+        if (!report.HasAnalysis || report.ReportOptions.Count != 3 || report.IncidentRows.Count != 0 ||
+            report.Findings.Any(f => f.Title.Contains("4101") || f.Explanation.Contains("4101")))
+            throw new InvalidOperationException("范围外事件进入报告或版本数错误。" + report.AnalysisError);
+        var third = report.CurrentReport!;
+        var picker = (ComboBox)((Page)frame.Content).FindName("Versions");
+        foreach (var choice in new[] { primary, second, third })
+        {
+            picker.SelectedItem = report.ReportOptions.Single(o => o.Revision == choice.Revision);
+            await Until(() => report.CurrentReport == choice && report.HasAnalysis && !report.OpeningReport);
+        }
+        await Capture("range-quiet");
+        await report.OpenReportAsync(second);
+        if (!report.HasAnalysis || report.CanUseVoice || report.IncidentRows.Count != 1)
+            throw new InvalidOperationException("未正确恢复选区证据。");
+        return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count,
+            events = report.IncidentRows.Count, reports = report.ReportOptions.Count };
     }
 
     private static async Task Until(Func<bool> predicate)
