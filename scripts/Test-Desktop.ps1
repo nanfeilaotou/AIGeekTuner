@@ -159,6 +159,9 @@ with closing(sqlite3.connect((root / "original" / relative).as_uri()+"?mode=ro",
             $env:AIGEEKTUNER_DATA_DIR = $temp.FullName
             $example = & $interpreter -X utf8 (Join-Path $PSScriptRoot 'inspect_demo.py') | ConvertFrom-Json
             if ($LASTEXITCODE -or $example.full.valid -ne 355 -or $example.around_event.frames -ne 61 -or
+                $example.gpu_gap.first_s -ne 210 -or $example.gpu_gap.last_s -ne 215 -or
+                $example.gpu_gap.resumed_s -ne 216 -or $example.gpu_gap.frames -ne 6 -or
+                $example.gpu_gap.cpu_frames -ne 6 -or $example.gpu_gap.memory_frames -ne 6 -or
                 $example.citations.Count -ne 4 -or $example.around_event.missing_pct -ne 9.8 -or
                 $example.before.valid -ne 27 -or $example.after.valid -ne 28 -or
                 $example.before.average -ne 82.6 -or $example.after.average -ne 5.5 -or

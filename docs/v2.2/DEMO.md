@@ -40,6 +40,6 @@
 python -X utf8 scripts/inspect_demo.py
 ```
 
-[SQL](../../scripts/inspect_demo.py) 用 LEFT JOIN 保留无读数的帧，窗口函数对有效值取最近秩。确认 around_event 为 55/61，at 的 average 是 null，第二个选区有一个零值且 incident_count 为 0。报告序号因历史版本数量而异。[一次完整输出](results/demo-reports.json)
+[SQL](../../scripts/inspect_demo.py) 用 LEFT JOIN 保留无读数的帧，窗口函数对有效值取最近秩。gpu_gap 独立复算连续缺测的起点、末帧与恢复时刻，再与程序摘要逐项比对。确认 CPU 和内存这六帧都有值，around_event 为 55/61，at 的 average 是 null，第二个选区有一个零值且 incident_count 为 0。报告序号因历史版本数量而异。[一次完整输出](results/demo-reports.json)
 
 没有 Python 也能通过上方表格核对界面。真实数据、直接调用模型和[可选 Python 队列](../../backend/README.md)均不在这条演示路径上。

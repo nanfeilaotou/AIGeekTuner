@@ -40,6 +40,27 @@ FROM sessions JOIN incidents USING(sid)
 WHERE id=? AND origin='demo' AND evidence_id='incident:0001'
 """
 
+# 按真实采样帧而非秒数分组。连续缺测时 seq 与缺测行号的差保持不变。
+DEVICE_GAPS = """
+WITH rounds AS (
+    SELECT f.seq, f.at_utc, s.started_utc,
+        COUNT(*) FILTER (WHERE g.device_key='gpu:0') AS gpu,
+        COUNT(*) FILTER (WHERE g.metric='cpu.total.utilization') AS cpu,
+        COUNT(*) FILTER (WHERE g.metric='memory.utilization') AS memory
+    FROM sessions s JOIN samples f USING(sid)
+    LEFT JOIN metric_samples p USING(sid,seq) LEFT JOIN signals g USING(sid,signal_id)
+    WHERE s.id=? AND s.origin='demo' GROUP BY f.sid, f.seq
+), neighbors AS (
+    SELECT *, LEAD(at_utc) OVER (ORDER BY seq) AS next_at FROM rounds
+), missing AS (
+    SELECT *, seq - ROW_NUMBER() OVER (ORDER BY seq) AS run FROM neighbors WHERE gpu=0
+)
+SELECT MIN(started_utc), MIN(at_utc), MAX(at_utc),
+       CASE WHEN COUNT(next_at)=COUNT(*) THEN MAX(next_at) END,
+       COUNT(*), SUM(cpu>0), SUM(memory>0)
+FROM missing GROUP BY run ORDER BY MIN(seq)
+"""
+
 VERSIONS = """
 SELECT d.report_id, range_json, json_extract(envelope, '$.ContextJson') AS context, snapshot
 FROM sessions s JOIN diagnoses d USING(sid)
@@ -60,6 +81,26 @@ def ticks(text):
     fraction = text.partition(".")[2].split("+")[0].rstrip("Z")
     return ((delta.days * 86400 + delta.seconds) * 10_000_000 + delta.microseconds * 10
             + int((fraction + "0000000")[6]))
+
+
+def verify_gpu_gap(db):
+    runs = db.execute(DEVICE_GAPS, (DEMO,)).fetchall()
+    events = json.loads(db.execute("""
+        SELECT json_extract(summary, '$.TopEvents') FROM sessions WHERE id=? AND origin='demo'
+    """, (DEMO,)).fetchone()[0])
+    gaps = [e for e in events if e.get("Gap") and e["DeviceKey"] == "gpu:0"]
+    if len(runs) != 1 or len(gaps) != 1:
+        raise SystemExit("主案例未检测到唯一的 GPU 设备缺口。")
+    start, first, last, resume, count, cpu, memory = runs[0]
+    event = gaps[0]
+    gap = event["Gap"]
+    if (gap["Kind"] != "Device" or gap["MissingFrames"] != count or ticks(event["TimestampUtc"]) != first
+            or ticks(gap["LastMissingUtc"]) != last or not resume or not gap["ResumedUtc"]
+            or ticks(gap["ResumedUtc"]) != resume or count != cpu or count != memory
+            or {s["Metric"] for s in gap["Signals"]} != {METRIC, "gpu.core.temperature"}):
+        raise SystemExit("缺口摘要与逐帧 GPU、CPU 或内存覆盖不一致。")
+    return dict(first_s=(first-start)/1e7, last_s=(last-start)/1e7, resumed_s=(resume-start)/1e7,
+                frames=count, cpu_frames=cpu, memory_frames=memory)
 
 
 def inspect():
@@ -126,6 +167,7 @@ def inspect():
                                   **values, incident_count=len(events), citations=len(citations), parts=parts))
 
         return {"type": "synthetic", "metric": METRIC, "event_offset_s": event["offset_s"],
+                "gpu_gap": verify_gpu_gap(db),
                 "full": stats(0, 2**63 - 1), "around_event": stats(at-half, at+half+1),
                 "before": stats(at-half, at), "at": stats(at, at+1), "after": stats(at+1, at+half+1),
                 "citations": latest_whole or [], "reports": revisions}
