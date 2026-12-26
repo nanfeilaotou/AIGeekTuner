@@ -36,6 +36,28 @@ namespace AIGeekTuner.Views
             };
         }
 
+        private void GoToSection(object sender, RoutedEventArgs args)
+        {
+            if (sender is not RadioButton { Tag: string id } || FindName(id) is not FrameworkElement section) return;
+            var target = section.TranslatePoint(new Point(), Sections).Y;
+            ((RadioButton)sender).IsChecked = true;
+            SettingsScroll.ScrollToVerticalOffset(Math.Max(0, target - 1));
+            // 导航锚点按几何位置跟踪。这里只淡入，不能移动测量目标。
+            Behaviors.WorkbenchMotion.Reveal(section, 0);
+        }
+
+        private void SectionScrolled(object sender, ScrollChangedEventArgs args)
+        {
+            if (args.OriginalSource != SettingsScroll || !IsLoaded) return;
+            var buttons = Anchors.Children.OfType<RadioButton>().ToArray();
+            var last = SettingsScroll.ScrollableHeight > 0 &&
+                SettingsScroll.VerticalOffset >= SettingsScroll.ScrollableHeight - 1;
+            var visible = last ? buttons.Last() : buttons.LastOrDefault(item =>
+                item.Tag is string name && FindName(name) is FrameworkElement section &&
+                section.TranslatePoint(new Point(), Sections).Y <= SettingsScroll.VerticalOffset + 3);
+            if (visible != null) visible.IsChecked = true;
+        }
+
         // V2-M5.1A：Provider API Key 输入框的生命周期。
         // 明文只在 PasswordBox 与 VM 瞬时字段之间单向流动；
         // VM 要求清空（切换/保存/清除后）时通过事件回清控件，绝不回显已存密钥。

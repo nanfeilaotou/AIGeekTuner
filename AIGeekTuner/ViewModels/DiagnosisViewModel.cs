@@ -16,6 +16,12 @@ using AIGeekTuner.Services.Settings;
 
 namespace AIGeekTuner.ViewModels
 {
+    public sealed record DiagnosisStage(string Step, string Title, string Detail, string State)
+    {
+        public bool Active => State is "读取中" or "分析中";
+        public string Mark => State switch { "已完成" => "✓", "失败" => "×", "已取消" => "–", _ => Step };
+    }
+
     public sealed class DiagnosisViewModel : ViewModelBase
     {
         private readonly INavigationService _navigationService;
@@ -97,6 +103,8 @@ namespace AIGeekTuner.ViewModels
             set
             {
                 if (!SetProperty(ref _faultLogText, value)) return;
+                OnPropertyChanged(nameof(InputCount));
+                OnPropertyChanged(nameof(InputEmpty));
                 _previewSource?.Cancel();
                 LogPreview = null;
                 PreviewCommand.NotifyCanExecuteChanged();
@@ -107,6 +115,7 @@ namespace AIGeekTuner.ViewModels
                     LogInputStatus = string.IsNullOrWhiteSpace(value)
                         ? "可粘贴日志，或选择 .txt / .log 文件"
                         : "正在使用粘贴或编辑后的日志文本";
+                    if (!IsLoading) ResetInputStatus();
                 }
                 _startDiagnosisCommand.NotifyCanExecuteChanged();
             }
@@ -122,9 +131,26 @@ namespace AIGeekTuner.ViewModels
         public string LogInputStatus { get => _logInputStatus; private set => SetProperty(ref _logInputStatus, value); }
         public string StatusMessage { get => _statusMessage; private set => SetProperty(ref _statusMessage, value); }
         public string PhaseText { get => _phaseText; private set => SetProperty(ref _phaseText, value); }
-        public string HardwareStepStatus { get => _hardwareStepStatus; private set => SetProperty(ref _hardwareStepStatus, value); }
-        public string AiStepStatus { get => _aiStepStatus; private set => SetProperty(ref _aiStepStatus, value); }
-        public string SafetyStepStatus { get => _safetyStepStatus; private set => SetProperty(ref _safetyStepStatus, value); }
+        public string HardwareStepStatus { get => _hardwareStepStatus; private set { if (SetProperty(ref _hardwareStepStatus, value)) OnPropertyChanged(nameof(Stages)); } }
+        public string AiStepStatus { get => _aiStepStatus; private set { if (SetProperty(ref _aiStepStatus, value)) OnPropertyChanged(nameof(Stages)); } }
+        public string SafetyStepStatus { get => _safetyStepStatus; private set { if (SetProperty(ref _safetyStepStatus, value)) OnPropertyChanged(nameof(Stages)); } }
+        public IReadOnlyList<DiagnosisStage> Stages =>
+        [
+            new("1", "读取硬件", "收集本机硬件与系统信息", HardwareStepStatus),
+            new("2", "模型分析", "生成带原文引用的发现", AiStepStatus),
+            new("3", "本地复核", "检查证据和操作建议", SafetyStepStatus)
+        ];
+        public string InputCount => $"{FaultLogText.Length:N0} 字符";
+        public bool InputEmpty => string.IsNullOrEmpty(FaultLogText);
+
+        private void ResetInputStatus()
+        {
+            ClearError();
+            var empty = string.IsNullOrWhiteSpace(FaultLogText);
+            PhaseText = empty ? "等待输入" : "就绪";
+            StatusMessage = empty ? "等待输入故障日志" : "已准备好。提交前可预览模型将收到的日志片段。";
+            HardwareStepStatus = AiStepStatus = SafetyStepStatus = "等待";
+        }
         public string? ErrorMessage { get => _errorMessage; private set => SetProperty(ref _errorMessage, value); }
         public bool HasError { get => _hasError; private set => SetProperty(ref _hasError, value); }
 
@@ -165,7 +191,7 @@ namespace AIGeekTuner.ViewModels
 
         private async Task TogglePreviewAsync()
         {
-            if (PreviewVisible) { LogPreview = null; return; }
+            if (PreviewVisible) { LogPreview = null; ResetInputStatus(); return; }
             using var cancel = new CancellationTokenSource();
             _previewSource = cancel;
             var content = FaultLogText;
@@ -178,6 +204,11 @@ namespace AIGeekTuner.ViewModels
                     + (window.WasTruncated ? "已截断。" : "全文保留。")
                     + "发送时另含描述、硬件与系统上下文。";
                 LogPreview = window.Content;
+                if (!IsLoading)
+                {
+                    PhaseText = "仅预览";
+                    StatusMessage = "尚未发送。可返回编辑，移除日志中的姓名、路径或账号。";
+                }
             }
             finally { _previewSource = null; }
         }
@@ -207,6 +238,7 @@ namespace AIGeekTuner.ViewModels
 
                 SelectedFileName = faultLog.FileName;
                 LogInputStatus = $"{faultLog.FileName} · {FormatFileSize(faultLog.FileSizeBytes)} · {faultLog.EncodingName ?? "Unknown"}";
+                ResetInputStatus();
                 StatusMessage = "日志读取完成，可以开始诊断";
             });
         }

@@ -16,22 +16,6 @@
             <Setter Property="Padding" Value="12,10"/>
         </Style>
 
-        <Style x:Key="ReportProgressStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="7"/>
-            <Setter Property="Background" Value="{DynamicResource NavigationHoverBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid Background="{TemplateBinding Background}" ClipToBounds="True">
-                            <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}"
-                                    HorizontalAlignment="Left"/>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <ControlTemplate x:Key="ReportButtonTemplate" TargetType="Button">
             <Border Background="{TemplateBinding Background}"
@@ -59,7 +43,7 @@
     </Page.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <Grid Margin="26,22,26,26">
+        <Grid Margin="23,17,23,20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
@@ -72,7 +56,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="诊断报告" Style="{StaticResource PageTitleStyle}"/>
+                    <TextBlock Text="日志诊断报告" Style="{StaticResource PageTitleStyle}"/>
                     <TextBlock Text="最近一次日志诊断的结论、引用和安全检查。"
                                Style="{StaticResource PageSubtitleStyle}"/>
                 </StackPanel>
@@ -96,9 +80,9 @@
             <Border Grid.Row="1" Visibility="{Binding EmptyVisibility}"
                     Style="{StaticResource ToolCardStyle}" MinHeight="360" Padding="28">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="450">
-                    <Border Width="52" Height="52" Background="{DynamicResource NavigationHoverBrush}" Margin="0,0,0,16">
-                        <TextBlock Text="▧" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="26"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border Width="52" Height="52" Background="{DynamicResource SelectionBrush}" CornerRadius="13" Margin="0,0,0,16">
+                        <Path Width="24" Height="28" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8"
+                              StrokeLineJoin="Round" Data="M2,1 H15 L22,8 V27 H2 Z M15,1 V8 H22 M7,14 H17 M7,19 H15"/>
                     </Border>
                     <TextBlock Text="暂无诊断报告" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="20"
                                FontWeight="SemiBold" HorizontalAlignment="Center"/>
@@ -132,7 +116,7 @@
                                        FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
                                        LineHeight="28" Margin="0,13,0,0"/>
                             <Border Height="1" Background="{DynamicResource NavigationHoverBrush}" Margin="0,16,0,13"/>
-                            <TextBlock Text="根本原因" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                            <TextBlock Text="候选原因 · 仍需验证" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
                             <TextBlock Text="{Binding Result.RootCause}" Foreground="{DynamicResource PrimaryTextBrush}"
                                        FontSize="13" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
                         </StackPanel>
@@ -140,17 +124,16 @@
 
                     <Border Grid.Column="1" Style="{StaticResource ReportSectionStyle}">
                         <StackPanel>
-                            <TextBlock Text="02  风险与可信度" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="02  模型判断" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold"/>
                             <Grid Margin="0,14,0,7">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="AI 置信度" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" VerticalAlignment="Bottom"/>
+                                <TextBlock Text="模型自评" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" VerticalAlignment="Bottom"/>
                                 <TextBlock Grid.Column="1" Text="{Binding ConfidenceText}"
                                            Foreground="{DynamicResource PrimaryTextBrush}" FontSize="22" FontWeight="SemiBold"/>
                             </Grid>
-                            <ProgressBar Minimum="0" Maximum="1" Value="{Binding ConfidenceValue, Mode=OneWay}"
-                                         Style="{StaticResource ReportProgressStyle}"/>
+                            <TextBlock Text="模型自报数值，未按真实故障校准，不能作为诊断正确率。" Style="{StaticResource InfoLabelStyle}" TextWrapping="Wrap" LineHeight="18"/>
 
-                            <TextBlock Text="风险等级" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,18,0,6"/>
+                            <TextBlock Text="模型标记的风险" Foreground="{DynamicResource MutedTextBrush}" FontSize="12" Margin="0,18,0,6"/>
                             <Border Background="{DynamicResource NavigationHoverBrush}" Padding="11,7" HorizontalAlignment="Left">
                                 <TextBlock Text="{Binding Result.RiskLevel}" FontSize="14" FontWeight="Bold">
                                     <TextBlock.Style>

@@ -24,12 +24,16 @@ public sealed class DiagnosisOwnershipTests
         vm.FaultLogText = text;
         await vm.PreviewCommand.ExecuteAsync();
         Assert.True(vm.PreviewVisible);
+        Assert.Equal("仅预览", vm.PhaseText);
+        Assert.Contains("尚未发送", vm.StatusMessage);
         Assert.Contains("WHEA-Logger EventID 17", vm.LogPreview);
         Assert.Contains("日志已截断", vm.LogPreview);
         Assert.Equal(text, vm.FaultLogText);
         Assert.Null(diagnosis.Request);
         vm.FaultLogText = "新日志";
         Assert.False(vm.PreviewVisible);
+        Assert.Equal("就绪", vm.PhaseText);
+        Assert.All(vm.Stages, stage => Assert.Equal("等待", stage.State));
         Assert.Null(vm.LogPreview);
     }
 

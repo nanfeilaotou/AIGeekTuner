@@ -143,12 +143,10 @@
         </Style>
     </Page.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="26,22,26,26">
+        <Grid Margin="23,17,23,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0" Margin="0,0,0,19">
@@ -158,14 +156,14 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="硬件信息" Style="{StaticResource PageTitleStyle}"/>
-                    <TextBlock Text="详细硬件规格与当前实时传感器状态"
+                    <TextBlock Text="静态清单与传感器读数分别更新。两栏可独立滚动。"
                                Style="{StaticResource PageSubtitleStyle}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="重置范围"
                                 Command="{Binding ResetRangesCommand}"
-                                Style="{StaticResource TechButtonStyle}"
+                                Style="{StaticResource SecondaryButtonStyle}"
                                 Padding="14,8" MinWidth="96" Margin="0,0,8,0"
                                 ToolTip="清空本次实时监测期间观察到的低/高范围，下一刷新从当前值重新开始。"/>
                         <Button Content="{Binding RefreshSensorButtonText}"
@@ -174,22 +172,24 @@
                                 Padding="18,8" MinWidth="132"/>
                     </StackPanel>
                     <TextBlock Text="{Binding AutoRefreshSummary}"
-                               Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
+                               Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                HorizontalAlignment="Right" Margin="0,5,0,0"/>
                                 <TextBlock Text="{Binding SensorCapturedAt, StringFormat=采集时间：{0}}"
-                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="9"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="11"
                                            HorizontalAlignment="Right" Margin="0,2,0,0"/>
                 </StackPanel>
             </Grid>
 
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.52*" MinWidth="450"/>
+                    <ColumnDefinition Width="1.18*" MinWidth="392"/>
                     <ColumnDefinition Width="16"/>
-                    <ColumnDefinition Width="0.88*" MinWidth="280"/>
+                    <ColumnDefinition Width="1*" MinWidth="340"/>
                 </Grid.ColumnDefinitions>
 
-                <Border Grid.Column="0" Background="{DynamicResource CardBackgroundBrush}" Padding="19,17,19,10">
+                <Border Grid.Column="0" Style="{StaticResource ToolCardStyle}" Padding="8,14,5,10">
+                    <ScrollViewer x:Name="InventoryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  AutomationProperties.Name="静态硬件清单" Padding="9,0,6,0">
                     <StackPanel>
                         <Grid Margin="0,0,0,13">
                             <Grid.ColumnDefinitions>
@@ -200,8 +200,8 @@
                             <TextBlock Text="详细硬件规格" Style="{StaticResource SectionTitleStyle}"/>
                             <Border Grid.Column="1" Height="1" Background="{DynamicResource NavigationHoverBrush}"
                                     Margin="14,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="Windows WMI"
-                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
+                            <TextBlock Grid.Column="2" Text="启动时读取"
+                                       Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                        VerticalAlignment="Center"/>
                         </Grid>
 
@@ -248,15 +248,15 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="128"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
+                                        </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
                                     <TextBlock Text="物理核心数" Style="{StaticResource HardwareFieldLabelStyle}"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding CpuPhysicalCores}"
-                                               Style="{StaticResource HardwareFieldValueStyle}"/>
-                                    <TextBlock Grid.Column="2" Text="逻辑线程数"
-                                               Style="{StaticResource HardwareFieldLabelStyle}"/>
-                                    <TextBlock Grid.Column="3" Text="{Binding CpuLogicalProcessors}"
+                                    <TextBlock Grid.Column="1" Text="{Binding CpuPhysicalCores}" Style="{StaticResource HardwareFieldValueStyle}"/>
+                                    <TextBlock Grid.Row="1" Text="逻辑线程数" Style="{StaticResource HardwareFieldLabelStyle}" Margin="0,8,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CpuLogicalProcessors}" Margin="0,8,0,0"
                                                Style="{StaticResource HardwareFieldValueStyle}"/>
                                 </Grid>
                                 <Grid Margin="0,7,0,0">
@@ -351,16 +351,16 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="128"/>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="110"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="总容量" Style="{StaticResource HardwareFieldLabelStyle}"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding MemoryCapacity}"
-                                                   Style="{StaticResource HardwareFieldValueStyle}"/>
-                                        <TextBlock Grid.Column="2" Text="内存条数量"
-                                                   Style="{StaticResource HardwareFieldLabelStyle}"/>
-                                        <TextBlock Grid.Column="3" Text="{Binding MemoryModuleCount}"
-                                                   Style="{StaticResource HardwareFieldValueStyle}"/>
+                                            </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="总容量" Style="{StaticResource HardwareFieldLabelStyle}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryCapacity}" Style="{StaticResource HardwareFieldValueStyle}"/>
+                                    <TextBlock Grid.Row="1" Text="内存条数量" Style="{StaticResource HardwareFieldLabelStyle}" Margin="0,8,0,0"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MemoryModuleCount}" Margin="0,8,0,0"
+                                               Style="{StaticResource HardwareFieldValueStyle}"/>
                                     </Grid>
                                 </Border>
                                 <Grid Margin="0,8,0,0">
@@ -455,14 +455,16 @@
                         </Border>
 
                         <TextBlock Text="{Binding DetectedAt, StringFormat=静态规格检测时间：{0}}"
-                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                    HorizontalAlignment="Right" Margin="0,0,2,2"/>
                         </StackPanel>
                     </StackPanel>
+                    </ScrollViewer>
                 </Border>
 
-                <Border Grid.Column="2" Background="{DynamicResource CardBackgroundBrush}"
-                        Padding="18,17" VerticalAlignment="Top">
+                <Border Grid.Column="2" Style="{StaticResource ToolCardStyle}" Padding="8,14,5,10">
+                    <ScrollViewer x:Name="SensorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  AutomationProperties.Name="实时读数" Padding="9,0,6,0">
                     <StackPanel>
                         <Grid Margin="0,0,0,13">
                             <Grid.ColumnDefinitions>
@@ -472,7 +474,7 @@
                             <StackPanel>
                                 <TextBlock Text="实时状态" Style="{StaticResource SectionTitleStyle}"/>
                                 <TextBlock Text="{Binding SensorStatus}"
-                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="10"
+                                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"
                                            TextWrapping="Wrap" Margin="0,4,10,0"/>
                             </StackPanel>
                             <Ellipse Grid.Column="1" Width="9" Height="9"
@@ -494,35 +496,26 @@
                         </Grid>
 
                         <!-- V2-M1 数据源状态（紧凑区） -->
-                        <Border Background="{DynamicResource CardBackgroundLightBrush}" Padding="13,10" Margin="0,0,0,9"
+                        <Border Background="{DynamicResource CardBackgroundLightBrush}" CornerRadius="8" Padding="13,10" Margin="0,0,0,9"
                                 Visibility="{Binding HasDataSources, Converter={StaticResource BoolToVisibilityConverter}}">
                             <StackPanel>
                                 <Grid Margin="0,0,0,6">
                                     <TextBlock Text="数据源" Foreground="{DynamicResource SecondaryTextBrush}"
                                                FontSize="12" FontWeight="SemiBold"/>
                                     <Button Content="查看数据源详情"
-                                            Click="OnShowDataSourcesDetail"
-                                            HorizontalAlignment="Right"
-                                            Background="Transparent" BorderThickness="0"
-                                            Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Cursor="Hand"/>
+                                            Click="OnShowDataSourcesDetail" IsEnabled="{Binding HasDebugRows}"
+                                            HorizontalAlignment="Right" Style="{StaticResource QuietButtonStyle}" Padding="6,1" MinHeight="20"
+                                            FontSize="12" ToolTip="查看上次采样的原生指标与标准化对应关系。无原始记录时不可用。"
+                                            ToolTipService.ShowOnDisabled="True"/>
                                 </Grid>
                                 <ItemsControl ItemsSource="{Binding DataSources}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" Margin="0,3">
-                                                <TextBlock Text="{Binding StatusGlyph}"
-                                                           Style="{StaticResource DataSourceGlyphStyle}"/>
-                                                <TextBlock Text="{Binding SourceName}"
-                                                           Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                                           FontWeight="SemiBold" Margin="8,0,0,0"
-                                                           VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding DetailLine}"
-                                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           MaxWidth="190" Margin="10,0,0,0"
-                                                           VerticalAlignment="Center"
-                                                           ToolTip="{Binding DetailLine}"/>
-                                            </StackPanel>
+                                            <DockPanel Margin="0,5" ToolTip="{Binding DetailLine}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Summary}" FontWeight="SemiBold" Style="{StaticResource DataSourceGlyphStyle}"/>
+                                                <TextBlock Text="{Binding StatusGlyph}" Style="{StaticResource DataSourceGlyphStyle}" Margin="0,0,8,0"/>
+                                                <TextBlock Text="{Binding SourceName}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                            </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -538,8 +531,8 @@
                                 <DataTemplate>
                                     <Border Style="{StaticResource SensorGroupStyle}">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Title}"
-                                                       Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
+                                            <TextBlock Text="{Binding Title}" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource PrimaryTextBrush}" FontSize="14"
                                                        FontWeight="SemiBold" Margin="0,0,0,4"/>
                                             <ItemsControl ItemsSource="{Binding Meters}">
                                                 <ItemsControl.ItemTemplate>
@@ -560,7 +553,7 @@
                                                                 ScaleMin="{Binding ScaleMin}"
                                                                 ScaleMax="{Binding ScaleMax}"
                                                                 Height="12" Margin="0,3,0,0"/>
-                                                            <TextBlock HorizontalAlignment="Right" FontSize="9"
+                                                            <TextBlock HorizontalAlignment="Right" FontSize="11"
                                                                        Foreground="{DynamicResource MutedTextBrush}" Margin="0,2,0,0"
                                                                        ToolTip="低/高值为本次实时监测期间 AIGeekTuner 观察到的范围。">
                                                                 <Run Text="低 "/><Run Text="{Binding LowText, Mode=OneWay}"/><Run Text="  高 "/><Run Text="{Binding HighText, Mode=OneWay}"/>
@@ -572,21 +565,21 @@
                                             <ItemsControl ItemsSource="{Binding Numerics}" Margin="0,2,0,0">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
-                                                        <Grid Margin="0,3,0,0">
-                                                            <TextBlock Text="{Binding Label}"
+                                                        <DockPanel Margin="0,5,0,0">
+                                                            <TextBlock Text="{Binding Label}" MaxWidth="110" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}"
                                                                        Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12"/>
                                                             <StackPanel Orientation="Horizontal"
                                                                         HorizontalAlignment="Right">
                                                                 <TextBlock Text="{Binding Current}"
                                                                            Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
                                                                            FontWeight="SemiBold"/>
-                                                                <TextBlock FontSize="9" Foreground="{DynamicResource MutedTextBrush}"
+                                                                <TextBlock FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
                                                                            VerticalAlignment="Bottom" Margin="6,0,0,1"
                                                                            ToolTip="低/高值为本次实时监测期间 AIGeekTuner 观察到的范围。">
                                                                     <Run Text="低 "/><Run Text="{Binding Low, Mode=OneWay}"/><Run Text="  高 "/><Run Text="{Binding High, Mode=OneWay}"/>
                                                                 </TextBlock>
                                                             </StackPanel>
-                                                        </Grid>
+                                                        </DockPanel>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -594,7 +587,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding}"
-                                                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                                                    Margin="0,4,0,0" TextWrapping="Wrap"/>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
@@ -624,22 +617,21 @@
                                 <TextBlock Text="暂无实时遥测数据。"
                                            Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"
                                            TextAlignment="Center" Margin="0,10,0,0"/>
-                                <TextBlock Text="请确认 HWiNFO / AIDA64 数据源运行中；静态硬件规格不受影响。"
-                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
+                                <TextBlock Text="请刷新重试或查看传感器权限。外部数据源为可选项。" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                            HorizontalAlignment="Center" Margin="0,5,0,0"/>
                             </StackPanel>
                         </Border>
 
-                        <Border Background="{DynamicResource CardBackgroundLightBrush}" BorderBrush="{DynamicResource PanelBorderBrush}"
-                                BorderThickness="0,1,0,0" Padding="0,12,0,0"
+                        <Border Background="{DynamicResource CardBackgroundLightBrush}" CornerRadius="8" Padding="10,9"
                                 Margin="0,11,0,0">
                             <TextBlock Text="部分传感器可能需要管理员权限才能读取；未读取到的字段不会使用默认值填充。"
-                                       Foreground="{DynamicResource MutedTextBrush}" FontSize="10"
+                                       Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
                                        TextWrapping="Wrap" LineHeight="16"/>
                         </Border>
                     </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
         </Grid>
-    </ScrollViewer>
 </Page>

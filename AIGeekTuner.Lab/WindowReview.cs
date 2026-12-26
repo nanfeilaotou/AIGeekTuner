@@ -5,7 +5,10 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using AIGeekTuner.Models;
 using AIGeekTuner.Models.Telemetry;
+using AIGeekTuner.Services.Hardware;
+using AIGeekTuner.Services.Telemetry;
 using AIGeekTuner.Services.Navigation;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Storage;
@@ -58,14 +61,18 @@ internal static class WindowReview
         Directory.CreateDirectory(directory);
         var frame = (Frame)window.FindName("MainFrame");
         var shell = (MainWindowViewModel)window.DataContext;
+        var simulated = new SimulatedHardware();
+        using var fakeHardware = new HardwareInfoViewModel(simulated, simulated, simulated);
         var captures = new List<string>();
         async Task Capture(string name)
         {
             await Task.Delay(250);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             window.UpdateLayout();
-            if (frame.Content is not (TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage
-                or Dashboard { DataContext: DemoDashboard }))
+            var allowed = frame.Content is TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage
+                or Dashboard { DataContext: DemoDashboard } ||
+                frame.Content is HardwareInfoPage hardwarePage && ReferenceEquals(hardwarePage.DataContext, fakeHardware);
+            if (!allowed)
                 throw new InvalidOperationException("非示例页面禁止公开捕获。");
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);
@@ -89,6 +96,18 @@ internal static class WindowReview
         if (((SettingsViewModel)settings.DataContext).HardwareRefreshIntervalMs != 5000 || record.SelectedIndex != 1)
             throw new InvalidOperationException("刷新间隔没有独立生效。");
         await Capture("settings-new");
+        var navigation = (WrapPanel)settings.FindName("Anchors");
+        var panel = (ScrollViewer)settings.FindName("SettingsScroll");
+        var toggle = (Button)window.FindName("ThemeToggle");
+        window.Width = 1024;
+        window.Height = 680;
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => Appearance.IsDark && toggle.IsEnabled);
+        await Capture("settings-dark");
+        var sampling = navigation.Children.OfType<RadioButton>().Single(b => (string)b.Tag == "CaptureSection");
+        sampling.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => panel.VerticalOffset > 100 && sampling.IsChecked == true);
+        await Capture("settings-intervals");
         shell.ShowDiagnosisCommand.Execute(null);
         await Until(() => frame.Content is DiagnosisPage);
         var diagnosis = (DiagnosisViewModel)((Page)frame.Content).DataContext;
@@ -97,6 +116,11 @@ internal static class WindowReview
         diagnosis.UserDescription = "离线示例。屏幕短暂黑屏后恢复，想知道哪些记录还需要核对。";
         await diagnosis.PreviewCommand.ExecuteAsync();
         if (!diagnosis.PreviewVisible) throw new InvalidOperationException("未显示预览。");
+        await Capture("log-preview-min");
+        toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => !Appearance.IsDark && toggle.IsEnabled);
+        window.Width = 1180;
+        window.Height = 760;
         await Capture("log-preview");
         shell.ShowResultCommand.Execute(null);
         await Until(() => frame.Content is ResultPage);
@@ -267,6 +291,24 @@ internal static class WindowReview
         frame.Navigate(new Dashboard { DataContext = synthetic, Tag = AppPage.Dashboard });
         await Until(() => frame.Content is Dashboard { DataContext: DemoDashboard });
         await Capture("overview-min");
+        frame.Navigate(new HardwareInfoPage { DataContext = fakeHardware, Tag = AppPage.Hardware });
+        await Until(() => frame.Content is HardwareInfoPage && fakeHardware.HasDebugRows);
+        await Capture("hardware-min");
+        var popup = new DataSourcesDetailWindow(fakeHardware.LastDebugRows, "合成采集", "合成示例")
+            { Owner = window, ShowActivated = false };
+        popup.Show();
+        try
+        {
+            var search = (TextBox)popup.FindName("Filter");
+            var rows = (DataGrid)popup.FindName("RowsGrid");
+            search.Text = "gpu.core";
+            if (rows.Items.Count != 2) throw new InvalidOperationException("原始指标搜索有误。");
+            search.Text = "not-present";
+            if (rows.Items.Count != 0) throw new InvalidOperationException("原始指标无结果时仍展示旧数据。");
+        }
+        finally { popup.Close(); }
+        frame.Navigate(new Dashboard { DataContext = synthetic, Tag = AppPage.Dashboard });
+        await Until(() => frame.Content is Dashboard { DataContext: DemoDashboard });
         ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Until(() => !Appearance.IsDark);
         window.Width = 1180;
@@ -274,6 +316,30 @@ internal static class WindowReview
         await Capture("overview");
         return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count,
             events = report.IncidentRows.Count, reports = report.ReportOptions.Count };
+    }
+
+    private sealed class SimulatedHardware : IHardwareDetectionService, IHardwareSensorService, ITelemetryHub
+    {
+        public Task<HardwareInfo> DetectAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HardwareInfo
+            {
+                CpuName = "合成示例 · 这是用于检查窄窗口下长中文硬件名称换行和焦点裁剪的处理器",
+                GpuNames = ["合成显卡 · 屏幕录制与图形处理设备（超长标签用于布局检查，非真实硬件）"],
+                MemoryManufacturers = ["合成设备"], OperatingSystemName = "合成示例",
+                DetectedAt = OfflineCase.Start
+            });
+        Task<HardwareSensorSnapshot> IHardwareSensorService.ReadAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("不得读取硬件。");
+        public Task<TelemetrySnapshot> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            var db = new SessionDatabase(Path.Combine(ApplicationDataPaths.Default.RootDirectory, "Timeline"));
+            var session = db.Load(OfflineCase.Id)!;
+            var snapshot = session.Samples[200];
+            var raw = snapshot.Readings.Select(r => new RawTelemetryReading(r.Source, r.SourceMetricId,
+                "合成示例", r.Value, r.Unit, r.Device, new SourceDeviceInfo(r.Source, r.Device.Kind, r.Device.DeviceKey,
+                    r.Device.DisplayName, 0, []), r.CapturedAtUtc)).ToArray();
+            return Task.FromResult(new TelemetrySnapshot(snapshot.CapturedAtUtc, snapshot.Readings, session.LatestSources, raw));
+        }
     }
 
     // 复用真实模板，禁止将正常运行时的硬件清单、设备标识或传感器数据截图。

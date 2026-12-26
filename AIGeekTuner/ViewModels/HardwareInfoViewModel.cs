@@ -251,8 +251,9 @@ namespace AIGeekTuner.ViewModels
         public IReadOnlyList<TelemetryDebugRow> LastDebugRows
         {
             get => _lastDebugRows;
-            private set => SetProperty(ref _lastDebugRows, value);
+            private set { if (SetProperty(ref _lastDebugRows, value)) OnPropertyChanged(nameof(HasDebugRows)); }
         }
+        public bool HasDebugRows => LastDebugRows.Count != 0;
 
         /// <summary>详情对话框的标题后缀（来源版本等）。</summary>
         public string DebugVersions { get; private set; } = string.Empty;
@@ -362,6 +363,9 @@ namespace AIGeekTuner.ViewModels
                 Overview = DashboardSnapshot.Create(TelemetrySnapshot.Empty(default)) with { Status = "未能读取传感器，可点击刷新重试。" };
                 DataSources.Clear();
                 HasDataSources = false;
+                LastDebugRows = [];
+                LiveCards.Clear();
+                HasLiveCards = false;
             }
             finally
             {

@@ -46,10 +46,6 @@ namespace AIGeekTuner.ViewModels
             ? string.Empty
             : Result.Confidence.ToString("P0");
 
-        public double ConfidenceValue => Result is null
-            ? 0
-            : Math.Clamp(Result.Confidence, 0, 1);
-
         public string CompletedAtText => Outcome is null
             ? string.Empty
             : Outcome.CompletedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");

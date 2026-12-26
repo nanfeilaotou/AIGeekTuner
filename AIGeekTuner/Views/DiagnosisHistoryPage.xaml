@@ -111,7 +111,7 @@
         </Style>
     </Page.Resources>
 
-    <Grid Margin="26,22,26,26">
+    <Grid Margin="23,17,23,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -125,7 +125,7 @@
             </Grid.RowDefinitions>
             <StackPanel>
                 <TextBlock Text="日志管理" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="这里保存日志诊断结果。要查看录制会话，请打开历史回溯。"
+                <TextBlock Text="显示保存在本机的日志报告。录制报告保存在历史回溯。"
                            Style="{StaticResource PageSubtitleStyle}"/>
             </StackPanel>
             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
@@ -168,7 +168,7 @@
             <Border Style="{StaticResource ToolCardStyle}" Padding="28"
                     Visibility="{Binding EmptyVisibility}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="▤" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="30"
+                    <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource AccentBrush}" FontSize="32"
                                HorizontalAlignment="Center"/>
                     <TextBlock Text="暂无诊断历史" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="20"
                                FontWeight="SemiBold" Margin="0,13,0,0"
@@ -181,7 +181,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Background="{DynamicResource CardBackgroundBrush}" Padding="18,16,18,18"
+            <Border Style="{StaticResource ToolCardStyle}" Padding="18,16,18,18"
                     Visibility="{Binding RecordsVisibility}">
                 <Grid>
                     <Grid.RowDefinitions>
