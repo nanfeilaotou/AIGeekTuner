@@ -19,7 +19,8 @@ public sealed class AnalysisFindingRow(
 
 public sealed record EvidenceLink(string Label, string Description, RelayCommand Open);
 
-internal sealed record TimelineTarget(string Id, DateTimeOffset? At = null, string? Device = null, string? Metric = null);
+internal sealed record TimelineTarget(string Id, DateTimeOffset? At = null, string? Device = null, string? Metric = null,
+    AnalysisRange? Range = null);
 
 internal static class EvidenceLinks
 {

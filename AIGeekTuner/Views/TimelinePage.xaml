@@ -2,24 +2,79 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="clr-namespace:AIGeekTuner.Controls"
-      Background="Transparent" Foreground="{DynamicResource PrimaryTextBrush}"
-      Title="历史回溯" Loaded="OnLoaded" Unloaded="OnUnloaded">
+      Background="Transparent" Foreground="{DynamicResource PrimaryTextBrush}" Language="zh-CN"
+      Title="历史回溯" Loaded="OnLoaded" Unloaded="OnUnloaded" PreviewKeyDown="OnShortcut">
     <Page.Resources>
         <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource InfoLabelStyle}">
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
         <Style x:Key="Value" TargetType="TextBlock">
-            <Setter Property="Margin" Value="0,3,0,0"/>
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
-            <Setter Property="FontSize" Value="19"/>
+            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+        <Style x:Key="Cell" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="Picker" TargetType="DatePicker">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+            <Setter Property="Padding" Value="4,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DatePicker">
+                        <Grid x:Name="PART_Root">
+                            <Border x:Name="Outline" Background="{TemplateBinding Background}" CornerRadius="7"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" Padding="8,4,4,4">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" x:Name="PART_Button" Style="{StaticResource QuietButtonStyle}"
+                                            MinHeight="24" Padding="4,2" AutomationProperties.Name="打开日历">
+                                        <Path Width="17" Height="17" Data="M2,4 H15 V15 H2 Z M2,7 H15 M5,2 V5 M12,2 V5"
+                                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.4" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <DatePickerTextBox x:Name="PART_TextBox" Background="Transparent" Padding="0"
+                                                       Foreground="{DynamicResource InputTextBrush}" CaretBrush="{DynamicResource InputTextBrush}">
+                                        <DatePickerTextBox.Template>
+                                            <ControlTemplate TargetType="DatePickerTextBox">
+                                                <Grid Background="Transparent">
+                                                    <TextBlock x:Name="HintDate" Style="{StaticResource Hint}" Text="选择日期" Visibility="Collapsed"/>
+                                                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="Text" Value="">
+                                                        <Setter TargetName="HintDate" Property="Visibility" Value="Visible"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </DatePickerTextBox.Template>
+                                    </DatePickerTextBox>
+                                </DockPanel>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" StaysOpen="False"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Outline" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style x:Key="SessionRow" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bg" Padding="12,10" Margin="0,1" CornerRadius="6" Background="Transparent">
+                        <Border x:Name="Bg" Padding="12,10" Margin="0,1" CornerRadius="7" Background="Transparent"
+                                BorderBrush="Transparent" BorderThickness="1">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -29,185 +84,311 @@
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SelectionBrush}"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
     </Page.Resources>
-    <Grid Margin="22,18,22,18">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-        <Grid Margin="0,0,0,14">
-            <StackPanel>
-                <TextBlock Text="历史回溯" Style="{StaticResource PageTitleStyle}"/>
-                <TextBlock Text="选择录制，核对指标变化与系统事件。" Style="{StaticResource PageSubtitleStyle}"/>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button Content="导入旧版录制" Command="{Binding Import}" Style="{StaticResource QuietButtonStyle}"
-                        ToolTip="从本应用的旧版 Sessions 目录导入遥测和事件，保留原始文件。"/>
-                <Button Content="打开离线示例" Command="{Binding Demo}" Margin="8,0" Style="{StaticResource SecondaryButtonStyle}"
-                        ToolTip="合成的显示驱动恢复案例，无需配置模型"/>
-                <Button Content="诊断与报告   →" Command="{Binding ShowReport}" Style="{StaticResource TechButtonStyle}"/>
-            </StackPanel>
-        </Grid>
-        <TextBlock Grid.Row="1" Text="{Binding Message}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
-                   Margin="0,0,0,10" Visibility="{Binding HasMessage, Converter={StaticResource VisibleWhenTrue}}"/>
-        <Grid Grid.Row="2">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="224"/>
-                <ColumnDefinition Width="14"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource ToolCardStyle}" Padding="10,14,10,8">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Margin="4,0,4,6">
-                        <TextBlock Text="录制列表" Style="{StaticResource SectionTitleStyle}"/>
-                        <TextBlock Text="开始日期（含首尾）" Style="{StaticResource Hint}" Margin="0,12,0,6"/>
-                        <UniformGrid Columns="2">
-                            <TextBox Text="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" FontSize="12" Margin="0,0,3,0"
-                                     AutomationProperties.Name="最早日期" ToolTip="起始日 yyyy-MM-dd" Padding="6,6"/>
-                            <TextBox Text="{Binding UntilDate, UpdateSourceTrigger=PropertyChanged}" FontSize="12" Margin="3,0,0,0"
-                                     AutomationProperties.Name="最晚日期" ToolTip="结束日 yyyy-MM-dd" Padding="6,6"/>
-                        </UniformGrid>
-                        <Grid Margin="0,6,0,6">
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="查询" Command="{Binding Refresh}" Style="{StaticResource QuietButtonStyle}"/>
-                                <Button Content="全部" Command="{Binding ClearFilter}" Style="{StaticResource QuietButtonStyle}"/>
-                            </StackPanel>
-                            <TextBlock Text="yyyy-MM-dd" HorizontalAlignment="Right" Style="{StaticResource Hint}"/>
-                        </Grid>
-                        <Border Height="1" Background="{DynamicResource PanelBorderBrush}"/>
+
+    <Grid>
+        <Grid x:Name="Workspace" Margin="23,17,23,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,15">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LibraryButton" Click="ToggleLibrary" Style="{StaticResource SecondaryButtonStyle}"
+                            Margin="8,0,8,0" ToolTip="按设备、日期或事件查找录制   Ctrl + L" AutomationProperties.Name="录制库">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.45" StrokeLineJoin="Round"
+                                  Data="M1,3 H6 L8,5 H16 V15 H1 Z M1,8 H16" Width="18" Height="17"/>
+                            <TextBlock Text="录制库" Margin="7,0,0,0"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="WholeReport" Content="查看整段报告" Command="{Binding ShowReport}" Style="{StaticResource TechButtonStyle}"/>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Style="{StaticResource ScopePill}" Margin="0,0,10,0"
+                                Visibility="{Binding IsDemo, Converter={StaticResource VisibleWhenTrue}}">
+                            <TextBlock Text="合成示例" FontWeight="SemiBold"/>
+                        </Border>
+                        <TextBlock Text="{Binding NameOfSession}" Style="{StaticResource PageTitleStyle}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <TextBlock Margin="0,5,0,0" Style="{StaticResource Hint}" ToolTip="{Binding Caption}"
+                               Visibility="{Binding SelectedVisible, Converter={StaticResource VisibleWhenTrue}}">
+                        <Run Text="{Binding Heading, Mode=OneWay}"/>     ·     <Run Text="{Binding Caption, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+            </DockPanel>
+            <DockPanel Grid.Row="1">
+                <Button DockPanel.Dock="Right" Content="重新查询" Command="{Binding Refresh}"
+                        Style="{StaticResource QuietButtonStyle}" Visibility="{Binding HasMessage, Converter={StaticResource VisibleWhenTrue}}"/>
+                <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" Margin="0,0,0,6"
+                           Visibility="{Binding HasMessage, Converter={StaticResource VisibleWhenTrue}}"/>
+            </DockPanel>
+            <Grid Grid.Row="2">
+                <Border Style="{StaticResource ToolCardStyle}" Visibility="{Binding Empty, Converter={StaticResource VisibleWhenTrue}}">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <Path HorizontalAlignment="Center" Stroke="{DynamicResource ChartBrush}" StrokeThickness="2.3"
+                              StrokeLineJoin="Round" Data="M1,1 V39 H59 M7,28 L19,17 L29,23 M42,14 L50,7 L57,10" Margin="0,0,0,18"/>
+                        <TextBlock Text="没有符合条件的录制" Style="{StaticResource SectionTitleStyle}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="未录制时无法追溯过去的温度和负载。可调整筛选，或先试一次离线调查。" Style="{StaticResource PageSubtitleStyle}"/>
+                        <Button Content="打开离线示例" Command="{Binding Demo}" Margin="0,20,0,0"
+                                HorizontalAlignment="Center" Style="{StaticResource TechButtonStyle}"/>
                     </StackPanel>
-                    <Grid DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                        <Button Content="上一页" Command="{Binding Previous}" HorizontalAlignment="Left" Style="{StaticResource QuietButtonStyle}"/>
-                        <TextBlock Text="{Binding PageText}" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
-                        <Button Content="下一页" Command="{Binding Next}" HorizontalAlignment="Right" Style="{StaticResource QuietButtonStyle}"/>
+                </Border>
+
+                <Grid Visibility="{Binding SelectedVisible, Converter={StaticResource VisibleWhenTrue}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="14"/>
+                        <RowDefinition Height="159"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource ToolCardStyle}" Padding="19,14,19,9">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Border Style="{StaticResource ScopePill}" Margin="8,0,8,0">
+                                        <TextBlock Text="{Binding RangeLabel}" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding WindowText}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding WindowHint}" Margin="8,0,0,0" Style="{StaticResource Hint}"/>
+                                </StackPanel>
+                                <ComboBox x:Name="MetricPicker" Width="184" IsEditable="False" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          Style="{StaticResource ModelComboStyle}" ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}"
+                                          ToolTip="{Binding SelectedMetric.Title}" AutomationProperties.Name="查看指标"
+                                          Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding Title}" MaxWidth="490" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <TextBlock Text="{Binding Sources}" Margin="11,0,6,0" Style="{StaticResource Hint}" ToolTip="{Binding SourceText}"/>
+                            </DockPanel>
+                            <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PanelBorderBrush}" Margin="0,13,0,0"
+                                    Padding="0,10,0,0" Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
+                                <UniformGrid Columns="5">
+                                    <StackPanel>
+                                        <TextBlock Text="平均值" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{Binding Average}" Style="{StaticResource Value}" Foreground="{DynamicResource AccentBrush}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="峰值" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{Binding Maximum}" Style="{StaticResource Value}"/>
+                                    </StackPanel>
+                                    <StackPanel ToolTip="有效值升序排列，取第 ⌈0.95 × 有效帧数⌉ 项">
+                                        <TextBlock Text="P95" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{Binding P95}" Style="{StaticResource Value}"/>
+                                    </StackPanel>
+                                    <StackPanel ToolTip="{Binding SourceText}">
+                                        <TextBlock Text="有效帧 / 采样帧" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{Binding Valid}" Style="{StaticResource Value}"/>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="缺测率" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="{Binding Missing}" Style="{StaticResource Value}" Foreground="{DynamicResource WarningBrush}"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock Grid.Row="2" HorizontalAlignment="Center" Style="{StaticResource Hint}" Text="没有有效传感器读数，仍可检查下方系统事件。"
+                                       Visibility="{Binding NoMetrics, Converter={StaticResource VisibleWhenTrue}}"/>
+                            <controls:HistoryChart x:Name="Chart" Grid.Row="2" Plot="{Binding History}" Index="{Binding PointIndex}"
+                                AutomationProperties.Name="{Binding PointText}" AutomationProperties.HelpText="方向键逐帧查看，Home 和 End 定位首尾，Esc 返回全程。"/>
+                            <DockPanel Grid.Row="3" Margin="0,4,0,0" Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="定位峰值" Command="{Binding Peak}" Style="{StaticResource QuietButtonStyle}"/>
+                                    <Button Content="前后 30 秒" Command="{Binding Zoom}" Style="{StaticResource QuietButtonStyle}"/>
+                                    <Button Content="恢复全程" Command="{Binding Whole}" Style="{StaticResource QuietButtonStyle}" ToolTip="Esc"/>
+                                </StackPanel>
+                                <TextBlock DockPanel.Dock="Left" Text="固定点" Style="{StaticResource Hint}" Margin="0,0,10,0"/>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0">
+                                    <Border Style="{StaticResource ScopePill}" Background="{DynamicResource GapBrush}" Width="10" Height="10" Padding="0" CornerRadius="2"/>
+                                    <TextBlock Text="缺测" Style="{StaticResource Hint}" Margin="5,0,14,0"/>
+                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource MarkerBrush}"/>
+                                    <TextBlock Text="事件" Style="{StaticResource Hint}" Margin="5,0,14,0"/>
+                                    <Rectangle Width="7" Height="7" Fill="{DynamicResource ChartReferenceBrush}"/>
+                                    <TextBlock Text="切源" Style="{StaticResource Hint}" Margin="5,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding PointText}" VerticalAlignment="Center" FontWeight="SemiBold" ToolTip="{Binding PointText}"
+                                           FontSize="13" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="45*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="55*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource ToolCardStyle}" Padding="16,12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource MarkerBrush}" Margin="0,0,8,0"/>
+                                    <TextBlock Text="系统事件" Style="{StaticResource SectionTitleStyle}"/>
+                                    <TextBlock HorizontalAlignment="Right" Text="{Binding Events.Count, StringFormat=本次录制  {0} 条}" Style="{StaticResource Hint}"/>
+                                </DockPanel>
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding EventStatus}" Margin="0,5,0,0" Style="{StaticResource Hint}" ToolTip="{Binding EventStatus}"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding Events}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,5,0,7">
+                                                    <Button DockPanel.Dock="Right" Content="定位事件"
+                                                        Command="{Binding DataContext.Locate, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                        CommandParameter="{Binding}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center"
+                                                        Margin="10,0,0,0" Padding="10,5"/>
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <TextBlock Text="{Binding Time}" Foreground="{DynamicResource WarningBrush}"
+                                                                       FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                                        </DockPanel>
+                                                        <TextBlock Text="{Binding Summary}" MaxHeight="36" TextWrapping="Wrap"
+                                                                   Margin="0,5,0,0" Style="{StaticResource Hint}" ToolTip="{Binding Summary}"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource ToolCardStyle}" Padding="16,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="定位缺口" Command="{Binding FirstGap}" Style="{StaticResource QuietButtonStyle}"
+                                                Visibility="{Binding Summary.HasGap, Converter={StaticResource VisibleWhenTrue}}"/>
+                                        <Button Content="查看零值" Command="{Binding FirstZero}" Style="{StaticResource QuietButtonStyle}"
+                                                Visibility="{Binding Summary.HasZero, Converter={StaticResource VisibleWhenTrue}}"/>
+                                    </StackPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Summary.Headline}" FontSize="15" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                    <TextBlock Text="{Binding Summary.Notes}" ToolTip="{Binding Summary.Notes}"
+                                               Style="{StaticResource Hint}" Margin="12,0,0,0" Foreground="{DynamicResource WarningBrush}"
+                                               Visibility="{Binding Summary.HasBreakdown, Converter={StaticResource VisibleWhenTrue}}"/>
+                                </DockPanel>
+                                <StackPanel Visibility="{Binding Summary.ShowNotes, Converter={StaticResource VisibleWhenTrue}}">
+                                    <TextBlock Text="{Binding Summary.Notes}" Margin="0,9,0,0" TextWrapping="Wrap" LineHeight="21"
+                                               Foreground="{DynamicResource SecondaryTextBrush}"/>
+                                    <TextBlock Text="在图上选择事件，或拖动选区以核对局部统计。" Style="{StaticResource Hint}" Margin="0,9,0,0"/>
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding Summary.HasBreakdown, Converter={StaticResource VisibleWhenTrue}}">
+                                    <UniformGrid Columns="5" Margin="0,7,0,0">
+                                        <TextBlock Text="阶段" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="有效帧" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="均值" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="峰值" Style="{StaticResource Hint}"/>
+                                        <TextBlock Text="P95" Style="{StaticResource Hint}"/>
+                                    </UniformGrid>
+                                    <ItemsControl ItemsSource="{Binding Summary.Breakdown}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0,1,0,0" Margin="0,7,0,0" Padding="0,6,0,0">
+                                                    <UniformGrid Columns="5">
+                                                        <TextBlock Text="{Binding Which}" Style="{StaticResource Cell}"/>
+                                                        <TextBlock Text="{Binding Coverage}" Style="{StaticResource Cell}"/>
+                                                        <TextBlock Text="{Binding Mean}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Peak}" Style="{StaticResource Cell}"/>
+                                                        <TextBlock Text="{Binding P95}" Style="{StaticResource Cell}"/>
+                                                    </UniformGrid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
                     </Grid>
+                </Grid>
+                <Border VerticalAlignment="Top" HorizontalAlignment="Center" Style="{StaticResource ScopePill}"
+                        Visibility="{Binding Busy, Converter={StaticResource VisibleWhenTrue}}">
+                    <TextBlock Text="读取记录中…" AutomationProperties.LiveSetting="Polite"/>
+                </Border>
+            </Grid>
+        </Grid>
+        <Grid x:Name="Library" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+            <Button Focusable="False" Background="#51091429" Click="ToggleLibrary" AutomationProperties.Name="收起列表">
+                <Button.Template><ControlTemplate TargetType="Button"><Border Background="{TemplateBinding Background}"/></ControlTemplate></Button.Template>
+            </Button>
+            <Border x:Name="Shelf" HorizontalAlignment="Left" Width="402" Background="{DynamicResource PanelBackgroundBrush}"
+                    Padding="21,16" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource PanelBorderBrush}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="返回曲线   Esc" Click="ToggleLibrary" Style="{StaticResource QuietButtonStyle}"/>
+                            <TextBlock Text="录制库" Style="{StaticResource PageTitleStyle}"/>
+                        </DockPanel>
+                        <TextBlock Text="离线示例   ·   合成数据" Style="{StaticResource Hint}" Margin="0,14,0,8"/>
+                        <UniformGrid Columns="3">
+                            <Button Content="显示驱动恢复" Click="SwitchSample" Tag="Main" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5"/>
+                            <Button Content="有事件无缺测" Click="SwitchSample" Tag="Full" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5" Margin="6,0"/>
+                            <Button Content="有缺测无事件" Click="SwitchSample" Tag="Sensor" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5"/>
+                        </UniformGrid>
+                        <Border Height="1" Background="{DynamicResource PanelBorderBrush}" Margin="0,15"/>
+                        <TextBlock Text="查找录制   ·   设备、事件或编号" Style="{StaticResource Hint}"/>
+                        <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                                 Margin="0,6,0,7" MaxLength="100" AutomationProperties.Name="查找录制">
+                            <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding Refresh}"/></TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="录制开始日期   ·   含首尾" Style="{StaticResource Hint}" Margin="0,3,0,5"/>
+                        <UniformGrid Columns="2">
+                            <DatePicker DateValidationError="InvalidDate" SelectedDate="{Binding FromDay}" Margin="0,0,4,0" Style="{StaticResource Picker}" AutomationProperties.Name="最早日期"/>
+                            <DatePicker DateValidationError="InvalidDate" SelectedDate="{Binding UntilDay}" Margin="4,0,0,0" Style="{StaticResource Picker}" AutomationProperties.Name="最晚日期"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="DateError" Foreground="{DynamicResource DangerBrush}" Visibility="Collapsed" Text="日期无效，已还原。请从日历选择。"/>
+                        <DockPanel Margin="0,8,0,4">
+                            <Button DockPanel.Dock="Right" Content="导入旧版录制" Command="{Binding Import}" Style="{StaticResource QuietButtonStyle}"/>
+                            <Button Content="查询" Command="{Binding Refresh}" Style="{StaticResource TechButtonStyle}"/>
+                            <Button Content="全部录制" Command="{Binding ClearFilter}" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding Message}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
+                                   Margin="0,4" Visibility="{Binding HasMessage, Converter={StaticResource VisibleWhenTrue}}"/>
+                        <TextBlock Text="没有符合条件的录制" Style="{StaticResource Hint}" Margin="0,9,0,0"
+                                   Visibility="{Binding Empty, Converter={StaticResource VisibleWhenTrue}}"/>
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <UniformGrid Columns="3" Margin="0,4,0,7">
+                            <Button Content="上一页" Command="{Binding Previous}" Style="{StaticResource QuietButtonStyle}"/>
+                            <TextBlock Text="{Binding PageText}" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                            <Button Content="下一页" Command="{Binding Next}" Style="{StaticResource QuietButtonStyle}"/>
+                        </UniformGrid>
+                        <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PanelBorderBrush}" Padding="0,7,0,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="清理 30 天前的数据" Command="{Binding Cleanup}" Style="{StaticResource QuietButtonStyle}"/>
+                                <TextBlock Text="{Binding Capacity}" Style="{StaticResource Hint}"/>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
                     <ListBox x:Name="SessionList" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource SessionRow}"
-                             AutomationProperties.Name="按开始时间倒序排列的会话">
+                             MouseDoubleClick="OpenSelected" KeyDown="ListKeys" AutomationProperties.Name="按开始时间倒序排列的会话">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                    <TextBlock Text="{Binding Metadata}" Style="{StaticResource Hint}" Margin="0,4,0,3"/>
-                                    <TextBlock Text="{Binding State}" FontSize="12" Foreground="{DynamicResource AccentBrush}"/>
-                                </StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding State}" FontSize="12" Foreground="{DynamicResource AccentBrush}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Style="{StaticResource Cell}"/>
+                                        <TextBlock Text="{Binding Metadata}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource ToolCardStyle}" Visibility="{Binding Empty, Converter={StaticResource VisibleWhenTrue}}">
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <TextBlock Text="没有符合条件的录制" Style="{StaticResource SectionTitleStyle}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="先录一段数据，或用合成案例试试事件定位。" Style="{StaticResource PageSubtitleStyle}"/>
-                    <Button Content="查看示例" Command="{Binding Demo}" Margin="0,20,0,0" HorizontalAlignment="Center" Style="{StaticResource SecondaryButtonStyle}"/>
-                </StackPanel>
-            </Border>
-            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                          Visibility="{Binding SelectedVisible, Converter={StaticResource VisibleWhenTrue}}">
-                <StackPanel>
-                    <Border Style="{StaticResource ToolCardStyle}" Padding="18,15,18,13">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Heading}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                    <TextBlock Text="{Binding Caption}" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource AccentBrush}"/>
-                                </StackPanel>
-                                <ComboBox Width="192" IsEditable="False" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                          Style="{StaticResource ModelComboStyle}" ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}"
-                                          AutomationProperties.Name="查看指标" Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}"/></DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                            </Grid>
-                            <TextBlock Margin="0,16" Style="{StaticResource Hint}" Text="没有有效传感器读数，仍可检查下方事件。"
-                                       Visibility="{Binding NoMetrics, Converter={StaticResource VisibleWhenTrue}}"/>
-                            <StackPanel Visibility="{Binding HasMetrics, Converter={StaticResource VisibleWhenTrue}}">
-                                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource PanelBorderBrush}" Padding="0,12,0,4">
-                                    <UniformGrid Columns="4">
-                                        <StackPanel>
-                                            <TextBlock Text="峰值" Style="{StaticResource Hint}"/>
-                                            <TextBlock Text="{Binding Maximum}" Style="{StaticResource Value}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="平均值" Style="{StaticResource Hint}"/>
-                                            <TextBlock Text="{Binding Average}" Style="{StaticResource Value}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="P95" Style="{StaticResource Hint}"/>
-                                            <TextBlock Text="{Binding P95}" Style="{StaticResource Value}"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="缺失率" Style="{StaticResource Hint}"/>
-                                            <TextBlock Text="{Binding Missing}" Style="{StaticResource Value}"/>
-                                        </StackPanel>
-                                    </UniformGrid>
-                                </Border>
-                                <controls:HistoryChart x:Name="Chart" Plot="{Binding History}" Index="{Binding PointIndex}" Height="190"
-                                    AutomationProperties.Name="{Binding PointText}" ToolTip="单击定位，左右方向键逐帧查看。Shift + 拖动选时段，Esc 返回全程。虚线表示系统事件。"/>
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock Text="{Binding PointText}" VerticalAlignment="Center" FontWeight="SemiBold"
-                                               FontSize="12" Foreground="{DynamicResource AccentBrush}"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button Content="峰值" Command="{Binding Peak}" Style="{StaticResource QuietButtonStyle}"/>
-                                        <Button Content="前后 30 秒" Command="{Binding Zoom}" Style="{StaticResource QuietButtonStyle}"/>
-                                        <Button Content="全程" Command="{Binding Whole}" Style="{StaticResource QuietButtonStyle}"/>
-                                    </StackPanel>
-                                </Grid>
-                                <DockPanel Margin="0,4,0,0">
-                                    <TextBlock DockPanel.Dock="Right" Text="Shift + 拖动选时段" Style="{StaticResource Hint}" Margin="12,0,0,0"/>
-                                    <TextBlock Text="{Binding SourceText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SourceText}" Style="{StaticResource Hint}"/>
-                                </DockPanel>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource ToolCardStyle}" Margin="0,12,0,0" Padding="18,14">
-                        <StackPanel>
-                            <TextBlock Text="系统事件" Style="{StaticResource SectionTitleStyle}"/>
-                            <TextBlock Text="{Binding EventStatus}" Style="{StaticResource Hint}" Margin="0,4,0,3" TextWrapping="Wrap"/>
-                            <TextBlock Text="{Binding EventComparison}" FontSize="12" TextWrapping="Wrap"
-                                       Margin="0,6,0,0" Foreground="{DynamicResource AccentBrush}"
-                                       ToolTip="按当前指标与时间范围分别求均值，排除事件当帧。括号为有效帧数 / 该侧全部帧数。"
-                                       Visibility="{Binding HasComparison, Converter={StaticResource VisibleWhenTrue}}"/>
-                            <ItemsControl ItemsSource="{Binding Events}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,10,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="82"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Time}" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold"/>
-                                            <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryTextBrush}"/>
-                                                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,3,0,0" Style="{StaticResource Hint}"/>
-                                            </StackPanel>
-                                            <Button Grid.Column="2" Content="定位事件" Command="{Binding DataContext.Locate, RelativeSource={RelativeSource AncestorType=Page}}"
-                                                    CommandParameter="{Binding}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" Padding="10,5"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-        <Grid Grid.Row="3" Margin="2,8,0,0">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding Capacity}" Style="{StaticResource Hint}"/>
-                <Button Content="清理 30 天前的数据" Command="{Binding Cleanup}" Style="{StaticResource QuietButtonStyle}" Margin="10,0,0,0"/>
-            </StackPanel>
-            <TextBlock Text="加载中…" HorizontalAlignment="Right" Style="{StaticResource Hint}" Visibility="{Binding Busy, Converter={StaticResource VisibleWhenTrue}}"/>
         </Grid>
     </Grid>
 </Page>

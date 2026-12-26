@@ -36,7 +36,7 @@
     </Window.InputBindings>
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="182"/>
+            <ColumnDefinition Width="176"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -49,18 +49,24 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <StackPanel Margin="18,22,10,28" Orientation="Horizontal">
-                    <Border Background="{DynamicResource ActionBrush}" CornerRadius="8" Width="30" Height="30">
-                        <Path Stroke="{DynamicResource OnActionBrush}" StrokeThickness="2.1"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                              Data="M0,9 H5 L8,2 12,16 15,9 H20" Width="21" Height="18"/>
+                <StackPanel Margin="17,21,8,32" Orientation="Horizontal">
+                    <Border CornerRadius="9" Width="30" Height="30">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#659FFF" Offset="0"/>
+                                <GradientStop Color="#355BE5" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <Path Stroke="White" StrokeThickness="2.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" Data="M2,11 L2,16 M7,5 L7,16 M12,2 L12,16 M17,8 L17,16"
+                              Width="19" Height="18"/>
                     </Border>
-                    <TextBlock Text="AIGeekTuner" FontSize="17" Margin="9,0,0,0" FontWeight="SemiBold"
-                               Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="AIGeekTuner" FontSize="16" Margin="8,0,0,0" FontWeight="SemiBold"
+                               Foreground="{DynamicResource RailStrongBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
 
                 <StackPanel x:Name="NavigationItems" Grid.Row="1" Margin="10,0">
-                    <TextBlock Text="系统监测" Foreground="{DynamicResource MutedTextBrush}"
+                    <TextBlock Text="设备与录制" Foreground="{DynamicResource RailMutedBrush}"
                                FontSize="12" Margin="14,2,0,8"/>
                     <Button Content="仪表盘" Command="{Binding ShowDashboardCommand}" Tag="Dashboard"
                             ToolTip="Alt + 1" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
@@ -70,24 +76,30 @@
                             ToolTip="Alt + 3" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
                     <Button Content="历史回溯" Command="{Binding ShowTimelineCommand}" Tag="Timeline"
                             ToolTip="Alt + 4" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
-                    <TextBlock Text="日志分析" Foreground="{DynamicResource MutedTextBrush}"
+                    <TextBlock Text="故障日志" Foreground="{DynamicResource RailMutedBrush}"
                                FontSize="12" Margin="14,25,0,8"/>
                     <Button Content="AI 日志诊断" Command="{Binding ShowDiagnosisCommand}" Tag="Diagnosis"
                             ToolTip="Alt + 5" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
-                    <Button Content="诊断报告" Command="{Binding ShowResultCommand}" Tag="Result"
+                    <Button Content="日志报告" Command="{Binding ShowResultCommand}" Tag="Result" AutomationProperties.Name="日志诊断报告"
                             ToolTip="Alt + 6" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
                     <Button Content="日志管理" Command="{Binding ShowHistoryCommand}" Tag="History"
                             ToolTip="Alt + 7" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
-                    <Border Height="1" Background="{DynamicResource PanelBorderBrush}" Margin="12,21,12,15"/>
+                    <Border Height="1" Background="{DynamicResource RailHoverBrush}" Margin="12,21,12,15"/>
                     <Button Content="设置" Command="{Binding ShowSettingsCommand}" Tag="Settings"
                             ToolTip="Alt + 8" Margin="0,2" Style="{StaticResource NavigationSelectedableStyle}"/>
                 </StackPanel>
 
-                <StackPanel Grid.Row="2" Margin="20,12,12,18">
-                    <Button x:Name="ThemeToggle" Click="ThemeToggle_Click" Style="{StaticResource QuietButtonStyle}"
-                            Padding="0,4" HorizontalAlignment="Left" ToolTip="仅切换本应用的明暗主题"/>
-                    <TextBlock Text="{x:Static diagnostics:ApplicationVersionInfo.FooterText}" FontSize="12"
-                               Foreground="{DynamicResource MutedTextBrush}" Margin="0,6,0,0"/>
+                <Border x:Name="RailMarker" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        IsHitTestVisible="False" Height="22" Width="3" Margin="10,0,0,0" CornerRadius="2"
+                        Background="{DynamicResource RailIndicatorBrush}" Opacity="0">
+                    <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                </Border>
+                <StackPanel Grid.Row="2" Margin="17,10,12,18">
+                    <Border Height="1" Background="{DynamicResource RailHoverBrush}" Margin="0,0,4,10"/>
+                    <Button x:Name="ThemeToggle" Click="ThemeToggle_Click" Style="{StaticResource NavigationButtonStyle}"
+                            Padding="3,7" HorizontalAlignment="Stretch" ToolTip="仅切换本应用的明暗主题"/>
+                    <TextBlock Text="{x:Static diagnostics:ApplicationVersionInfo.FooterText}" FontSize="11"
+                               Foreground="{DynamicResource RailMutedBrush}" Margin="4,6,0,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -106,7 +118,7 @@
                     Padding="16,0,0,0"
                     shell:WindowChrome.IsHitTestVisibleInChrome="True">
                 <Grid>
-                    <TextBlock Text="{Binding CurrentPageDisplayName, StringFormat=工作台   /   {0}}"
+                    <TextBlock Text="{Binding CurrentPageDisplayName, StringFormat=工作区     /     {0}}"
                                Foreground="{DynamicResource PrimaryTextBrush}"
                                FontSize="13"
                                FontWeight="SemiBold"
@@ -166,7 +178,7 @@
                 </Grid>
             </Border>
 
-            <Frame x:Name="MainFrame" Grid.Row="1" NavigationUIVisibility="Hidden"/>
+            <Frame x:Name="MainFrame" Grid.Row="1" NavigationUIVisibility="Hidden" ClipToBounds="True"/>
         </Grid>
     </Grid>
 </Window>

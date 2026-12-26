@@ -280,6 +280,12 @@ namespace AIGeekTuner
             _sessionsViewModel.ShowEvidence = target => _navigationService.NavigateTo(AppPage.Timeline, target);
             var mainWindowViewModel = new MainWindowViewModel(_navigationService, _hardwareInfoViewModel);
             DataContext = mainWindowViewModel;
+            _navigationService.CurrentPageChanged += _ =>
+            {
+                if (!IsLoaded) return;
+                PositionIndicator();
+                WorkbenchMotion.Reveal(MainFrame);
+            };
             // Route startup through the same command path as sidebar navigation so
             // CurrentPageName/CurrentPageDisplayName are initialized for the caption.
             if (ApplicationDataPaths.IsDemoLaunch)
@@ -342,8 +348,23 @@ namespace AIGeekTuner
                     : "WINDOW_NATIVE_ROUTER_FAILED");
         }
 
-        private void Window_Loaded(object sender, RoutedEventArgs e) =>
+        private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            PositionIndicator();
             StartupBreadcrumbLogger.Write("LOADED");
+        }
+
+        private void PositionIndicator()
+        {
+            if (DataContext is not MainWindowViewModel vm) return;
+            var button = NavigationItems.Children.OfType<Button>()
+                .FirstOrDefault(item => item.Tag as string == vm.CurrentPageName);
+            if (button == null || button.ActualHeight == 0) return;
+            var center = button.TranslatePoint(new Point(0, button.ActualHeight / 2), NavigationItems);
+            WorkbenchMotion.Move((System.Windows.Media.TranslateTransform)RailMarker.RenderTransform,
+                center.Y - RailMarker.Height / 2, RailMarker.Opacity == 0);
+            RailMarker.Opacity = 1;
+        }
 
         private void Window_ContentRendered(object? sender, EventArgs e)
         {

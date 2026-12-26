@@ -1,34 +1,45 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F5F7F9"/>
-    <SolidColorBrush x:Key="ShellBackgroundBrush" Color="#EDF1F4"/>
+    <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F3F5FA"/>
+    <SolidColorBrush x:Key="ShellBackgroundBrush" Color="#151F36"/>
     <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="CardBackgroundLightBrush" Color="#F3F6F8"/>
-    <SolidColorBrush x:Key="PanelBorderBrush" Color="#DCE3E8"/>
-    <SolidColorBrush x:Key="ControlBorderBrush" Color="#C7D1D9"/>
-    <SolidColorBrush x:Key="NavigationHoverBrush" Color="#E0E7EB"/>
-    <SolidColorBrush x:Key="SelectionBrush" Color="#D5EDE8"/>
-    <SolidColorBrush x:Key="AccentBrush" Color="#006B60"/>
-    <SolidColorBrush x:Key="ActionBrush" Color="#00786B"/>
-    <SolidColorBrush x:Key="ActionHoverBrush" Color="#006357"/>
+    <SolidColorBrush x:Key="CardBackgroundLightBrush" Color="#F4F7FC"/>
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#DFE5F0"/>
+    <SolidColorBrush x:Key="ControlBorderBrush" Color="#CBD4E2"/>
+    <SolidColorBrush x:Key="NavigationHoverBrush" Color="#EDF2FB"/>
+    <SolidColorBrush x:Key="SelectionBrush" Color="#E7EEFF"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#244FC9"/>
+    <SolidColorBrush x:Key="ActionBrush" Color="#315CE5"/>
+    <SolidColorBrush x:Key="ActionHoverBrush" Color="#2044BD"/>
     <SolidColorBrush x:Key="OnActionBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#172431"/>
-    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#405365"/>
-    <SolidColorBrush x:Key="MutedTextBrush" Color="#586B7A"/>
-    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FCFDFE"/>
-    <SolidColorBrush x:Key="InputTextBrush" Color="#192733"/>
-    <SolidColorBrush x:Key="WarningBrush" Color="#955200"/>
-    <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FFF3DA"/>
-    <SolidColorBrush x:Key="DangerBrush" Color="#B22E3F"/>
-    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FCEAEC"/>
-    <SolidColorBrush x:Key="SuccessBrush" Color="#0B7552"/>
-    <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#E0F5EC"/>
-    <SolidColorBrush x:Key="ChartBrush" Color="#087C72"/>
-    <SolidColorBrush x:Key="ChartFillBrush" Color="#1A168677"/>
-    <SolidColorBrush x:Key="ChartReferenceBrush" Color="#4A6BBD"/>
-    <SolidColorBrush x:Key="GridLineBrush" Color="#E0E7EA"/>
-    <SolidColorBrush x:Key="SwitchTrackBrush" Color="#7C8D99"/>
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#17243B"/>
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#425371"/>
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#596B85"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FCFDFF"/>
+    <SolidColorBrush x:Key="InputTextBrush" Color="#15213A"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#A94D0D"/>
+    <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FFF0D8"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#AE3141"/>
+    <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FFEDEF"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#067760"/>
+    <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#DDF5EC"/>
+    <SolidColorBrush x:Key="ChartBrush" Color="#315FE6"/>
+    <SolidColorBrush x:Key="ChartFillBrush" Color="#203364F3"/>
+    <SolidColorBrush x:Key="ChartReferenceBrush" Color="#02856F"/>
+    <SolidColorBrush x:Key="GridLineBrush" Color="#E5EBF4"/>
+    <SolidColorBrush x:Key="SwitchTrackBrush" Color="#7B8AA3"/>
     <SolidColorBrush x:Key="SwitchThumbBrush" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="FocusBrush" Color="#345BC5"/>
+    <SolidColorBrush x:Key="FocusBrush" Color="#164CDE"/>
+    <SolidColorBrush x:Key="RailMutedBrush" Color="#A8B8D1"/>
+    <SolidColorBrush x:Key="RailTextBrush" Color="#E0E7F4"/>
+    <SolidColorBrush x:Key="RailHoverBrush" Color="#24334F"/>
+    <SolidColorBrush x:Key="RailActiveBrush" Color="#2A4276"/>
+    <SolidColorBrush x:Key="RailIndicatorBrush" Color="#86B6FF"/>
+    <SolidColorBrush x:Key="RailStrongBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="InspectBrush" Color="#152442"/>
+    <SolidColorBrush x:Key="OnInspectBrush" Color="#F5F9FF"/>
+    <SolidColorBrush x:Key="MarkerBrush" Color="#D95D18"/>
+    <SolidColorBrush x:Key="GapBrush" Color="#FFE8CE"/>
+    <SolidColorBrush x:Key="PlotTopBrush" Color="#4674EF"/>
 </ResourceDictionary>

@@ -17,7 +17,7 @@ internal sealed partial class SessionDatabase
 {
     /// <summary>会话开始时间 [from, until)。以 (时间, ID) 为游标，插入更近会话不让旧页重复。</summary>
     public IReadOnlyList<HistoryEntry> Page(DateTimeOffset? from = null, DateTimeOffset? until = null,
-        HistoryCursor? before = null, int limit = 30, string? onlyId = null)
+        HistoryCursor? before = null, int limit = 30, string? onlyId = null, string? search = null)
     {
         if (limit is < 1 or > 200 || from >= until) throw new ArgumentOutOfRangeException(nameof(limit));
         using var db = Open();
@@ -28,9 +28,15 @@ internal sealed partial class SessionDatabase
             FROM sessions s
             WHERE status<>0 AND started_utc >= $min AND started_utc < $max
               AND (started_utc, id) < ($cursor, $id) AND ($only IS NULL OR id=$only COLLATE BINARY)
+              AND ($term='' OR instr(lower(s.id),lower($term))>0 OR EXISTS (
+                  SELECT 1 FROM signals g WHERE g.sid=s.sid AND
+                  (instr(lower(g.device_name),lower($term))>0 OR instr(lower(g.metric),lower($term))>0))
+                  OR EXISTS (SELECT 1 FROM incidents i WHERE i.sid=s.sid AND
+                    instr(lower(json_extract(i.payload,'$.ProviderName') || ' ' || json_extract(i.payload,'$.EventId')),lower($term))>0))
             ORDER BY started_utc DESC, id DESC LIMIT $limit
             """, ("$min", from?.UtcTicks ?? 0), ("$max", until?.UtcTicks ?? long.MaxValue),
-            ("$cursor", before?.Start.UtcTicks ?? long.MaxValue), ("$id", before?.Id ?? ""), ("$limit", limit), ("$only", onlyId));
+            ("$cursor", before?.Start.UtcTicks ?? long.MaxValue), ("$id", before?.Id ?? ""), ("$limit", limit),
+            ("$only", onlyId), ("$term", search?.Trim() ?? ""));
         using var row = query.ExecuteReader();
         var entries = new List<HistoryEntry>();
         while (row.Read())

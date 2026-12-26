@@ -57,7 +57,7 @@ internal static class WindowReview
         var captures = new List<string>();
         async Task Capture(string name)
         {
-            await Task.Delay(100);
+            await Task.Delay(250);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             window.UpdateLayout();
             if (frame.Content is not (TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage))
@@ -106,10 +106,20 @@ internal static class WindowReview
         shell.ShowTimelineCommand.Execute(null);
         await Until(() => frame.Content is TimelinePage { DataContext: TimelineViewModel { Busy: false } });
         var vm = (TimelineViewModel)((Page)frame.Content).DataContext;
+        await Capture("timeline-empty");
         await vm.Demo.ExecuteAsync();
         if (!vm.IsDemo || vm.History?.Total != 361 || vm.Events.Count != 1)
             throw new InvalidOperationException($"示例加载失败 {vm.Message}");
         await Capture("timeline-light");
+        var timelinePage = (Page)frame.Content;
+        var plot = (AIGeekTuner.Controls.HistoryChart)timelinePage.FindName("Chart");
+        var index = vm.PointIndex;
+        plot.Preview(new Point(plot.ActualWidth - 15, 50));
+        if (plot.HoverIndex != 360 || index != vm.PointIndex) throw new InvalidOperationException("悬停更改了已固定位置。");
+        await Capture("hover-right");
+        plot.Preview(new Point(62, 50));
+        if (plot.HoverIndex != 0 || index != vm.PointIndex) throw new InvalidOperationException("首帧预览不准确。");
+        await Capture("hover-left");
         await vm.Locate.ExecuteAsync(vm.Events.Single());
         if (vm.History?.Total != 61 || vm.Focused?.Value != null || vm.Focused is null)
             throw new InvalidOperationException("缺测时间定位错误。");
@@ -119,6 +129,10 @@ internal static class WindowReview
         window.Width = 1024;
         window.Height = 680;
         await Capture("timeline-min");
+        var library = (Button)timelinePage.FindName("LibraryButton");
+        library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Capture("library-min");
+        library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var chart = (AIGeekTuner.Controls.HistoryChart)((Page)frame.Content).FindName("Chart");
         if (AIGeekTuner.Views.Behaviors.WindowDragHitTest.IsDraggableFrom(chart, window))
             throw new InvalidOperationException("图表手势被窗口拖动截获。");

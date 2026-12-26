@@ -60,14 +60,15 @@ internal sealed class TimelineViewModel : ViewModelBase
         Refresh = new(() => RefreshAsync(reset: true));
         ClearFilter = new(() =>
         {
-            FromDate = UntilDate = "";
-            OnPropertyChanged(nameof(FromDate));
-            OnPropertyChanged(nameof(UntilDate));
+            ClearDates();
             return RefreshAsync(true);
         });
         Previous = new(() => ChangePageAsync(false), () => _previous.Count > 0 && !Busy);
         Next = new(() => ChangePageAsync(true), () => _hasNext && !Busy);
-        Demo = new(() => RunAsync(ShowDemoAsync));
+        Demo = new(() => OpenExampleAsync(OfflineCase.Id));
+        SwitchExample = new(OpenExampleAsync);
+        FirstGap = new(() => { if (Summary.Gap is { } at) FocusAt(at); });
+        FirstZero = new(() => { if (Summary.Zero is { } at) FocusAt(at); });
         Import = new(() => RunAsync(ImportAsync));
         Cleanup = new(() => RunAsync(CleanupAsync));
         ShowReport = new(() => { if (Selected != null) showDetail(Selected.Entry.Id); }, () => Selected != null && !Busy);
@@ -82,6 +83,9 @@ internal sealed class TimelineViewModel : ViewModelBase
     public AsyncRelayCommand Previous { get; }
     public AsyncRelayCommand Next { get; }
     public AsyncRelayCommand Demo { get; }
+    public AsyncRelayCommand<string> SwitchExample { get; }
+    public RelayCommand FirstGap { get; }
+    public RelayCommand FirstZero { get; }
     public AsyncRelayCommand Import { get; }
     public AsyncRelayCommand Cleanup { get; }
     public AsyncRelayCommand Whole { get; }
@@ -92,6 +96,26 @@ internal sealed class TimelineViewModel : ViewModelBase
 
     public string FromDate { get; set; } = "";
     public string UntilDate { get; set; } = "";
+    public string Search { get; set; } = "";
+    public DateTime? FromDay
+    {
+        get => TryDate(FromDate, out var date) ? date?.Date : null;
+        set => FromDate = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    }
+    public DateTime? UntilDay
+    {
+        get => TryDate(UntilDate, out var date) ? date?.Date : null;
+        set => UntilDate = value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private void ClearDates()
+    {
+        FromDate = UntilDate = Search = "";
+        OnPropertyChanged(nameof(Search));
+        OnPropertyChanged(nameof(FromDay));
+        OnPropertyChanged(nameof(UntilDay));
+    }
+
     public string Message { get => _message; private set { if (SetProperty(ref _message, value)) OnPropertyChanged(nameof(HasMessage)); } }
     public bool HasMessage => Message.Length != 0;
     public string Capacity { get; private set; } = "";
@@ -113,6 +137,14 @@ internal sealed class TimelineViewModel : ViewModelBase
     public IReadOnlyList<TimelineEvent> Events { get; private set; } = [];
     public string EventStatus { get; private set; } = "";
     public string EventComparison { get; private set; } = "";
+    public TimelineSummary Summary { get; private set; } = TimelineSummary.Empty;
+    public AnalysisRange? Range { get; private set; }
+    public bool HasRange => Range != null;
+    public string RangeLabel => HasRange ? "选区" : "全程";
+    public string Valid => History is { } h ? $"{h.Valid:N0} / {h.Total:N0}" : "—";
+    public string Sources => History is { Sources.Count: > 0 } h ? string.Join(" / ", h.Sources) : "无读数来源";
+    public string NameOfSession => Selected == null ? "历史回溯" : IsDemo ? OfflineCase.Title(Selected.Entry.Id) : "录制调查";
+    public string WindowHint => Range?.Clipped is { Length: > 0 } text ? text + " · 含首尾" : "含首尾采样";
     public bool HasComparison => EventComparison.Length > 0;
     public string PageText => $"第 {_previous.Count + 1} 页";
     public bool Empty => !Busy && Rows.Count == 0;
@@ -123,14 +155,16 @@ internal sealed class TimelineViewModel : ViewModelBase
     public string Heading => Selected is not { Entry: var entry } ? "" :
         $"{entry.Start.ToLocalTime():yyyy-MM-dd   HH:mm:ss} – {entry.End?.ToLocalTime():HH:mm:ss}";
     public string Caption => Selected is null ? "" :
-        $"{(IsDemo ? OfflineCase.Label : Selected.State)}   ·   {Selected.Entry.SampleCount:N0} 帧   ·   {Selected.Entry.IntervalMs / 1000d:0.##} s 间隔";
+        $"{Selected.Entry.SampleCount:N0} 帧   ·   {Selected.Entry.IntervalMs / 1000d:0.##} s 间隔   ·   {(IsDemo ? "离线" : Selected.State)}";
 
     public TimelineRow? Selected
     {
         get => _selection;
         set
         {
-            if (_updating || value == null || !SetProperty(ref _selection, value)) return;
+            if (_updating || value == null || value == _selection) return;
+            Publish(null);
+            SetProperty(ref _selection, value);
             _ = RunAsync((db, token) => ReadSelectionAsync(db, value, token));
         }
     }
@@ -140,8 +174,9 @@ internal sealed class TimelineViewModel : ViewModelBase
         get => _series;
         set
         {
-            if (_updating || value == null || !SetProperty(ref _series, value)) return;
+            if (_updating || value == null || value == _series) return;
             Publish(null);
+            SetProperty(ref _series, value);
             _ = _selectionSpan is { } span ? SelectSpanAsync(span.Start, span.Last) : LoadRangeAsync(_focus);
         }
     }
@@ -162,8 +197,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         (History.Points.Count < History.Total ? $"   ·   图中 {History.Points.Count} 点" : "");
     public string PointText => Focused is not { } point ? "暂无读数" :
         $"{point.At.ToLocalTime():HH:mm:ss}   ·   {(point.Value.HasValue ? Format(point.Value) : "缺测")}   {point.Source}";
-    public string WindowText => History == null ? "" :
-        $"{History.From.ToLocalTime():HH:mm:ss} – {History.Until.AddTicks(-1).ToLocalTime():HH:mm:ss}";
+    public string WindowText => History == null ? "" : AnalysisRange.Format(History.From, History.Until);
 
     public void FocusPoint(int index)
     {
@@ -177,16 +211,18 @@ internal sealed class TimelineViewModel : ViewModelBase
     public Task SelectSpanAsync(DateTimeOffset a, DateTimeOffset b) =>
         RunAsync((db, token) => ReadRangeAsync(db, null, token, a < b ? (a, b) : (b, a)));
 
-    private void Publish(MetricHistory? history, DateTimeOffset? cursor = null)
+    private void Publish(MetricHistory? history, DateTimeOffset? cursor = null, AnalysisRange? range = null)
     {
+        Range = range;
         History = history;
-        EventComparison = "";
-        if (history != null && _focus is { } anchor && Events.Any(e => e.Incident.OccurredAtUtc == anchor))
-        {
-            var (before, after) = history.Around(anchor);
-            string Side(WindowStatistics side) => $"{Format(side.Average)}（{side.Valid}/{side.Frames}）";
-            EventComparison = $"{anchor.ToLocalTime():HH:mm:ss}   ·   事前均值 {Side(before)}   事后均值 {Side(after)}";
-        }
+        var incident = history != null && range?.AnchorUtc is { } at && Events.Any(e => e.Incident.OccurredAtUtc == at)
+            ? (DateTimeOffset?)at : null;
+        Summary = history == null ? TimelineSummary.Empty : TimelineSummary.Describe(history, incident);
+        EventComparison = string.Join("   ", Summary.Breakdown.Select(line =>
+            $"{line.Which}均值 {line.Mean}（{line.Coverage}）"));
+        foreach (var property in new[] { nameof(Summary), nameof(Valid), nameof(Range), nameof(RangeLabel),
+                     nameof(HasRange), nameof(WindowHint), nameof(Sources) })
+            OnPropertyChanged(property);
         OnPropertyChanged(nameof(EventComparison));
         OnPropertyChanged(nameof(HasComparison));
         foreach (var name in new[] { nameof(History), nameof(Average), nameof(Maximum), nameof(P95),
@@ -230,36 +266,17 @@ internal sealed class TimelineViewModel : ViewModelBase
 
     public Task OpenTargetAsync(TimelineTarget target) => RunAsync(async (db, token) =>
     {
-        FromDate = UntilDate = "";
-        OnPropertyChanged(nameof(FromDate));
-        OnPropertyChanged(nameof(UntilDate));
-        await ReadPageAsync(db, token, true, target.Id);
+        ClearDates();
+        await ReadPageAsync(db, token, true, target.Id, target);
         token.ThrowIfCancellationRequested();
         if (Selected?.Entry.Id != target.Id)
-        {
             Message = "该会话不在历史库中。旧版会话需要先导入。";
-            return;
-        }
-        if (!string.IsNullOrEmpty(target.Metric))
-        {
-            var matches = Metrics.Where(m => m.Metric.Metric == target.Metric &&
-                (target.Device == null || m.Metric.DeviceKey == target.Device)).ToArray();
-            if (matches.Length != 1)
-            {
-                Message = "该引用无法唯一定位到设备，请手动选择指标。";
-                return;
-            }
-            _series = matches[0];
-            OnPropertyChanged(nameof(SelectedMetric));
-        }
-        await ReadRangeAsync(db, target.At, token);
-        if (target.At == null && target.Metric != null) Peak.Execute(null);
     });
 
     public Task RefreshAsync(bool reset = false, string? prefer = null) => RunAsync(
         (db, token) => ReadPageAsync(db, token, reset, prefer));
 
-    private async Task ReadPageAsync(SessionDatabase db, CancellationToken token, bool reset = false, string? prefer = null)
+    private async Task ReadPageAsync(SessionDatabase db, CancellationToken token, bool reset = false, string? prefer = null, TimelineTarget? target = null)
     {
         if (!TryDate(FromDate, out var from) || !TryDate(UntilDate, out var last)
             || last?.Year == 9999 || from > last)
@@ -270,13 +287,15 @@ internal sealed class TimelineViewModel : ViewModelBase
         if (reset) { _previous.Clear(); _cursor = null; }
         DateTimeOffset? until = last == null ? null : new DateTimeOffset(last.Value.Date.AddDays(1));
         var cursor = _cursor;
-        var result = await Task.Run(() => (Items: db.Page(from, until, cursor, PageSize + 1, prefer),
+        var term = Search;
+        var result = await Task.Run(() => (Items: db.Page(from, until, cursor, PageSize + 1, prefer, term),
             Usage: db.Usage()), token);
         token.ThrowIfCancellationRequested();
         _hasNext = result.Items.Count > PageSize;
         var selectedId = prefer ?? Selected?.Entry.Id;
         _updating = true;
         Rows = result.Items.Take(PageSize).Select(e => new TimelineRow(e)).ToArray();
+        Publish(null);
         _selection = Rows.FirstOrDefault(r => r.Entry.Id == selectedId) ?? Rows.FirstOrDefault();
         Capacity = $"历史库  {result.Usage.UsedBytes / 1048576d:0.0} / {result.Usage.CapacityBytes / 1048576} MiB";
         OnPropertyChanged(nameof(Capacity));
@@ -284,7 +303,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         OnPropertyChanged(nameof(PageText));
         OnPropertyChanged(nameof(Selected));
         _updating = false;
-        await ReadSelectionAsync(db, _selection, token);
+        await ReadSelectionAsync(db, _selection, token, target);
     }
 
     private static bool TryDate(string? text, out DateTimeOffset? value)
@@ -309,7 +328,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         return RefreshAsync();
     }
 
-    private async Task ReadSelectionAsync(SessionDatabase db, TimelineRow? row, CancellationToken token)
+    private async Task ReadSelectionAsync(SessionDatabase db, TimelineRow? row, CancellationToken token, TimelineTarget? target = null)
     {
         var keep = row?.Entry.Id == _lastId ? _series?.Metric : null;
         _lastId = row?.Entry.Id;
@@ -333,6 +352,14 @@ internal sealed class TimelineViewModel : ViewModelBase
         _series = Metrics.FirstOrDefault(m => m.Metric == keep)
             ?? Metrics.FirstOrDefault(m => m.Metric.Metric == TelemetryMetricKey.GpuCoreUtilization.Value)
             ?? Metrics.FirstOrDefault();
+        if (target?.Range is { } chosen)
+            _series = Metrics.SingleOrDefault(m => m.Metric == chosen.Series);
+        else if (target?.Metric is { Length: > 0 } metric)
+        {
+            var matches = Metrics.Where(m => m.Metric.Metric == metric &&
+                (target.Device == null || m.Metric.DeviceKey == target.Device)).ToArray();
+            _series = matches.Length == 1 ? matches[0] : null;
+        }
         Events = data.Evidence?.Incidents.Select(i => new TimelineEvent(i)).ToArray() ?? [];
         EventStatus = data.Evidence switch
         {
@@ -343,7 +370,26 @@ internal sealed class TimelineViewModel : ViewModelBase
         };
         RaiseSelection();
         _updating = false;
-        await ReadRangeAsync(db, null, token);
+        if (target != null && _series == null)
+        {
+            Message = "引用无法唯一匹配当前设备和指标。请手动选择。";
+            return;
+        }
+        if (target?.Range is { } original)
+        {
+            if (!original.Matches(row.Entry) || target.At is { } t && !original.Contains(t))
+            {
+                Message = "报告选区已失效，无法定位原始证据。";
+                return;
+            }
+            await ReadRangeAsync(db, original.AnchorUtc, token,
+                (original.FromUtc, original.UntilUtc.AddTicks(-1)), original, target.At);
+        }
+        else
+        {
+            await ReadRangeAsync(db, target?.At, token);
+            if (target is { At: null, Metric.Length: > 0 }) Peak.Execute(null);
+        }
     }
 
     private static string Name(MetricSeries m, IReadOnlyList<MetricSeries> all)
@@ -362,7 +408,7 @@ internal sealed class TimelineViewModel : ViewModelBase
 
     private void RaiseSelection()
     {
-        foreach (var name in new[] { nameof(Heading), nameof(Caption), nameof(SelectedVisible), nameof(IsDemo),
+        foreach (var name in new[] { nameof(Heading), nameof(Caption), nameof(NameOfSession), nameof(SelectedVisible), nameof(IsDemo),
                      nameof(Metrics), nameof(SelectedMetric), nameof(Events), nameof(EventStatus),
                      nameof(HasMetrics), nameof(NoMetrics) }) OnPropertyChanged(name);
     }
@@ -371,41 +417,49 @@ internal sealed class TimelineViewModel : ViewModelBase
         RunAsync((db, token) => ReadRangeAsync(db, center, token));
 
     private async Task ReadRangeAsync(SessionDatabase db, DateTimeOffset? center, CancellationToken token,
-        (DateTimeOffset Start, DateTimeOffset Last)? span = null)
+        (DateTimeOffset Start, DateTimeOffset Last)? span = null, AnalysisRange? restored = null,
+        DateTimeOffset? pin = null)
     {
         if (Selected?.Entry is not { } entry || SelectedMetric is not { } option) return;
         var start = entry.Start;
         var end = (entry.End ?? start).AddTicks(1);
+        bool left = false, right = false;
+        if (span == null && center is { } point)
+        {
+            if (point < start || point >= end)
+            {
+                Message = "该事件在录制区间之外，没有对应采样。";
+                return;
+            }
+            span = (point.AddSeconds(-30), point.AddSeconds(30));
+        }
+        AnalysisRange? selected = null;
         if (span is { } range)
         {
-            if (range.Start > start) start = range.Start;
-            if (range.Last < end) end = range.Last.AddTicks(1);
+            left = range.Start < start;
+            right = range.Last >= end;
+            if (!left) start = range.Start;
+            if (!right) end = range.Last.AddTicks(1);
             if (start >= end) { Message = "所选时间不在本次录制范围内。"; return; }
-        }
-        else if (center is { } point)
-        {
-            if (point.AddSeconds(-30) > start) start = point.AddSeconds(-30);
-            if (point.AddSeconds(30) < end) end = point.AddSeconds(30).AddTicks(1);
-            if (start >= end) { Message = "该事件在录制区间之外，没有对应采样。"; return; }
+            selected = restored ?? new AnalysisRange(entry.Id, option.Metric,
+                start.ToUniversalTime(), end.ToUniversalTime(), center?.ToUniversalTime(), left, right);
         }
         var history = await Task.Run(() => db.Range(entry.Id, option.Metric, start, end, cancellation: token), token);
         token.ThrowIfCancellationRequested();
         _focus = center;
-        _selectionSpan = span;
+        _selectionSpan = center.HasValue ? null : span;
         var incident = Events.FirstOrDefault(e => e.Incident.OccurredAtUtc >= start && e.Incident.OccurredAtUtc < end);
-        Publish(history, center ?? incident?.Incident.OccurredAtUtc);
+        Publish(history, pin ?? center ?? incident?.Incident.OccurredAtUtc, selected);
     }
 
-    private async Task ShowDemoAsync(SessionDatabase db, CancellationToken token)
+    private Task OpenExampleAsync(string id) => RunAsync((db, token) => ShowDemoAsync(db, id, token));
+
+    private async Task ShowDemoAsync(SessionDatabase db, string id, CancellationToken token)
     {
-        await Task.Run(() => OfflineCase.SeedAsync(db, token: token), token);
+        await Task.Run(() => OfflineCase.SeedAsync(db, id, token), token);
         token.ThrowIfCancellationRequested();
-        // 固定日期演示数据可能落在真实会话的第 20 页以外。直接定位到示例所在的本地日。
-        var date = OfflineCase.Start.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        FromDate = UntilDate = date;
-        OnPropertyChanged(nameof(FromDate));
-        OnPropertyChanged(nameof(UntilDate));
-        await ReadPageAsync(db, token, true, OfflineCase.Id);
+        ClearDates();
+        await ReadPageAsync(db, token, true, id);
     }
 
     private async Task ImportAsync(SessionDatabase db, CancellationToken token)

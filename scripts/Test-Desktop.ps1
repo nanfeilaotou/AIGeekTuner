@@ -60,7 +60,7 @@ try {
         [WindowProbe]::GetWindowDpiAwarenessContext($handle), [IntPtr]::new(-4))
     Invoke-DesktopButton '定位事件'
     Invoke-DesktopButton '切换到深色主题'
-    Invoke-DesktopButton '诊断与报告   →'
+    Invoke-DesktopButton '查看整段报告'
     Invoke-DesktopButton '回放离线分析'
     $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '核对分析结果'
     if ($CheckSql) {

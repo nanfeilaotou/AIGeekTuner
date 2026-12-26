@@ -2,87 +2,149 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.Storage.Timeline;
+using AIGeekTuner.Services.Telemetry.Recording;
 using AIGeekTuner.ViewModels;
+using AIGeekTuner.Views.Behaviors;
 
 namespace AIGeekTuner.Controls;
 
-/// <summary>单一绘图元素。使用真实 UTC 时间定位，缺测处断线，键盘和鼠标共享同一游标。</summary>
+/// <summary>只在时间窗、尺寸或主题变化时画曲线。游标和拖选共用独立视觉层。</summary>
 public sealed class HistoryChart : FrameworkElement
 {
-    private const double Left = 60, Right = 13, Top = 19, Bottom = 26;
+    private const double Left = 62, Right = 14, Top = 28, Bottom = 27;
     public static readonly DependencyProperty PlotProperty = DependencyProperty.Register(
         nameof(Plot), typeof(object), typeof(HistoryChart),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (d, _) => ((HistoryChart)d).ResetPointer()));
     public static readonly DependencyProperty IndexProperty = DependencyProperty.Register(
         nameof(Index), typeof(int), typeof(HistoryChart),
-        new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(-1, (d, _) => ((HistoryChart)d).DrawCursor()));
     private static readonly DependencyProperty InkProperty = DependencyProperty.Register(
         "Ink", typeof(Brush), typeof(HistoryChart),
         new FrameworkPropertyMetadata(Brushes.Teal, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    private readonly DrawingVisual _cursor = new();
+    private readonly DrawingVisual _pulse = new();
+    private static readonly Typeface Face = new("Segoe UI, Microsoft YaHei UI");
+    private readonly List<(double X, TimelineEvent Item)> _markers = [];
+    private double? _dragFrom;
+    private double _dragTo;
+    private int _hover = -1;
+    private TimelineEvent? _event;
+    private double _low, _high, _scale = 1;
+
     public object? Plot { get => GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
     public int Index { get => (int)GetValue(IndexProperty); set => SetValue(IndexProperty, value); }
-
-    private double? _selectionStart;
-    private double _selectionEnd;
     internal int CurveBuildCount { get; private set; }
+    internal int HoverIndex => _hover;
+    private double WidthOfPlot => ActualWidth - Left - Right;
+    private double HeightOfPlot => ActualHeight - Top - Bottom;
+    private bool Dragging => _dragFrom is { } first && Math.Abs(first - _dragTo) >= 4;
+    protected override int VisualChildrenCount => 2;
+    protected override Visual GetVisualChild(int index) => index switch
+    {
+        0 => _cursor, 1 => _pulse, _ => throw new ArgumentOutOfRangeException(nameof(index))
+    };
 
     public HistoryChart()
     {
         Focusable = true;
         Cursor = Cursors.Cross;
+        ClipToBounds = true;
+        AddVisualChild(_cursor);
+        AddVisualChild(_pulse);
         SetResourceReference(InkProperty, "ChartBrush");
+        Unloaded += (_, _) => ResetPointer();
+    }
+
+    private void ResetPointer()
+    {
+        _dragFrom = null;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        _hover = -1;
+        _event = null;
+        _markers.Clear();
+        _pulse.Opacity = 0;
+        using var cursor = _cursor.RenderOpen();
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
+        if (Plot is not MetricHistory || WidthOfPlot <= 0) return;
         Focus();
-        var x = e.GetPosition(this).X;
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            _selectionEnd = Math.Clamp(x, Left, ActualWidth - Right);
-            _selectionStart = _selectionEnd;
-        }
-        else Select(x);
-        CaptureMouse();
+        if (!CaptureMouse()) return;
+        var position = e.GetPosition(this);
+        _dragFrom = _dragTo = Math.Clamp(position.X, Left, ActualWidth - Right);
+        Preview(position);
         e.Handled = true;
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
+    protected override void OnMouseMove(MouseEventArgs e) => Preview(e.GetPosition(this));
+
+    internal void Preview(Point position)
     {
-        if (!IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
-        var x = e.GetPosition(this).X;
-        if (_selectionStart == null) Select(x);
-        else
-        {
-            _selectionEnd = Math.Clamp(x, Left, ActualWidth - Right);
-            InvalidateVisual();
-        }
+        if (Plot is not MetricHistory h || WidthOfPlot <= 0) return;
+        var x = Math.Clamp(position.X, Left, ActualWidth - Right);
+        var marker = position.Y <= Top + 6
+            ? _markers.MinBy(m => Math.Abs(m.X - x)) : default;
+        var nextEvent = Math.Abs(marker.X - x) <= 9 ? marker.Item : null;
+        var index = h.NearestFrame(TimeAt(x, h));
+        if (_dragFrom == null && _hover == index && nextEvent == _event) return;
+        _dragTo = x;
+        _event = nextEvent;
+        _hover = index;
+        Cursor = nextEvent != null && !Dragging ? Cursors.Hand : Cursors.Cross;
+        DrawCursor();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        if (!IsMouseCaptured) ClearHover();
+    }
+
+    private void ClearHover()
+    {
+        _hover = -1;
+        _event = null;
+        Cursor = Cursors.Cross;
+        DrawCursor();
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        var start = _selectionStart;
-        if (IsMouseCaptured) ReleaseMouseCapture();
-        if (start is { } x && Math.Abs(x - _selectionEnd) > 3 &&
-            DataContext is TimelineViewModel vm && Plot is MetricHistory history)
+        if (!IsMouseCaptured || _dragFrom is not { } start) return;
+        Preview(e.GetPosition(this));
+        var end = _dragTo;
+        var select = Dragging;
+        var incident = _event;
+        ReleaseMouseCapture();
+        if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        ClearHover();
+        if (select)
         {
-            _ = vm.SelectSpanAsync(TimeAt(x, history), TimeAt(_selectionEnd, history));
+            var first = history.NearestFrame(TimeAt(start, history));
+            var last = history.NearestFrame(TimeAt(end, history));
+            if (first >= 0 && last >= 0) _ = vm.SelectSpanAsync(history.Frames[first].At, history.Frames[last].At);
         }
+        else if (incident != null) vm.Locate.Execute(incident);
+        else vm.FocusAt(TimeAt(end, history));
+        e.Handled = true;
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
-        _selectionStart = null;
-        InvalidateVisual();
+        _dragFrom = null;
+        ClearHover();
         base.OnLostMouseCapture(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        ClearHover();
         if (e.Key == Key.Escape)
         {
             if (IsMouseCaptured) ReleaseMouseCapture();
@@ -100,125 +162,230 @@ public sealed class HistoryChart : FrameworkElement
         e.Handled = true;
     }
 
-    private void Select(double x)
+    protected override void OnIsKeyboardFocusedChanged(DependencyPropertyChangedEventArgs e)
     {
-        if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
-        vm.FocusAt(TimeAt(x, history));
+        base.OnIsKeyboardFocusedChanged(e);
+        DrawCursor();
     }
 
-    private DateTimeOffset TimeAt(double x, MetricHistory history)
+    private DateTimeOffset TimeAt(double x, MetricHistory h)
     {
-        var ratio = Math.Clamp((x - Left) / Math.Max(1, ActualWidth - Left - Right), 0, 1);
-        return history.From.AddTicks((long)(((history.Until - history.From).Ticks - 1) * ratio));
+        var ratio = Math.Clamp((x - Left) / Math.Max(1, WidthOfPlot), 0, 1);
+        return h.From.AddTicks((long)Math.Round(((h.Until - h.From).Ticks - 1) * ratio));
     }
 
+    private double X(MetricHistory h, DateTimeOffset at) =>
+        Left + (at - h.From).Ticks * WidthOfPlot / Math.Max(1, (h.Until - h.From).Ticks - 1);
+    private double Y(double n) => Top + (_high - n / _scale) * HeightOfPlot / Math.Max(1, _high - _low);
     private Brush ColorOf(string key) => (Brush)FindResource(key + "Brush");
+    private FormattedText Text(string value, Brush ink, double size = 11) =>
+        new(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, size, ink,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
 
     protected override void OnRender(DrawingContext dc)
     {
-        var width = ActualWidth - Left - Right;
-        var height = ActualHeight - Top - Bottom;
-        if (width < 50 || height < 32) return;
+        _markers.Clear();
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
-        var text = ColorOf("MutedText");
-        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        void Label(string value, double x, double y, double align = 0)
-        {
-            var label = new FormattedText(value, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI, Microsoft YaHei UI"), 11, text, dpi);
-            dc.DrawText(label, new Point(x - label.Width * align, y));
-        }
-        if (Plot is not MetricHistory h || h.Peak?.Value is not { } peak)
-        {
-            Label("所选时段没有有效读数", ActualWidth / 2, ActualHeight / 2 - 7, 0.5);
-            return;
-        }
-
+        if (WidthOfPlot < 100 || HeightOfPlot < 28 || Plot is not MetricHistory h) return;
         CurveBuildCount++;
         var ink = (Brush)GetValue(InkProperty);
+        _scale = h.Series.Unit == TelemetryUnit.Byte ? 1073741824d : 1d;
+        var peak = (h.Peak?.Value ?? 0) / _scale;
+        _high = h.Series.Unit == TelemetryUnit.Percent && peak <= 100 ? 100 : Math.Max(1, Math.Ceiling(peak * 1.06));
+        _low = Math.Min(0, Math.Floor((h.Minimum ?? 0) / _scale));
+
+        DrawAxes(dc, h);
+        DrawGaps(dc, h);
+        if (h.Valid > 0) DrawSignal(dc, h, ink);
+        else
+        {
+            var text = Text(h.Total == 0 ? "范围内没有采样时刻" : "全部缺测，读数未知", ColorOf("SecondaryText"), 13);
+            dc.DrawText(text, new(Left + (WidthOfPlot - text.Width) / 2, ActualHeight / 2 - 9));
+        }
+        if (DataContext is TimelineViewModel vm)
+        {
+            var marker = new Pen(ColorOf("Marker"), 1.4) { DashStyle = DashStyles.Dash };
+            foreach (var item in vm.Events)
+            {
+                var at = item.Incident.OccurredAtUtc;
+                if (at < h.From || at >= h.Until) continue;
+                var x = X(h, at);
+                _markers.Add((x, item));
+                dc.DrawLine(marker, new(x, Top - 3), new(x, Top + HeightOfPlot));
+                dc.DrawEllipse(marker.Brush, new Pen(ColorOf("CardBackground"), 1.5), new(x, Top - 9), 5, 5);
+            }
+        }
+        DrawCursor();
+    }
+
+    private void DrawAxes(DrawingContext dc, MetricHistory h)
+    {
         var grid = new Pen(ColorOf("GridLine"), 1);
-        var line = new Pen(ink, 1.75) { LineJoin = PenLineJoin.Round };
-        var axisUnit = h.Series.Unit;
-        var scale = axisUnit == TelemetryUnit.Byte ? 1073741824d : 1d;
-        var observed = peak / scale;
-        var top = axisUnit == TelemetryUnit.Percent && observed <= 100 ? 100 :
-            Math.Max(1, Math.Ceiling(observed * 1.08));
-        var low = Math.Min(0, Math.Floor(h.Minimum!.Value / scale));
-        var span = Math.Max(1, (h.Until - h.From).Ticks - 1);
-        double X(DateTimeOffset at) => Left + (at - h.From).Ticks * width / span;
-        double Y(double n) => Top + (top - n / scale) * height / (top - low);
-        var suffix = axisUnit switch
+        var muted = ColorOf("MutedText");
+        void Label(string value, double x, double y, double align = 0)
+        {
+            var label = Text(value, muted);
+            dc.DrawText(label, new Point(Math.Max(0, x - label.Width * align), y));
+        }
+        var suffix = h.Series.Unit switch
         {
             TelemetryUnit.Percent => "%", TelemetryUnit.Celsius => "°C", TelemetryUnit.Megahertz => "MHz",
             TelemetryUnit.Byte => "GiB", TelemetryUnit.Watt => "W", TelemetryUnit.Volt => "V", _ => ""
         };
         for (var i = 0; i <= 4; i++)
         {
-            var y = Top + i * height / 4;
-            dc.DrawLine(grid, new Point(Left, y), new Point(Left + width, y));
-            Label($"{top - i * (top - low) / 4:0.#}" + (i == 0 ? suffix : ""), Left - 8, y - 8, 1);
+            var y = Top + i * HeightOfPlot / 4;
+            dc.DrawLine(grid, new(Left, y), new(Left + WidthOfPlot, y));
+            if (h.Valid != 0) Label($"{_high - i * (_high - _low) / 4:0.##}" + (i == 0 ? suffix : ""), Left - 9, y - 8, 1);
         }
-        var ticks = width > 490 ? 6 : 4;
+        var ticks = WidthOfPlot >= 550 ? 6 : 4;
+        if (h.Until - h.From <= TimeSpan.FromTicks(1)) ticks = 0;
         for (var i = 0; i <= ticks; i++)
         {
-            var at = h.From.AddTicks(span * i / ticks).ToLocalTime();
-            Label(at.ToString("HH:mm:ss"), Left + width * i / ticks, Top + height + 6,
-                i == 0 ? 0 : i == ticks ? 1 : 0.5);
+            var x = Left + WidthOfPlot * i / Math.Max(1, ticks);
+            var at = h.From.AddTicks(((h.Until - h.From).Ticks - 1) * i / Math.Max(1, ticks)).ToLocalTime();
+            Label(at.ToString((h.Until - h.From).TotalSeconds < 12 ? "HH:mm:ss.fff" : "HH:mm:ss"),
+                x, Top + HeightOfPlot + 7, i == 0 ? 0 : i == ticks ? 1 : .5);
         }
+    }
 
-        var fill = ColorOf("ChartFill");
+    private void DrawGaps(DrawingContext dc, MetricHistory h)
+    {
+        // 原始缺失区间与切源边界独立于折线预算。多个点落在同一像素也不插值。
+        var gap = ColorOf("Gap");
+        var change = new Pen(ColorOf("ChartReference"), 1.2) { DashStyle = DashStyles.Dot };
+        var frames = h.Frames;
+        TelemetrySourceKind? source = null;
+        for (var i = 0; i < frames.Count;)
+        {
+            var current = frames[i];
+            var x = X(h, current.At);
+            if (!current.Value.HasValue)
+            {
+                do i++; while (i < frames.Count && !frames[i].Value.HasValue);
+                var end = i == frames.Count ? Left + WidthOfPlot : X(h, frames[i].At);
+                dc.DrawRectangle(gap, null, new Rect(x, Top, Math.Max(2, end - x), HeightOfPlot));
+                continue;
+            }
+            if (source != null && current.Source != source)
+            {
+                dc.DrawLine(change, new(x, Top), new(x, Top + HeightOfPlot));
+                dc.DrawRectangle(change.Brush, null, new Rect(x - 3, Top - 12, 6, 6));
+            }
+            source = current.Source;
+            i++;
+        }
+    }
+
+    private void DrawSignal(DrawingContext dc, MetricHistory h, Brush ink)
+    {
+        var line = new Pen(ink, 2) { LineJoin = PenLineJoin.Round };
+        var gradient = new LinearGradientBrush(((SolidColorBrush)ColorOf("PlotTop")).Color,
+            Colors.Transparent, new Point(0, 0), new Point(0, 1)) { Opacity = .17 };
+        gradient.Freeze();
         var points = h.Points;
         for (var i = 0; i < points.Count;)
         {
-            if (points[i].Value == null)
-            {
-                var start = i++;
-                while (i < points.Count && points[i].Value == null) i++;
-                var x1 = X(points[start].At);
-                // 抽稀后的下一个点可能很远，缺口宽度按实际有效帧恢复。
-                var next = h.NearestFrame(points[start].At);
-                while (next < h.Frames.Count && h.Frames[next].Value == null) next++;
-                var x2 = next == h.Frames.Count ? Left + width : X(h.Frames[next].At);
-                dc.DrawRectangle(ColorOf("WarningSurface"), null, new Rect(x1, Top, Math.Max(1, x2 - x1), height));
-                continue;
-            }
-
+            if (!points[i].Value.HasValue) { i++; continue; }
             var first = i++;
-            while (i < points.Count && points[i].Value != null && !points[i].BreakBefore) i++;
-            Point P(int j) => new(X(points[j].At), Y(points[j].Value!.Value));
+            while (i < points.Count && points[i].Value.HasValue && !points[i].BreakBefore) i++;
+            Point P(int j) => new(X(h, points[j].At), Y(points[j].Value!.Value));
             if (i == first + 1) { dc.DrawEllipse(ink, null, P(first), 2.5, 2.5); continue; }
             var shape = new StreamGeometry();
             using (var path = shape.Open())
             {
-                path.BeginFigure(new Point(P(first).X, Top + height), true, false);
+                path.BeginFigure(new(P(first).X, Top + HeightOfPlot), true, false);
                 path.LineTo(P(first), false, false);
                 for (var j = first + 1; j < i; j++) path.LineTo(P(j), true, true);
-                path.LineTo(new Point(P(i - 1).X, Top + height), false, false);
+                path.LineTo(new(P(i - 1).X, Top + HeightOfPlot), false, false);
             }
             shape.Freeze();
-            dc.DrawGeometry(fill, line, shape);
+            dc.DrawGeometry(gradient, line, shape);
+        }
+    }
+
+    private void DrawCursor()
+    {
+        using var dc = _cursor.RenderOpen();
+        if (!IsLoaded || Plot is not MetricHistory h || WidthOfPlot < 100 || HeightOfPlot < 28) return;
+        var ink = (Brush)GetValue(InkProperty);
+        if (IsKeyboardFocused)
+            dc.DrawRoundedRectangle(null, new Pen(ColorOf("Focus"), 1.3), new Rect(1, 1, ActualWidth - 2, ActualHeight - 2), 6, 6);
+        if (Dragging && _dragFrom is { } start)
+        {
+            dc.DrawRectangle(ColorOf("ChartFill"), new Pen(ink, 1),
+                new Rect(Math.Min(start, _dragTo), Top, Math.Abs(start - _dragTo), HeightOfPlot));
         }
 
-        if (DataContext is TimelineViewModel vm)
+        var previewing = _hover >= 0;
+        int index = previewing ? _hover : Index;
+        if (index < 0 || index >= h.Frames.Count) return;
+        if (previewing && Index >= 0 && Index < h.Frames.Count && index != Index)
         {
-            var marker = new Pen(ColorOf("Warning"), 1.3) { DashStyle = DashStyles.Dash };
-            foreach (var entry in vm.Events)
-            {
-                var at = entry.Incident.OccurredAtUtc;
-                if (at < h.From || at >= h.Until) continue;
-                var x = X(at);
-                dc.DrawLine(marker, new Point(x, Top), new Point(x, Top + height));
-                dc.DrawEllipse(marker.Brush, null, new Point(x, Top - 5), 3.5, 3.5);
-            }
+            var pinned = X(h, h.Frames[Index].At);
+            dc.DrawLine(new Pen(ColorOf("ControlBorder"), 1), new(pinned, Top), new(pinned, Top + HeightOfPlot));
         }
-        if (_selectionStart is { } origin)
-            dc.DrawRectangle(fill, new Pen(ink, 1), new Rect(Math.Min(origin, _selectionEnd),
-                Top, Math.Abs(origin - _selectionEnd), height));
-        if (Index < 0 || Index >= h.Frames.Count) return;
-        var current = h.Frames[Index];
-        var cursor = X(current.At);
-        dc.DrawLine(new Pen(ColorOf("PrimaryText"), 1), new Point(cursor, Top), new Point(cursor, Top + height));
-        if (current.Value is { } value)
-            dc.DrawEllipse(ink, new Pen(ColorOf("CardBackground"), 2), new Point(cursor, Y(value)), 4.5, 4.5);
+        var point = h.Frames[index];
+        var x = X(h, point.At);
+        var edge = new Pen(ColorOf("SecondaryText"), 1) { DashStyle = DashStyles.Dash };
+        dc.DrawLine(edge, new(x, Top), new(x, Top + HeightOfPlot));
+        if (point.Value is { } value)
+        {
+            if (previewing) dc.DrawLine(edge, new(Left, Y(value)), new(Left + WidthOfPlot, Y(value)));
+            dc.DrawEllipse(ink, new Pen(ColorOf("CardBackground"), 2), new(x, Y(value)), 5, 5);
+        }
+        if (!previewing) return;
+        var label = point.Value.HasValue
+            ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " + point.Source
+            : "缺测   ·   来源未知";
+        var first = $"{point.At.ToLocalTime():HH:mm:ss.fff}     预览";
+        if (_event != null && !Dragging)
+        {
+            first = $"{_event.Time}     点击定位";
+            label = _event.Title;
+        }
+        if (Dragging && _dragFrom.HasValue)
+        {
+            first = "松开确认选区";
+            var anchor = h.Frames[h.NearestFrame(TimeAt(_dragFrom.Value, h))].At;
+            var (a, b) = anchor < point.At ? (anchor, point.At) : (point.At, anchor);
+            label = $"{a.ToLocalTime():HH:mm:ss.fff} – {b.ToLocalTime():HH:mm:ss.fff}";
+        }
+        var color = ColorOf("OnInspect");
+        var line1 = Text(first, color, 12);
+        var line2 = Text(label, color, 13);
+        line2.SetFontWeight(FontWeights.SemiBold);
+        var width = Math.Min(ActualWidth - 8, Math.Min(320, Math.Max(line1.Width, line2.Width) + 28));
+        var left = Math.Clamp(x + width + 20 < ActualWidth ? x + 12 : x - width - 12, 4, ActualWidth - width - 4);
+        var top = point.Value.HasValue && Y(point.Value.Value) < ActualHeight / 2
+            ? Math.Max(4, Top + HeightOfPlot - 64) : Top + 4;
+        top = Math.Clamp(top, 4, Math.Max(4, ActualHeight - 62));
+        dc.DrawRoundedRectangle(ColorOf("Inspect"), null, new Rect(left, top, width, 58), 8, 8);
+        foreach (var line in new[] { line1, line2 })
+        {
+            line.Trimming = TextTrimming.CharacterEllipsis;
+            line.MaxTextWidth = width - 20;
+            line.MaxLineCount = 1;
+        }
+        dc.DrawText(line1, new(left + 12, top + 8));
+        dc.DrawText(line2, new(left + 12, top + 29));
+    }
+
+    internal void HighlightEvidence(bool atCursor)
+    {
+        if (!WorkbenchMotion.Enabled || Plot is not MetricHistory h || HeightOfPlot < 20 || WidthOfPlot < 100) return;
+        var area = new Rect(Left, Top, WidthOfPlot, HeightOfPlot);
+        if (atCursor && Index >= 0 && Index < h.Frames.Count)
+        {
+            var x = X(h, h.Frames[Index].At);
+            area.Intersect(new Rect(x - 24, Top, 48, HeightOfPlot));
+        }
+        using var dc = _pulse.RenderOpen();
+        _pulse.Opacity = 1;
+        var tint = ColorOf("Chart").Clone();
+        tint.Opacity = 0;
+        tint.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(.28, 0, TimeSpan.FromMilliseconds(210))
+            { FillBehavior = FillBehavior.Stop });
+        dc.DrawRectangle(tint, null, area);
     }
 }

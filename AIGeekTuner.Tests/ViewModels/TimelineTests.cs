@@ -148,4 +148,80 @@ public sealed class TimelineTests : IDisposable
         Assert.False(_vm.Empty);
         Assert.False(_vm.HasMessage);
     }
+
+    [Fact]
+    public async Task Range_ReadsRawSideDistributions_AndRestoresExactSpan()
+    {
+        await _vm.Demo.ExecuteAsync();
+        await _vm.Locate.ExecuteAsync(_vm.Events.Single());
+        var range = _vm.Range!;
+        var (before, after) = _vm.History!.Around(range.AnchorUtc!.Value);
+        Assert.Equal(98d, before.Peak);
+        Assert.Equal(7d, after.Peak);
+        Assert.Equal(98d, before.P95);
+        Assert.Equal(7d, after.P95);
+        Assert.Contains("缺测", _vm.Summary.Notes);
+        await _vm.SelectSpanAsync(OfflineCase.Start, OfflineCase.Start.AddSeconds(20));
+        Assert.Empty(_vm.Summary.Breakdown);
+        await _vm.OpenTargetAsync(new(OfflineCase.Id, OfflineCase.Start.AddSeconds(210), Range: range));
+        Assert.Equal(range, _vm.Range);
+        Assert.Equal(OfflineCase.Start.AddSeconds(210), _vm.Focused!.Value.At);
+        Assert.Equal(55, _vm.History!.Valid);
+        await _vm.SelectSpanAsync(OfflineCase.Start.AddSeconds(-5), OfflineCase.Start.AddSeconds(3));
+        Assert.True(_vm.Range!.CutStart);
+        Assert.False(_vm.Range.CutEnd);
+        Assert.Equal(4, _vm.History.Total);
+    }
+
+    [Fact]
+    public async Task SelectingAThenBThenA_AndDeletedTarget_CannotLeaveMixedState()
+    {
+        await _vm.Demo.ExecuteAsync();
+        var a = _vm.SelectedMetric!;
+        var b = _vm.Metrics.First(m => m != a);
+        var inconsistent = false;
+        _vm.PropertyChanged += (_, _) =>
+            inconsistent |= _vm.History != null && _vm.SelectedMetric?.Metric != _vm.History.Series;
+        _vm.SelectedMetric = b;
+        _vm.SelectedMetric = a;
+        _vm.SelectedMetric = b;
+        _vm.SelectedMetric = a;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        while (_vm.Busy) await Task.Delay(5, deadline.Token);
+        Assert.Equal(a.Metric, _vm.History!.Series);
+        Assert.False(inconsistent);
+        _archive.Database!.DeleteFinished([OfflineCase.Id]);
+        await _vm.OpenTargetAsync(new(OfflineCase.Id));
+        Assert.True(_vm.HasMessage);
+        Assert.Null(_vm.History);
+        Assert.Null(_vm.SelectedMetric);
+    }
+
+    [Fact]
+    public async Task Search_RespectsActualEventAndDeviceNames()
+    {
+        await _vm.Demo.ExecuteAsync();
+        await _vm.SwitchExample.ExecuteAsync(OfflineCase.NoIncident);
+        await _vm.SwitchExample.ExecuteAsync(OfflineCase.NoGap);
+        Assert.False(_vm.Summary.HasGap);
+        _vm.FirstZero.Execute(null);
+        Assert.Equal(0, _vm.Focused!.Value.Value);
+        _vm.Search = "Display 4101";
+        await _vm.Refresh.ExecuteAsync();
+        Assert.Equal(2, _vm.Rows.Count);
+        _vm.Search = "示例显卡";
+        await _vm.Refresh.ExecuteAsync();
+        Assert.Equal(3, _vm.Rows.Count);
+    }
+
+    [Fact]
+    public async Task OutOfBoundsTarget_CannotLabelAnotherSignalsCurve()
+    {
+        await _vm.Demo.ExecuteAsync();
+        var temperature = _vm.Metrics.Single(m => m.Metric.Metric == "gpu.core.temperature");
+        await _vm.OpenTargetAsync(new(OfflineCase.Id, OfflineCase.Start.AddHours(1),
+            temperature.Metric.DeviceKey, temperature.Metric.Metric));
+        Assert.True(_vm.HasMessage);
+        Assert.True(_vm.History == null || _vm.SelectedMetric?.Metric == _vm.History.Series);
+    }
 }

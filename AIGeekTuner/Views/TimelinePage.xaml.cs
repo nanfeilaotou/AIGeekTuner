@@ -1,6 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.ViewModels;
+using AIGeekTuner.Views.Behaviors;
 
 namespace AIGeekTuner.Views;
 
@@ -9,16 +13,13 @@ public partial class TimelinePage : Page
     internal TimelineTarget? Requested { get; set; }
     internal bool StartWithDemo { get; set; }
 
-    public TimelinePage()
-    {
-        InitializeComponent();
-        SizeChanged += (_, _) => Chart.Height = Math.Clamp(ActualHeight - 490, 140, 330);
-    }
+    public TimelinePage() => InitializeComponent();
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
         if (DataContext is not TimelineViewModel vm) return;
-        if (Requested is { } target)
+        var target = Requested;
+        if (target != null)
         {
             Requested = null;
             await vm.OpenTargetAsync(target);
@@ -29,9 +30,80 @@ public partial class TimelinePage : Page
             await vm.Demo.ExecuteAsync();
         }
         else await vm.RefreshAsync();
+        if (!IsLoaded || vm.Busy) return;
         if (vm.Selected != null) SessionList.ScrollIntoView(vm.Selected);
+        if (target == null || vm.HasMessage) return;
+        await Dispatcher.Yield(DispatcherPriority.Loaded);
+        if (IsLoaded && vm.Selected?.Entry.Id == target.Id)
+        {
+            Chart.Focus();
+            Chart.HighlightEvidence(target.At != null);
+        }
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs args) =>
         (DataContext as TimelineViewModel)?.Deactivate();
+
+    private void ToggleLibrary(object sender, RoutedEventArgs args)
+    {
+        if (Library.IsVisible) { CloseLibrary(); return; }
+        Workspace.IsEnabled = false;
+        Library.Visibility = Visibility.Visible;
+        DateError.Visibility = Visibility.Collapsed;
+        WorkbenchMotion.Reveal(Shelf);
+        SearchBox.Focus();
+    }
+
+    private void CloseLibrary()
+    {
+        Library.Visibility = Visibility.Collapsed;
+        Workspace.IsEnabled = true;
+        if (Chart.IsVisible) Chart.Focus();
+        else LibraryButton.Focus();
+    }
+
+    private void InvalidDate(object sender, DatePickerDateValidationErrorEventArgs args)
+    {
+        args.ThrowException = false;
+        DateError.Visibility = Visibility.Visible;
+    }
+
+    private void SwitchSample(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is not TimelineViewModel vm) return;
+        var id = ((Button)sender).Tag switch
+        {
+            "Full" => OfflineCase.NoGap,
+            "Sensor" => OfflineCase.NoIncident,
+            _ => OfflineCase.Id
+        };
+        CloseLibrary();
+        vm.SwitchExample.Execute(id);
+    }
+
+    private void OpenSelected(object sender, MouseButtonEventArgs args)
+    {
+        if (SessionList.SelectedItem != null) CloseLibrary();
+    }
+
+    private void ListKeys(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || SessionList.SelectedItem == null) return;
+        args.Handled = true;
+        CloseLibrary();
+    }
+
+    private void OnShortcut(object sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            args.Handled = true;
+            ToggleLibrary(this, args);
+        }
+        else if (args.Key == Key.Escape && Library.IsVisible)
+        {
+            args.Handled = true;
+            CloseLibrary();
+        }
+    }
 }

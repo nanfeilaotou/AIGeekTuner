@@ -47,7 +47,7 @@ public sealed class ApplicationSettingsPortabilityTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(exportPath));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
-        Assert.Equal("2.1.0", root.GetProperty("applicationVersion").GetString());
+        Assert.Equal("2.2.0", root.GetProperty("applicationVersion").GetString());
         var settings = root.GetProperty("settings");
         Assert.Equal(45, settings.GetProperty("aiTimeoutSeconds").GetInt32());
         Assert.False(settings.GetProperty("autoSaveDiagnosisHistory").GetBoolean());
