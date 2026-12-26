@@ -83,6 +83,29 @@ namespace AIGeekTuner.ViewModels
         public string TimeText { get; }
         public string Headline { get; }
         public string Detail { get; }
+
+        internal static string LocalTime(DateTimeOffset at) => at.ToLocalTime().ToString(
+            at.Ticks % TimeSpan.TicksPerSecond == 0 ? "HH:mm:ss" : "HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+        // 存档与模型保留 UTC。界面直接用结构化边界转换，避免在本地时间旁混入另一时区的文案。
+        internal static string DescribeGap(DateTimeOffset at, SamplingGap gap)
+        {
+            var bounds = gap.CutLeft ? "起点已截断，" : "";
+            var end = gap.ResumedUtc is { } next
+                ? $"{next.ToLocalTime():HH:mm:ss.fff} 恢复" +
+                  (gap.CutLeft ? "" : $"，距起点 {(next - at).TotalSeconds:0.###} 秒")
+                : gap.CutRight ? "缺口延续到范围外" : "范围内未见恢复";
+            static string Source(TelemetrySourceKind? kind) => kind.HasValue
+                ? TelemetrySourceNames.Display(kind.Value) : "未知";
+            var signals = gap.Signals.Select(s =>
+            {
+                var route = s.PreviousSource == s.ResumedSource ? Source(s.PreviousSource) :
+                    $"{Source(s.PreviousSource)} → {Source(s.ResumedSource)}";
+                return $"{TelemetryMetricCatalog.ShortLabel(s.Metric)}（{route}）";
+            });
+            var status = $"{bounds}缺少 {gap.MissingFrames} 帧，末帧 {gap.LastMissingUtc.ToLocalTime():HH:mm:ss.fff}，{end}。";
+            return gap.Signals.Count == 0 ? status : status + " " + string.Join("、", signals);
+        }
     }
 
     /// <summary>
@@ -98,7 +121,7 @@ namespace AIGeekTuner.ViewModels
         public SessionIncidentRow(WindowsIncident incident, bool isInAiContext)
         {
             EvidenceId = incident.EvidenceId;
-            OccurredAtLocal = incident.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            OccurredAtLocal = EventRow.LocalTime(incident.OccurredAtUtc);
             CategoryDisplay = CategoryDisplayName(incident.Category);
             Severity = incident.Severity;
             Summary = incident.Summary;
@@ -1167,10 +1190,13 @@ namespace AIGeekTuner.ViewModels
         {
             var summary = session.Summary ?? TelemetrySessionAnalyzer.Analyze(session);
             Statistics.Clear();
+            var sharedNames = summary.Statistics.GroupBy(s => s.DeviceName)
+                .Where(g => g.Select(s => s.DeviceKey).Distinct().Skip(1).Any()).Select(g => g.Key).ToHashSet();
             foreach (var statistic in summary.Statistics)
             {
                 Statistics.Add(new StatisticRow(
-                    statistic.DeviceName,
+                    sharedNames.Contains(statistic.DeviceName)
+                        ? $"{statistic.DeviceKey} · {statistic.DeviceName}" : statistic.DeviceName,
                     MetricLabel(statistic.MetricKey),
                     statistic.Unit,
                     statistic.SampleCount,
@@ -1184,6 +1210,19 @@ namespace AIGeekTuner.ViewModels
             Events.Clear();
             foreach (var @event in summary.TopEvents)
             {
+                var time = EventRow.LocalTime(@event.TimestampUtc);
+                if (@event.Gap is { } gap)
+                {
+                    var subject = gap.Kind switch
+                    {
+                        GapKind.Device => $"{@event.DeviceKey} · 设备缺测",
+                        GapKind.Metric => $"{@event.DeviceKey} · 指标缺测",
+                        _ => "整轮无读数"
+                    };
+                    Events.Add(new EventRow(time, subject, EventRow.DescribeGap(@event.TimestampUtc, gap)));
+                    continue;
+                }
+                var metric = MetricLabel(@event.MetricKey ?? "");
                 var head = @event.Type switch
                 {
                     TelemetrySessionEventType.ThrottleObserved => "CPU Throttle",
@@ -1191,16 +1230,13 @@ namespace AIGeekTuner.ViewModels
                     TelemetrySessionEventType.SamplingDelay => "采样间隔过长",
                     TelemetrySessionEventType.SourceStateChanged or
                     TelemetrySessionEventType.SourceUnavailable => @event.Source ?? "来源",
-                    TelemetrySessionEventType.MetricSourceChanged => @event.DeviceKey + " · " + @event.MetricKey + " 来源",
-                    _ => string.IsNullOrEmpty(@event.MetricKey) ? @event.Detail : @event.MetricKey,
+                    TelemetrySessionEventType.MetricSourceChanged => @event.DeviceKey + " · " + metric + " 来源",
+                    _ => string.IsNullOrEmpty(@event.MetricKey) ? @event.Detail : $"{@event.DeviceKey} · {metric}",
                 };
-                var change = string.IsNullOrEmpty(@event.From)
+                var change = string.IsNullOrEmpty(@event.From) || @event.Type == TelemetrySessionEventType.SamplingDelay
                     ? string.Empty
                     : "  " + @event.From + " → " + @event.To;
-                Events.Add(new EventRow(
-                    @event.TimestampUtc.ToLocalTime().ToString("HH:mm:ss"),
-                    head + change,
-                    @event.Detail));
+                Events.Add(new EventRow(time, head + change, @event.Detail));
             }
 
             HasResult = true;

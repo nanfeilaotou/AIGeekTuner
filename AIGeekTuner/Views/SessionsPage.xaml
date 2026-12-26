@@ -375,7 +375,13 @@
                             </ListView.Resources>
                             <ListView.View>
                                 <GridView>
-                                    <GridViewColumn Header="设备" DisplayMemberBinding="{Binding Device}" Width="176"/>
+                                    <GridViewColumn Header="设备" Width="176">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Device}" ToolTip="{Binding Device}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
                                     <GridViewColumn Header="指标" DisplayMemberBinding="{Binding Metric}" Width="100"/>
                                     <GridViewColumn Header="样本" DisplayMemberBinding="{Binding Samples}" Width="60"/>
                                     <GridViewColumn Header="覆盖" DisplayMemberBinding="{Binding Coverage}" Width="64"/>
@@ -397,7 +403,7 @@
                                 <DataTemplate>
                                     <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="80"/>
+                                            <ColumnDefinition Width="96"/>
                                             <ColumnDefinition Width="2*"/>
                                             <ColumnDefinition Width="5*"/>
                                         </Grid.ColumnDefinitions>
@@ -428,23 +434,29 @@
                                       Visibility="{Binding HasIncidentRows, Converter={StaticResource BoolToVis}}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" Margin="0,3" ToolTip="{Binding RowToolTip}">
-                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                                    <Grid Margin="0,3" ToolTip="{Binding RowToolTip}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="17"/>
+                                            <ColumnDefinition Width="96"/>
+                                            <ColumnDefinition Width="120"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="158"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Ellipse Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                  Fill="{Binding SeverityBrush}" ToolTip="{Binding SeverityToolTip}"/>
-                                        <TextBlock Text="{Binding OccurredAtLocal}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
-                                                   Margin="10,0,0,0" Width="58"/>
-                                        <TextBlock Text="{Binding CategoryDisplay}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                                   FontWeight="SemiBold" Width="120"/>
-                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
-                                                   Margin="4,0,0,0" MaxWidth="290" TextAlignment="Left"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding ProviderEventText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
-                                                   Margin="12,0,0,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding AiMarkerText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11"
+                                        <TextBlock Grid.Column="1" Text="{Binding OccurredAtLocal}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding CategoryDisplay}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
+                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="3" Text="{Binding Summary}" Foreground="{DynamicResource PrimaryTextBrush}" FontSize="12"
+                                                   Margin="4,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="4" Text="{Binding ProviderEventText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="12"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="5" Text="{Binding AiMarkerText}" Foreground="{DynamicResource MutedTextBrush}" FontSize="11"
                                                    Margin="10,0,0,0" VerticalAlignment="Center"
                                                    ToolTip="该事件已包含在本次报告的证据中"
                                                    Visibility="{Binding HasAiMarker, Converter={StaticResource BoolToVis}}"/>
-                                    </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

@@ -118,6 +118,46 @@ namespace AIGeekTuner.Tests.ViewModels
         }
 
         [Fact]
+        public async Task GapPreviewAndCitation_UseTheSameLocalClockAndHumanReadableSource()
+        {
+            var (archive, vm) = CreateIndexed(new ObservationReport());
+            var db = archive.Database!;
+            await OfflineCase.SeedAsync(db);
+            var id = OfflineCase.Id;
+            var metric = db.ListMetrics(id).Single(m => m.Metric == "gpu.core.utilization");
+            var range = new AnalysisRange(id, metric, OfflineCase.Start.AddSeconds(183),
+                OfflineCase.Start.AddSeconds(243).AddTicks(1), OfflineCase.Start.AddSeconds(213));
+            await vm.OpenReportAsync(new(id, range));
+            var row = Assert.Single(vm.Events);
+            Assert.Contains("设备缺测", row.Headline);
+            Assert.Contains("6 帧", row.Detail);
+            Assert.Contains("HWiNFO", row.Detail);
+            Assert.Contains(OfflineCase.Start.AddSeconds(215).ToLocalTime().ToString("HH:mm:ss.fff"), row.Detail);
+            Assert.Contains(OfflineCase.Start.AddSeconds(216).ToLocalTime().ToString("HH:mm:ss.fff"), row.Detail);
+            Assert.DoesNotContain("UTC", row.Detail);
+            Assert.DoesNotContain("gpu.core", row.Detail);
+            await vm.SaveObservations.ExecuteAsync();
+            var gap = vm.Findings.SelectMany(f => f.Evidence).Single(l => l.Label.Contains("采样缺口"));
+            Assert.Contains(row.Detail, gap.Description);
+            await vm.OpenReportAsync(new(id, range with { FromUtc = OfflineCase.Start.AddSeconds(211),
+                UntilUtc = OfflineCase.Start.AddSeconds(214) }));
+            var clipped = Assert.Single(vm.Events);
+            Assert.Contains("截断", clipped.Detail);
+            Assert.Contains("延续", clipped.Detail);
+            Assert.DoesNotContain("HWiNFO", clipped.Detail);
+        }
+
+        [Fact]
+        public async Task SameNamedDisks_StayDistinctInTheWholeReportTable()
+        {
+            var (archive, vm) = CreateIndexed(new ObservationReport());
+            archive.Save(Services.Storage.Timeline.SessionDatabaseTests.Example("disks"));
+            await vm.OpenArchivedAsync("disks");
+            Assert.Contains(vm.Statistics, row => row.Device.Contains("ssd-A") && row.Device.Contains("M.2 SSD"));
+            Assert.Contains(vm.Statistics, row => row.Device.Contains("ssd-B") && row.Device.Contains("M.2 SSD"));
+        }
+
+        [Fact]
         public async Task FailedRevision_CannotBorrowEarlierVersionIdOrItsJumpTargets()
         {
             var (archive, vm) = CreateIndexed(new ObservationReport());

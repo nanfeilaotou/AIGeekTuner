@@ -78,17 +78,18 @@ internal static class EvidenceLinks
                     _ => "来源变化"
                 };
                 var signals = change.Gap?.Signals;
-                if (signals?.Any(s => s == null) == true) throw new JsonException();
+                if (change.Gap != null && (signals == null || signals.Any(s => s == null))) throw new JsonException();
                 var signal = signals?.FirstOrDefault(s => s.Metric == TelemetryMetricKey.GpuCoreUtilization.Value)
                     ?? signals?.FirstOrDefault();
-                Add(change.EvidenceId, $"{label} · {change.TimestampUtc.ToLocalTime():HH:mm:ss}", change.Detail,
+                var description = change.Gap == null ? change.Detail : EventRow.DescribeGap(change.TimestampUtc, change.Gap);
+                Add(change.EvidenceId, $"{label} · {EventRow.LocalTime(change.TimestampUtc)}", description,
                     new(sessionId, change.TimestampUtc, change.DeviceKey, signal?.Metric ?? change.MetricKey,
                         Unit: signal?.Unit));
             }
             foreach (var item in context.WindowsIncidents?.Incidents ?? [])
             {
                 if (item == null) throw new JsonException();
-                Add(item.EvidenceId, $"{item.ProviderName} {item.EventId} · {item.OccurredAtUtc.ToLocalTime():HH:mm:ss}",
+                Add(item.EvidenceId, $"{item.ProviderName} {item.EventId} · {EventRow.LocalTime(item.OccurredAtUtc)}",
                     item.Summary, new(sessionId, item.OccurredAtUtc, IncidentId: item.EvidenceId));
             }
         }
