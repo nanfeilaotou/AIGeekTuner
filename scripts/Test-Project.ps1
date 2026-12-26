@@ -35,14 +35,7 @@ try {
     if ($Publish) {
         $stage = Join-Path $run 'win-x64'
         dotnet publish AIGeekTuner/AIGeekTuner.csproj -c Release -p:PublishProfile=win-x64-self-contained -o $stage
-        foreach ($name in 'AIGeekTuner.exe','AIGeekTuner.dll','coreclr.dll','PresentationFramework.dll',
-                 'e_sqlite3.dll','KnowledgeBase/VIDEO_TDR_FAILURE.json','RELEASE.md','README.md') {
-            if (-not (Test-Path -LiteralPath (Join-Path $stage $name))) { throw "发布包缺少 $name" }
-        }
-        $unexpected = Get-ChildItem $stage -Recurse -File -Force | Where-Object {
-            $_.Name -match '^(settings|credentials|ai-providers|analysis|incidents|session)\.json$|\.((?:sqlite3?|db)(?:-wal|-shm|-journal)?|env|pdb|cs|log|wav)$'
-        }
-        if ($unexpected) { throw '发布目录中存在调试文件或本地数据。' }
+        & ./scripts/Test-PortableContent.ps1 -Directory $stage
         if ($Desktop) {
             & ./scripts/Test-Desktop.ps1 -CheckSql:$WithService -Executable (Join-Path $stage 'AIGeekTuner.exe')
             if ($WithService) { & ./scripts/Test-DemoIsolation.ps1 -Executable (Join-Path $stage 'AIGeekTuner.exe') }

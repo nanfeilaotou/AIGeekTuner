@@ -65,13 +65,7 @@ foreach ($key in ($packages.libraries.Keys | Sort-Object)) {
 }
 $lines | Set-Content -LiteralPath (Join-Path $notices.FullName 'PACKAGES.md') -Encoding utf8
 $contents = Get-ChildItem -LiteralPath $target -Recurse -File -Force
-$unexpected = $contents | Where-Object {
-    $_.Name -match '^(settings|credentials|ai-providers|analysis|incidents|session)\.json$|\.(sqlite3?|db)(-wal|-shm|-journal)?$|\.(env|pdb|cs|log|wav|tmp)$'
-}
-if ($unexpected) { throw '发布目录中存在调试文件或本地数据。' }
-foreach ($file in 'AIGeekTuner.exe','coreclr.dll','e_sqlite3.dll','PresentationFramework.dll','RELEASE.md','README.md') {
-    if (-not (Test-Path -LiteralPath (Join-Path $target $file))) { throw "缺少 $file" }
-}
+& (Join-Path $PSScriptRoot 'Test-PortableContent.ps1') -Directory $target
 if ($CheckDesktop) { & (Join-Path $PSScriptRoot 'Test-Desktop.ps1') -Executable (Join-Path $target 'AIGeekTuner.exe') }
 [IO.Compression.ZipFile]::CreateFromDirectory($target, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 $archive = [IO.Compression.ZipFile]::OpenRead($zip)
