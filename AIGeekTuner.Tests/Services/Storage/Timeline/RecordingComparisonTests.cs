@@ -51,6 +51,35 @@ public sealed class RecordingComparisonTests : IDisposable
     }
 
     [Fact]
+    public void Cursor_CanSelectEveryReadingOnEitherSide_AndNeverFillsALongPause()
+    {
+        var sparse = Example("sparse", 9);
+        var frames = sparse.Samples.Where(s => s.Sequence is 1 or 3 or 9).ToArray();
+        _db.Write(Finish(sparse with { Samples = frames, RequestedIntervalMs = 2000, Events = [] }));
+        _db.Write(Example("dense", 9));
+        var a = Window("sparse", 0, 9);
+        var b = Window("dense", 0, 9);
+        var pair = RecordingComparison.Read(_db, a, b);
+        Assert.Equal(9, pair.CursorCount);
+        for (int n = 1; n <= 9; n++)
+        {
+            var index = pair.NearestCursor(TimeSpan.FromSeconds(n - .1));
+            var (offset, left, right) = pair.CursorAt(index);
+            Assert.Equal(TimeSpan.FromSeconds(n), offset);
+            Assert.Equal(n, pair.B.History.Frames[right].Sequence);
+            if (n is 5 or 6 or 7) Assert.Equal(-1, left);
+            else Assert.InRange(Math.Abs(pair.A.History.Frames[left].Sequence - n), 0, 1);
+        }
+        Assert.Equal("未知", RecordingComparison.Read(_db, a with
+        {
+            FromUtc = a.FromUtc.AddSeconds(5), UntilUtc = a.FromUtc.AddSeconds(7)
+        }, b).Difference);
+        var reverse = RecordingComparison.Read(_db, b, a);
+        Assert.Equal((TimeSpan.FromSeconds(5), 4, -1), reverse.CursorAt(4));
+        Assert.Equal(0, reverse.NearestCursor(TimeSpan.Zero));
+    }
+
+    [Fact]
     public async Task CroppingAnchoredSelections_RecomputesP95AndPreservesTheExactZero()
     {
         await OfflineCase.SeedAsync(_db);
@@ -62,6 +91,8 @@ public sealed class RecordingComparisonTests : IDisposable
         Assert.True(comparison.Cropped);
         Assert.Equal(61, comparison.A.History.Total);
         Assert.Equal(61, comparison.B.History.Total);
+        Assert.Equal(61, comparison.CursorCount);
+        Assert.Equal((TimeSpan.FromSeconds(30), 30, 30), comparison.CursorAt(30));
         Assert.Null(comparison.A.History.Frames[30].Value);
         Assert.Equal(0, comparison.B.History.Frames[30].Value);
         Assert.Equal(98, comparison.A.History.P95);

@@ -198,11 +198,12 @@ internal static class WindowReview
         chart.RaiseEvent(right);
         if (!right.Handled || vm.PointIndex != before + 1)
             throw new InvalidOperationException("键盘逐帧查看失败。");
-        void Press(System.Windows.Input.Key key)
+        void Press(System.Windows.Input.Key key, AIGeekTuner.Controls.HistoryChart? control = null)
         {
+            control ??= chart;
             var gesture = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
-                PresentationSource.FromVisual(chart), 0, key) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
-            chart.RaiseEvent(gesture);
+                PresentationSource.FromVisual(control), 0, key) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+            control.RaiseEvent(gesture);
             if (!gesture.Handled) throw new InvalidOperationException("图表键未处理。");
         }
         Press(System.Windows.Input.Key.Space);
@@ -324,11 +325,19 @@ internal static class WindowReview
             throw new InvalidOperationException("事件对齐后的帧数错误。");
         await Capture("comparison-event");
         var comparisonPanel = (RecordingComparisonView)((Page)frame.Content).FindName("CompareView");
+        var pairChart = (AIGeekTuner.Controls.HistoryChart)comparisonPanel.FindName("Chart");
+        var originalIndex = vm.PointIndex;
+        Press(System.Windows.Input.Key.End, pairChart);
+        Press(System.Windows.Input.Key.Left, pairChart);
+        pairChart.Preview(new(62 + (pairChart.ActualWidth - 76) / 2, 55));
+        if (pairChart.Index != 59 || pairChart.HoverIndex != 30 || vm.PointIndex != originalIndex)
+            throw new InvalidOperationException("对比游标没有命中两侧共同的事件时刻，或影响了原调查页。");
+        await Capture("comparison-probe");
         var common = (ComboBox)comparisonPanel.FindName("PairMetric");
         common.SelectedItem = vm.Comparison.Metrics.Single(m => m.A.Unit == TelemetryUnit.Celsius);
         await Until(() => !vm.Busy && vm.Comparison?.Left.Series.Unit == TelemetryUnit.Celsius);
         if (vm.Comparison is not { ByEvent: true, A.History.Total: 61, B.History.Total: 61 }
-            || vm.Comparison.Right.Series.Unit != TelemetryUnit.Celsius)
+            || vm.Comparison.Right.Series.Unit != TelemetryUnit.Celsius || pairChart.Index != -1 || pairChart.HoverIndex != -1)
             throw new InvalidOperationException("切换对比指标丢失了对齐范围或混用了单位。");
         await Capture("comparison-temperature");
         vm.EndComparison.Execute(null);

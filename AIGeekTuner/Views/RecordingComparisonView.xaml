@@ -80,10 +80,10 @@
                 </UniformGrid>
                 <controls:HistoryChart Grid.Row="1" x:Name="Chart" Plot="{Binding Comparison.A.History}" Comparison="{Binding Comparison}"
                                        AutomationProperties.Name="按共同区间对比 A 和 B 两条曲线"
-                                       AutomationProperties.HelpText="悬停或按方向键查看各自的实际采样时间，图上方的短线为同色记录的缺口。"/>
+                                       AutomationProperties.HelpText="方向键遍历两边的实际采样时刻。邻帧最多相差本侧半个采样间隔。图上方的短线为同色记录的缺口。"/>
                 <DockPanel Grid.Row="2" Margin="0,6,0,0">
-                    <TextBlock DockPanel.Dock="Right" Text="悬停查看各自的相对采样时间" Style="{StaticResource Hint}"/>
-                    <TextBlock Text="图上方的同色短线表示缺测，断线处不插值。" Style="{StaticResource Hint}"/>
+                    <TextBlock DockPanel.Dock="Right" Text="悬停或按方向键核对读数与相对时间" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="同色短线表示缺测。邻帧最多相差本侧半个采样间隔。" Style="{StaticResource Hint}"/>
                 </DockPanel>
             </Grid>
         </Border>

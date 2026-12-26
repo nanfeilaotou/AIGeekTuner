@@ -40,13 +40,7 @@ namespace AIGeekTuner.ViewModels
 
         public string DetailLine { get; }
 
-        internal static string SourceDisplayName(TelemetrySourceKind source) =>
-            source switch
-            {
-                TelemetrySourceKind.HwInfo => "HWiNFO",
-                TelemetrySourceKind.Aida64 => "AIDA64",
-                _ => "LibreHardwareMonitor"
-            };
+        internal static string SourceDisplayName(TelemetrySourceKind source) => TelemetrySourceNames.Display(source);
 
         private static string GlyphOf(TelemetrySourceStatus status) =>
             status switch

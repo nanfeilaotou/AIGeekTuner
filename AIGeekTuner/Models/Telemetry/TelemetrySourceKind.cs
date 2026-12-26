@@ -9,4 +9,15 @@ namespace AIGeekTuner.Models.Telemetry
 
         LibreHardwareMonitor = 2
     }
+
+    internal static class TelemetrySourceNames
+    {
+        public static string Display(TelemetrySourceKind kind) => kind switch
+        {
+            TelemetrySourceKind.HwInfo => "HWiNFO",
+            TelemetrySourceKind.Aida64 => "AIDA64",
+            TelemetrySourceKind.LibreHardwareMonitor => "LibreHardwareMonitor",
+            _ => "未知来源"
+        };
+    }
 }

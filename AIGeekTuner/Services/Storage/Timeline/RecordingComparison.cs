@@ -24,7 +24,8 @@ internal sealed record ComparisonSide(HistoryEntry Entry, MetricHistory History,
         (Entry.Scenario.Length == 0 ? "未填场景" : Entry.Scenario);
     public string Device => History.Series.Name + "  ·  " + History.Series.DeviceKey;
     public string Bounds => $"{History.From.ToLocalTime():yyyy-MM-dd}   {AnalysisRange.Format(History.From, History.Until)}";
-    public string Source => (History.Sources.Count == 0 ? "未知来源" : string.Join(" / ", History.Sources)) +
+    public string Source => (History.Sources.Count == 0 ? "未知来源" :
+        string.Join(" / ", History.Sources.Select(TelemetrySourceNames.Display))) +
         $"   ·   目标 {Entry.IntervalMs / 1000d:0.##} s" + (Switches == 0 ? "" : $"   ·   切源 {Switches} 次");
     public string MeanValue => Format(History.Average);
     public string PeakValue => Format(History.Peak?.Value);
@@ -57,6 +58,37 @@ internal sealed record RecordingComparison(AnalysisRange Left, AnalysisRange Rig
     bool AnchorAvailable, bool ByEvent, TimeSpan RelativeStart, bool Cropped, IReadOnlyList<string> Limitations,
     IReadOnlyList<MatchedMetric> Metrics)
 {
+    // 两边都可命中。只合并相对时刻，不插值，也不让慢速 A 跳过高速 B 中间的读数。
+    private readonly long[] _ticks = A.History.Frames.Select(p => (p.At - A.History.From).Ticks)
+        .Union(B.History.Frames.Select(p => (p.At - B.History.From).Ticks)).Order().ToArray();
+
+    internal int CursorCount => _ticks.Length;
+
+    internal int NearestCursor(TimeSpan offset)
+    {
+        if (_ticks.Length == 0) return -1;
+        var index = Array.BinarySearch(_ticks, offset.Ticks);
+        if (index >= 0) return index;
+        var next = ~index;
+        if (next == 0 || next == _ticks.Length) return Math.Min(next, _ticks.Length - 1);
+        return offset.Ticks - _ticks[next - 1] <= _ticks[next] - offset.Ticks ? next - 1 : next;
+    }
+
+    internal (TimeSpan Offset, int Left, int Right) CursorAt(int index)
+    {
+        var offset = TimeSpan.FromTicks(_ticks[index]);
+        int Find(ComparisonSide side)
+        {
+            var history = side.History;
+            var target = history.From + offset;
+            var found = history.NearestFrame(target);
+            // 最近一帧也可能在长时间停顿的另一端。超过本侧半个采样周期时不借用该读数。
+            return found >= 0 && Math.Abs((history.Frames[found].At - target).TotalMilliseconds) <=
+                side.Entry.IntervalMs / 2d ? found : -1;
+        }
+        return (offset, Find(A), Find(B));
+    }
+
     public bool HasCautions => Limitations.Count != 0;
     public string Warning => HasCautions ? string.Join("  ·  ", Limitations) : "未发现已记录条件的差异";
     public string Interpretation => HasCautions ? "采集条件需核对" : "仅比较本次观测";

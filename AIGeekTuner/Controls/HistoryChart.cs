@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Automation.Peers;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using AIGeekTuner.Models.Telemetry;
@@ -25,7 +26,12 @@ public sealed class HistoryChart : FrameworkElement
     public static readonly DependencyProperty ComparisonProperty = DependencyProperty.Register(
         nameof(Comparison), typeof(object), typeof(HistoryChart),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
-            (d, _) => ((HistoryChart)d).ResetPointer()));
+            (d, _) =>
+            {
+                var chart = (HistoryChart)d;
+                chart.ResetPointer();
+                chart.SetCurrentValue(IndexProperty, -1);
+            }));
     private static readonly DependencyProperty InkProperty = DependencyProperty.Register(
         "Ink", typeof(Brush), typeof(HistoryChart),
         new FrameworkPropertyMetadata(Brushes.Teal, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -50,6 +56,7 @@ public sealed class HistoryChart : FrameworkElement
     private double WidthOfPlot => ActualWidth - Left - Right;
     private double HeightOfPlot => ActualHeight - Top - Bottom;
     private bool Dragging => _dragFrom is { } first && Math.Abs(first - _dragTo) >= 4;
+    protected override AutomationPeer OnCreateAutomationPeer() => new FrameworkElementAutomationPeer(this);
     protected override int VisualChildrenCount => 2;
     protected override Visual GetVisualChild(int index) => index switch
     {
@@ -112,7 +119,8 @@ public sealed class HistoryChart : FrameworkElement
         var marker = position.Y <= Top + 6
             ? _markers.MinBy(m => Math.Abs(m.X - x)) : default;
         var nextEvent = Math.Abs(marker.X - x) <= 9 ? marker.Item : null;
-        var index = h.NearestFrame(TimeAt(x, h));
+        var target = TimeAt(x, h);
+        var index = Pair?.NearestCursor(target - h.From) ?? h.NearestFrame(target);
         if (_dragFrom == null && _hover == index && nextEvent == _event) return;
         _dragTo = x;
         _event = nextEvent;
@@ -200,11 +208,13 @@ public sealed class HistoryChart : FrameworkElement
         var index = e.Key switch
         {
             Key.Left => Index - 1, Key.Right => Index + 1, Key.Home => 0,
-            Key.End => history.Frames.Count - 1, _ => (int?)null
+            Key.End => (Pair?.CursorCount ?? history.Frames.Count) - 1, _ => (int?)null
         };
         if (index == null) { base.OnKeyDown(e); return; }
-        if (Pair != null && history.Frames.Count > 0)
-            SetCurrentValue(IndexProperty, Math.Clamp(index.Value, 0, history.Frames.Count - 1));
+        if (Pair is { } pair)
+        {
+            if (pair.CursorCount != 0) SetCurrentValue(IndexProperty, Math.Clamp(index.Value, 0, pair.CursorCount - 1));
+        }
         else if (DataContext is TimelineViewModel vm) vm.FocusPoint(index.Value);
         e.Handled = true;
     }
@@ -394,6 +404,12 @@ public sealed class HistoryChart : FrameworkElement
 
         var previewing = _hover >= 0;
         int index = previewing ? _hover : Index;
+        if (Pair is { } comparison)
+        {
+            if (index >= 0 && index < comparison.CursorCount)
+                DrawComparisonCursor(dc, comparison, index, ink);
+            return;
+        }
         if (index < 0 || index >= h.Frames.Count) return;
         if (previewing && Index >= 0 && Index < h.Frames.Count && index != Index)
         {
@@ -409,28 +425,12 @@ public sealed class HistoryChart : FrameworkElement
             if (previewing) dc.DrawLine(edge, new(Left, Y(value)), new(Left + WidthOfPlot, Y(value)));
             dc.DrawEllipse(ink, new Pen(ColorOf("CardBackground"), 2), new(x, Y(value)), 5, 5);
         }
-        if (!previewing && Pair == null && _keyboardAnchor == null) return;
+        if (!previewing && _keyboardAnchor == null) return;
         var label = point.Value.HasValue
             ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " +
               (point.Source.HasValue ? TelemetrySourceStatusViewModel.SourceDisplayName(point.Source.Value) : "来源未知")
             : index < h.BeforeFirstObservation ? "尚无记录   ·   来源未知" : "缺测   ·   来源未知";
         var first = $"{point.At.ToLocalTime():HH:mm:ss.fff}     预览";
-        if (Pair is { } pair)
-        {
-            var b = pair.B.History;
-            var other = b.NearestFrame(b.From + (point.At - h.From));
-            string Read(string name, MetricHistory history, HistoryPoint p)
-            {
-                var relative = p.At - history.From + pair.RelativeStart;
-                var v = p.Value is { } n ? TelemetrySessionAnalyzer.FormatValue(n, history.Series.Unit) : "缺测";
-                return $"{name}   {relative.TotalSeconds:0.###} s    {v}";
-            }
-            first = Read("A", h, point);
-            label = other < 0 ? "B   无采样" : Read("B", b, b.Frames[other]);
-            if (other >= 0 && b.Frames[other].Value is { } otherValue)
-                dc.DrawEllipse(ColorOf("ChartReference"), new Pen(ColorOf("CardBackground"), 2),
-                    new(X(b, b.Frames[other].At), Y(otherValue)), 5, 5);
-        }
         if (_event != null && !Dragging)
         {
             first = $"{_event.Time}     点击定位";
@@ -443,13 +443,47 @@ public sealed class HistoryChart : FrameworkElement
             var (a, b) = anchor < point.At ? (anchor, point.At) : (point.At, anchor);
             label = $"{a.ToLocalTime():HH:mm:ss.fff} – {b.ToLocalTime():HH:mm:ss.fff}";
         }
+        DrawCard(dc, first, label, x, point.Value.HasValue && Y(point.Value.Value) < ActualHeight / 2);
+    }
+
+    private void DrawComparisonCursor(DrawingContext dc, RecordingComparison pair, int index, Brush ink)
+    {
+        var (offset, left, right) = pair.CursorAt(index);
+        var h = pair.A.History;
+        var x = X(h, h.From + offset);
+        dc.DrawLine(new Pen(ColorOf("SecondaryText"), 1) { DashStyle = DashStyles.Dash },
+            new(x, Top), new(x, Top + HeightOfPlot));
+        bool below = false;
+        string Line(string name, MetricHistory history, int i, Brush color)
+        {
+            if (i < 0) return $"{name}   无邻近采样";
+            var point = history.Frames[i];
+            var time = point.At - history.From;
+            var nearest = time == offset ? "" : "   邻帧";
+            var value = i < history.BeforeFirstObservation ? "尚无记录" : "缺测";
+            if (point.Value is { } number)
+            {
+                value = TelemetrySessionAnalyzer.FormatValue(number, history.Series.Unit);
+                var y = Y(number);
+                below |= y < ActualHeight / 2;
+                dc.DrawEllipse(color, new Pen(ColorOf("CardBackground"), 2), new(X(history, point.At), y), 5, 5);
+            }
+            return $"{name}   {(time + pair.RelativeStart).TotalSeconds:0.###} s    {value}{nearest}";
+        }
+        var a = Line("A", h, left, ink);
+        var b = Line("B", pair.B.History, right, ColorOf("ChartReference"));
+        DrawCard(dc, a, b, x, below);
+    }
+
+    private void DrawCard(DrawingContext dc, string first, string label, double x, bool below)
+    {
         var color = ColorOf("OnInspect");
         var line1 = Text(first, color, 12);
         var line2 = Text(label, color, 13);
         line2.SetFontWeight(FontWeights.SemiBold);
         var width = Math.Min(ActualWidth - 8, Math.Min(320, Math.Max(line1.Width, line2.Width) + 28));
         var left = Math.Clamp(x + width + 20 < ActualWidth ? x + 12 : x - width - 12, 4, ActualWidth - width - 4);
-        var top = point.Value.HasValue && Y(point.Value.Value) < ActualHeight / 2
+        var top = below
             ? Math.Max(4, Top + HeightOfPlot - 64) : Top + 4;
         top = Math.Clamp(top, 4, Math.Max(4, ActualHeight - 62));
         dc.DrawRoundedRectangle(ColorOf("Inspect"), null, new Rect(left, top, width, 58), 8, 8);
