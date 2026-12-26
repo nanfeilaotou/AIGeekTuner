@@ -1,0 +1,43 @@
+{
+  "mode": "live API, synthetic observations only",
+  "model": "deepseek-v4-flash",
+  "outputMode": "PromptOnly",
+  "requests": 4,
+  "tokens": 10370,
+  "observations": [
+    {
+      "input": "incident-with-gap",
+      "frames": 61,
+      "valid": 55,
+      "events": 1,
+      "first": "structure",
+      "attempts": [
+        "structure",
+        "json"
+      ],
+      "accepted": false,
+      "repaired": false,
+      "findings": null,
+      "safetyFiltered": null,
+      "mentions4101": null,
+      "elapsedMs": 15992.4
+    },
+    {
+      "input": "window-before-incident",
+      "frames": 31,
+      "valid": 31,
+      "events": 0,
+      "first": "structure",
+      "attempts": [
+        "structure",
+        "structure"
+      ],
+      "accepted": false,
+      "repaired": false,
+      "findings": null,
+      "safetyFiltered": null,
+      "mentions4101": null,
+      "elapsedMs": 9142
+    }
+  ]
+}

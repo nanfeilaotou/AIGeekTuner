@@ -32,6 +32,7 @@ namespace AIGeekTuner.Services.AI.Providers.Credentials
         }
 
         public string FilePath => _filePath;
+        internal bool PreserveInvalidFile { get; init; }
 
         public async Task SaveAsync(string providerId, string plainTextSecret, CancellationToken cancellationToken = default)
         {
@@ -196,7 +197,7 @@ namespace AIGeekTuner.Services.AI.Providers.Credentials
             catch (JsonException exception)
             {
                 ExceptionLogWriter.Write(exception, "AI credentials load");
-                BackupCorruptFile();
+                if (!PreserveInvalidFile) BackupCorruptFile();
                 return new AiCredentialFileDocument();
             }
             catch

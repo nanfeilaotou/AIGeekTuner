@@ -22,6 +22,8 @@ try
         ["navigate"] => await WindowReview.Run(NavigationExperiment.Measure),
         ["cursor"] => await WindowReview.Run(CursorExperiment.Measure),
         ["queue-loss"] => await QueueLossExperiment.Run(scratch.FullName),
+        ["deepseek-sample", "--allow-paid", var size] when size is "pair" or "all"
+            => await ModelExperiment.Run(scratch.FullName, size == "all"),
         ["desktop-soak", var duration] => await WindowReview.Run(window => DesktopSoak.Run(window, int.Parse(duration))),
         ["review", var output] => await WindowReview.Run(window => WindowReview.Inspect(window, output)),
         ["evaluate"] => await Evaluation.Run(),
