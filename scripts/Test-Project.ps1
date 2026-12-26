@@ -16,11 +16,13 @@ try {
     }
     # 解决方案的 x64 名称映射到 Any CPU，另用 RID 实际验证 x64 输出目录。
     dotnet test AIGeekTuner.Tests -c Release -a x64 --results-directory $run --logger 'trx;LogFileName=win-x64.trx'
-    foreach ($scenario in 'evaluate','interrupt') {
+    foreach ($scenario in 'evaluate','interrupt','record-and-query') {
         dotnet run --project AIGeekTuner.Lab -c Release --no-build -- $scenario > (Join-Path $run "$scenario.json")
         $output = Get-Content (Join-Path $run "$scenario.json") -Raw | ConvertFrom-Json
         if ($scenario -eq 'evaluate' -and ($output.failed.Count -ne 0 -or $output.samples -lt 30)) { throw '离线评测失败。' }
         if ($scenario -eq 'interrupt' -and $output.recovered -ne 8) { throw '中断恢复不符。' }
+        if ($scenario -eq 'record-and-query' -and ($output.committed -ne 24 -or $output.valid -ne 17 -or
+                $output.deviceGaps -ne 1)) { throw '并发读写或缺口检测失败。' }
     }
     if ($WithService) {
         & ./backend/.venv/Scripts/python.exe -m pytest backend -W error -q
