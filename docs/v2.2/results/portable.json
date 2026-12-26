@@ -1,0 +1,45 @@
+{
+  "build": {
+    "commit": "223d7193c41acc08da59556d667b5e47ec92ad68",
+    "productVersion": "2.2.0+223d7193c41acc08da59556d667b5e47ec92ad68",
+    "name": "AIGeekTuner-2.2.0-win-x64.zip",
+    "bytes": 75972593,
+    "sha256": "b6b534a8c64153f3192b210158eb1f0cbee708440494bf36b200be70319542a2",
+    "files": 492,
+    "bytesUnpacked": 176207626.0,
+    "signed": false
+  },
+  "debugEntries": [
+    "Reproducible"
+  ],
+  "sameExecutableAndAssemblyAsTestStage": true,
+  "archiveEntriesCompared": 492,
+  "cleanUnpack": "Windows x64, path containing Chinese characters and spaces",
+  "systemPathOnly": true,
+  "reopenedReports": 3,
+  "oldPackageTest": {
+    "migrated": [
+      2,
+      4
+    ],
+    "legacyReports": 1,
+    "unchanged": true,
+    "references": 4
+  },
+  "shutdown": {
+    "shutdown": "completed",
+    "frames": 2
+  },
+  "demoIsolation": {
+    "ordinary": [
+      0,
+      0
+    ],
+    "example": [
+      1,
+      1
+    ],
+    "reducedMotion": true
+  },
+  "gitHubCI": "not run"
+}
