@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([ValidateRange(1,6)][int]$Rounds = 3)
+param([ValidateRange(1,6)][int]$Rounds = 3, [switch]$CapturePairs)
 
 # 旧版只在临时目录里还原。保持原绘图代码，对齐单个输入点、测量器和图表大小。
 $ErrorActionPreference = 'Stop'
@@ -41,6 +41,17 @@ try {
             if (!$baselineHash -or $row.fingerprint -ne $baselineHash -or $row.size.ActualWidth -ne 678 -or
                 $row.size.ActualHeight -ne 230 -or $row.count -ne 361) { throw '两次测试的采样或绘图面积不一致。' }
             [pscustomobject]@{ Round=$round; Renderer=$name; P95us=$row.p95Us; CPUThreadBytes=$row.allocated; Rebuilds=$row.curveBuilds }
+        }
+    }
+    if ($CapturePairs) {
+        # 计时采用固定图宽，截图则在相同窗口中各自自然布局。两个版本仍使用同一条曲线。
+        $env:AIGEEKTUNER_LAB_FIXED_PLOT = $null
+        foreach ($name in 'before','after') {
+            $output = Join-Path $results "$name-screens"
+            dotnet (Join-Path $targets[$name] 'AIGeekTuner.Lab/bin/Release/net8.0-windows/AIGeekTuner.Lab.dll') review $output > (Join-Path $results "$name-review.json")
+            foreach ($view in 'timeline-light','timeline-min','report-light') {
+                if (!(Test-Path -LiteralPath (Join-Path $output "$view.png"))) { throw "缺少对比窗口 $name $view" }
+            }
         }
     }
     Write-Host "原始测量保存至 $results"

@@ -42,11 +42,13 @@ dotnet run --project AIGeekTuner.Lab -c Release -- windows 250
 | 1180×760 窗口，678×230 DIP 图表 | 旧 | 新 |
 | --- | ---: | ---: |
 | 361 次移动造成的曲线重建 | 361 | 0 |
-| UI 线程本段托管分配 | 43,690,904 B | 3,056,216 B |
-| 单次处理 P50 / P95 | 478.2 / 546.7 μs | 35.9 / 49.1 μs |
-| 首次进入空时间线 | 104.7 ms | 33.6 ms |
-| 首次生成示例 | 110.9 ms | 168.2 ms |
-| 首次从报告返回 | 38.4 ms | 43.6 ms |
+| UI 线程本段托管分配 | 43,690,368 B | 3,184,016 B |
+| 单次处理 P50 / P95 | 483.2 / 542.5 μs | 36.9 / 51.1 μs |
+| 首次进入空时间线 | 100.1 ms | 34.2 ms |
+| 首次生成示例 | 108.0 ms | 182.5 ms |
+| 首次从报告返回 | 41.5 ms | 44.0 ms |
+
+本表为 48183ed 的复测。命令加 `-CapturePairs` 可以在同一批输入下另存两个版本自然布局的截图。[原始 2.1](screens/before.png) 在第 244 秒的使用率仍为低值。[对齐输入的旧版](screens/before-aligned.png) 与[改后页面](screens/timeline-light.png) 该帧均为 0%。
 
 [原始计时](results/cursor-paired.jsonl) · [绘图与命中代码](../../AIGeekTuner/Controls/HistoryChart.cs)。旧版游标变更触发 AffectsRender。现在曲线、游标和引用高亮分层，移动不查数据库。测量覆盖 FocusAt、绑定、UpdateLayout 和绘制命令，不等同显示帧率。新示例经过真实录制链路，回跳重新校验报告版本，这两项耗时有所增加。
 
@@ -69,7 +71,7 @@ dotnet run --project AIGeekTuner.Lab -c Release -- windows 250
 | 不同键 / 任务数 | 2 / 2 | 1 / 1 |
 | 服务完成数 | 2 | 1 |
 
-原实现第一次报错，实验模拟用户重新提交。[新客户端](../../AIGeekTuner/Services/SessionAnalysis/QueueAnalysisService.cs) 持有同一键和序列化正文，最多一次仅找回重试。[服务端](../../backend/jobs.py) 正常接单一次、复用一次，模拟推理计数为 1。代价是首次响应丢失后多一次本机请求。任务过期或服务重启后找回失败，不能保证跨重启去重。按键取消从不创建任务。默认保留期实测 [901.1 秒](results/idle-expiry.json)，查询、重试和取消均返回 404。
+原实现第一次报错，实验模拟用户重新提交。[新客户端](../../AIGeekTuner/Services/SessionAnalysis/QueueAnalysisService.cs) 持有同一键和序列化正文，最多一次仅找回重试。[服务端](../../backend/jobs.py) 正常接单一次、复用一次，模拟推理计数为 1。代价是首次响应丢失后多一次本机请求。任务过期或服务重启后找回失败，不能保证跨重启去重。按键取消从不创建任务。默认保留期实测 [901.1 秒](results/idle-expiry.json)，引入超时修复后[复测 901.0 秒](results/idle-expiry-current.json)，查询、重试和取消均返回 404。
 
 **取消与超时**　[实测记录](results/queue-cancel.json) 使用 C# 客户端、Uvicorn 和延迟返回的合成推理。未收到编号时按键取消，运行中按编号取消，已完成时保留服务原状态。启用默认时限，客户端分别在 20.54 秒和 90.70 秒读到排队与执行超时，包含轮询延迟。ac38423 修复了适配器吞掉取消后返回成功的情况，终态先固定，执行位待清理完才释放。可用 `./backend/.venv/Scripts/python.exe -m pytest backend/test_server.py -k "timeout or overdue or expired"` 快速验证同类边界，单元测试使用缩短的时限。
 

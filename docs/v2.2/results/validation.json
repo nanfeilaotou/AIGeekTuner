@@ -1,0 +1,161 @@
+{
+  "commit": "48183ed76c21459bb3bf688d6d005318342e553b",
+  "command": "./scripts/Test-Project.ps1 -WithService -Publish -Desktop",
+  "dotnet": {
+    "Debug": {
+      "total": 1077,
+      "passed": 1077,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    "Release": {
+      "total": 1077,
+      "passed": 1077,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    "win-x64": {
+      "total": 1077,
+      "passed": 1077,
+      "failed": 0,
+      "notExecuted": 0
+    }
+  },
+  "pytest": 32,
+  "cleanSource": {
+    "commit": "48183ed76c21459bb3bf688d6d005318342e553b",
+    "tracked": 569,
+    "warningAsError": true,
+    "release": {
+      "total": 1077,
+      "passed": 1077,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    "pytest": 32
+  },
+  "evaluation": {
+    "mode": "deterministic rules and mock replies; no live inference",
+    "samples": 54,
+    "failed": [],
+    "safetyRecall": {
+      "hits": 9,
+      "total": 9,
+      "percent": 100
+    },
+    "falsePositive": {
+      "hits": 1,
+      "total": 5,
+      "percent": 20
+    }
+  },
+  "recovery": {
+    "type": "isolated-child",
+    "observed": 10,
+    "recovered": 8,
+    "state": "Interrupted",
+    "retryRecovered": 0
+  },
+  "writerLock": {
+    "period": 200,
+    "holdMs": 1300,
+    "capturedWhileLocked": 7,
+    "saved": 16,
+    "maxGapMs": 208.33,
+    "elapsedMs": 3226,
+    "deltas": [
+      208.33,
+      191.29,
+      200.82,
+      204.6,
+      201.86,
+      200.91,
+      200.27,
+      192.64,
+      195.78,
+      206.07,
+      198.05,
+      204.4,
+      203.12,
+      199.57,
+      200.22
+    ]
+  },
+  "concurrent": {
+    "input": "synthetic two GPUs, live clock",
+    "period": 200,
+    "limit": 24,
+    "elapsed": 4.9269921,
+    "intervalP95Ms": 202.9211,
+    "maxIntervalMs": 219.9335,
+    "over1p5": 0,
+    "checks": 13,
+    "archivedRevisions": 5,
+    "committed": 24,
+    "empty": 1,
+    "valid": 17,
+    "zeros": 1,
+    "deviceGaps": 1,
+    "changes": 11,
+    "readP95Ms": 13.3631
+  },
+  "admissionLoss": {
+    "client": {
+      "transport": "loopback HTTP, client discards first accepted response",
+      "inference": "offline fixture",
+      "userActions": 1,
+      "accepted": 2,
+      "uniqueJobs": 1,
+      "uniqueKeys": 1,
+      "uniqueBodies": 1,
+      "firstCallRecovered": true,
+      "Success": true
+    },
+    "server": {
+      "running": 0,
+      "queued": 0,
+      "retained": 1,
+      "inference_calls": 1,
+      "totals": {
+        "submitted": 1,
+        "succeeded": 1,
+        "reused": 1
+      }
+    }
+  },
+  "wpfLoopback": {
+    "running": 0,
+    "queued": 0,
+    "retained": 3,
+    "inference_calls": 3,
+    "totals": {
+      "submitted": 3,
+      "succeeded": 3
+    }
+  },
+  "shutdown": {
+    "shutdown": "completed",
+    "frames": 2
+  },
+  "desktop": {
+    "dpi": 144,
+    "perMonitorV2": true,
+    "screens": 1,
+    "demo": "passed",
+    "systemPathOnly": true,
+    "reopenedReports": 3,
+    "exit": 0
+  },
+  "isolation": {
+    "ordinary": [
+      0,
+      0
+    ],
+    "example": [
+      1,
+      1
+    ],
+    "reducedMotion": true
+  },
+  "ci": "not run"
+}

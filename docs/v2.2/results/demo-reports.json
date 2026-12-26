@@ -2,6 +2,14 @@
   "type": "synthetic",
   "metric": "gpu.core.utilization",
   "event_offset_s": 213.0,
+  "gpu_gap": {
+    "first_s": 210.0,
+    "last_s": 215.0,
+    "resumed_s": 216.0,
+    "frames": 6,
+    "cpu_frames": 6,
+    "memory_frames": 6
+  },
   "full": {
     "frames": 361,
     "valid": 355,
@@ -71,7 +79,7 @@
   ],
   "reports": [
     {
-      "version": 4,
+      "version": 3,
       "scope": "selected",
       "metric": "gpu.core.utilization",
       "frames": 61,
@@ -99,7 +107,7 @@
       }
     },
     {
-      "version": 3,
+      "version": 2,
       "scope": "selected",
       "metric": "gpu.core.utilization",
       "frames": 61,
@@ -127,7 +135,7 @@
       }
     },
     {
-      "version": 2,
+      "version": 1,
       "scope": "whole",
       "metric": "gpu.core.utilization",
       "frames": 361,
