@@ -360,7 +360,7 @@
                         </DockPanel>
                         <UniformGrid Columns="3">
                             <Button Content="显示驱动恢复" Click="SwitchSample" Tag="Main" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5"/>
-                            <Button Content="有事件无缺测" Click="SwitchSample" Tag="Full" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5" Margin="6,0"/>
+                            <Button x:Name="ExampleFull" Content="有事件无缺测" Click="SwitchSample" Tag="Full" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5" Margin="6,0"/>
                             <Button Content="有缺测无事件" Click="SwitchSample" Tag="Sensor" Style="{StaticResource SecondaryButtonStyle}" Padding="7,5"/>
                         </UniformGrid>
                         <Border Height="1" Background="{DynamicResource PanelBorderBrush}" Margin="0,15"/>

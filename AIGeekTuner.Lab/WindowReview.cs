@@ -415,7 +415,7 @@ internal static class WindowReview
         }
     }
 
-    private static async Task Until(Func<bool> predicate)
+    internal static async Task Until(Func<bool> predicate)
     {
         var watch = Stopwatch.StartNew();
         while (!predicate())

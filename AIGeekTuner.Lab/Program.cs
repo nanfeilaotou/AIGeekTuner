@@ -30,6 +30,7 @@ try
             => await ModelExperiment.Run(scratch.FullName, size == "all"),
         ["desktop-soak", var duration] => await WindowReview.Run(window => DesktopSoak.Run(window, int.Parse(duration))),
         ["review", var output] => await WindowReview.Run(window => WindowReview.Inspect(window, output)),
+        ["clip", var output] => await WindowReview.Run(window => WindowClip.Record(window, output)),
         ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
         _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | review <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
