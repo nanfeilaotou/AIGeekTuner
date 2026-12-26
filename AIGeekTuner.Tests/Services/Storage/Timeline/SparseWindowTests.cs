@@ -11,6 +11,52 @@ namespace AIGeekTuner.Tests.Services.Storage.Timeline;
 public sealed class SparseWindowTests
 {
     [Fact]
+    public void ConstantSensorAtRoundingBoundary_CannotProjectAMeanBelowItsMinimum()
+    {
+        using var root = new TempDirectory();
+        var db = new SessionDatabase(root.FullPath);
+        var session = Example("steady", 361);
+        var input = session.Samples[0].Readings[0];
+        const double level = 44.455;
+        var frames = session.Samples.Select(f => f with
+        {
+            Readings = [input with { Value = level, CapturedAtUtc = f.CapturedAtUtc }]
+        }).ToArray();
+        db.Write(Finish(session with { Samples = frames, Events = [] }));
+        var start = Start.ToUniversalTime();
+        var signal = db.ListMetrics(session.Id).Single();
+        var range = new AnalysisRange(session.Id, signal, start, start.AddSeconds(361).AddTicks(1), start);
+        var facts = db.ReadSelection(range).Evidence();
+        var stat = Assert.Single(facts.Telemetry.Statistics);
+        Assert.InRange(stat.Avg, stat.Min, stat.Max);
+        Assert.Equal(level, facts.Telemetry.Metadata.Selection!.Parts!.After.Average);
+        Assert.Equal(level, db.Range(session.Id, signal, range.FromUtc, range.UntilUtc).Average);
+    }
+
+    [Fact]
+    public async Task DifferentUnitsAcrossFrames_KeepDistinctCitationsInTheWholeReport()
+    {
+        using var root = new TempDirectory();
+        var db = new SessionDatabase(root.FullPath);
+        var session = Example("mixed", 5);
+        var frames = session.Samples.Select((f, i) => f with
+        {
+            Readings = f.Readings.Take(1).Select(r => i < 3 ? r : r with { Unit = TelemetryUnit.None }).ToArray()
+        }).ToArray();
+        db.Write(Finish(session with { Samples = frames }));
+        var facts = db.OpenReport(new(session.Id)).Facts;
+        var context = facts.Evidence();
+        var ids = context.Telemetry.Statistics.Select(s => s.EvidenceId).ToArray();
+        Assert.Equal(2, ids.Distinct().Count());
+        var projection = EvidenceProjection.From(context);
+        Assert.All(ids, id => Assert.Contains(id, projection.Aliases.Values));
+        var report = db.AppendReport(await SelectionTests.Analyze(facts), null);
+        var saved = db.OpenReport(new(session.Id, Revision: report.Revision)).Saved;
+        Assert.NotNull(saved);
+        Assert.All(ids, id => Assert.Contains(saved.Analysis.Result.Findings, f => f.EvidenceIds.Contains(id)));
+    }
+
+    [Fact]
     public void EverySubrange_AgreesWithInputFrames_WithoutReadingTheSummaryOrInterpolating()
     {
         using var root = new TempDirectory();

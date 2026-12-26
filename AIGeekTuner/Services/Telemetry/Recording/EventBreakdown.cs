@@ -20,7 +20,7 @@ public sealed record EventBreakdown(WindowStatistics Before, WindowStatistics At
             var observed = values[i];
             if (observed.Count == 0) return new(counts[i], 0, null, null, null);
             observed.Sort();
-            return new(counts[i], observed.Count, observed.Average(), observed[^1],
+            return new(counts[i], observed.Count, TelemetrySessionAnalyzer.AverageSorted(observed), observed[^1],
                 TelemetrySessionAnalyzer.PercentileNearestRank(observed, .95));
         }
         return new(Group(0), Group(1), Group(2));

@@ -503,7 +503,9 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         };
         if (all.Any(n => n != m && n.Kind == m.Kind && n.Metric == m.Metric))
             device += " · " + m.DeviceKey;
-        return device + "  " + SessionsViewModel.MetricLabel(m.Metric);
+        var unit = all.Any(n => n.Kind == m.Kind && n.DeviceKey == m.DeviceKey && n.Metric == m.Metric && n.Unit != m.Unit)
+            ? $" ({m.Unit})" : "";
+        return device + "  " + SessionsViewModel.MetricLabel(m.Metric) + unit;
     }
 
     private void RaiseSelection()

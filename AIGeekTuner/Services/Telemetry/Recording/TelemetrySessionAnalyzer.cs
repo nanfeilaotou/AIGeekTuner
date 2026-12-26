@@ -125,7 +125,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         {
             var values = items.Points.Select(point => point.Value).ToArray();
             Array.Sort(values);
-            var average = values.Length > 0 ? values.Average() : 0;
+            var average = values.Length > 0 ? AverageSorted(values) : 0;
 
             return new MetricSeriesStatistic(
                 items.Device.DeviceKey,
@@ -147,6 +147,10 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         /// <summary>Coverage = 出现该指标的采样数 / 会话总采样数（§17）。</summary>
         public static double CoveragePercent(int presentSamples, int totalSamples) =>
             totalSamples <= 0 ? 0 : Math.Min(100d, presentSamples * 100d / totalSamples);
+
+        // 输入为非空、有序的原始值。重复相加会让恒定的 44.455 舍入后比其最小值还小。
+        internal static double AverageSorted(IReadOnlyList<double> values) => values[0] == values[^1]
+            ? values[0] : Math.Clamp(values.Average(), values[0], values[^1]);
 
         public static double PercentileNearestRank(IReadOnlyList<double> orderedAscending, double percentile)
         {
@@ -399,6 +403,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         {
             // 事件窗口体积较大且面向 UI/后续深挖；AI 压缩上下文只含 TopEvents 本身。
             var summary = session.Summary ?? Analyze(session);
+            // 旧数据可能在录制过程中改变了单位。只对冲突的编号增加单位，保留其余历史引用。
+            var ambiguous = summary.Statistics.GroupBy(s => (s.DeviceKey, s.MetricKey))
+                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
             return new TelemetryAnalysisContext(
                 new AnalysisMetadata(
                     session.Id,
@@ -411,7 +418,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     source.Status.ToString(),
                     source.RawReadingCount)).ToArray(),
                 summary.Statistics.Select(statistic => new AnalysisStatistic(
-                    $"stat:{statistic.DeviceKey}:{statistic.MetricKey}",
+                    ambiguous.Contains((statistic.DeviceKey, statistic.MetricKey))
+                        ? $"stat:{statistic.DeviceKey}:{statistic.Unit}:{statistic.MetricKey}"
+                        : $"stat:{statistic.DeviceKey}:{statistic.MetricKey}",
                     statistic.DeviceKey,
                     statistic.MetricKey,
                     statistic.Unit,

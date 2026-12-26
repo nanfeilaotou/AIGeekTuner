@@ -28,7 +28,7 @@ internal sealed record MetricHistory(
         var sources = valid.Select(r => r.Source!.Value).Distinct().ToArray();
         return new(series, from, until, rows.Count, values.Length,
             values.Length == 0 ? null : values[0],
-            values.Length == 0 ? null : values.Average(),
+            values.Length == 0 ? null : TelemetrySessionAnalyzer.AverageSorted(values),
             values.Length == 0 ? null : TelemetrySessionAnalyzer.PercentileNearestRank(values, 0.95),
             values.Length == 0 ? null : valid.MaxBy(r => r.Value),
             sources, Reduce(rows, limit), rows);
