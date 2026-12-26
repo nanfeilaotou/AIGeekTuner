@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([switch]$CheckSql, [string]$Executable = (Join-Path $PSScriptRoot '../AIGeekTuner/bin/Release/net8.0-windows/AIGeekTuner.exe'))
+param([switch]$CheckSql, [string]$Executable = (Join-Path $PSScriptRoot '../AIGeekTuner/bin/Release/net8.0-windows/AIGeekTuner.exe'),
+      [string]$FromVersion21)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
@@ -45,9 +46,9 @@ function Invoke-DesktopButton([string]$Name) {
     Start-Sleep -Milliseconds 250
 }
 
-function Open-DemoWindow {
-    $script:app = Start-Process -FilePath $target.FullName -WorkingDirectory $target.DirectoryName -ArgumentList '--demo' `
-        -Environment @{ AIGEEKTUNER_DATA_DIR = $temp.FullName; AIGEEKTUNER_SERVICE_TOKEN = $null; AIGEEKTUNER_SERVICE_PORT = $null } -PassThru
+function Open-DemoWindow([IO.FileInfo]$Program = $target, [string]$DataPath = $temp.FullName) {
+    $script:app = Start-Process -FilePath $Program.FullName -WorkingDirectory $Program.DirectoryName -ArgumentList '--demo' `
+        -Environment @{ AIGEEKTUNER_DATA_DIR = $DataPath; AIGEEKTUNER_SERVICE_TOKEN = $null; AIGEEKTUNER_SERVICE_PORT = $null } -PassThru
     $handle = Wait-DesktopCondition {
         $app.Refresh()
         if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $app.MainWindowHandle }
@@ -59,6 +60,50 @@ function Open-DemoWindow {
 }
 
 try {
+    if ($FromVersion21) {
+        $interpreter = Join-Path $PSScriptRoot '../backend/.venv/Scripts/python.exe'
+        $old = Get-Item -LiteralPath $FromVersion21
+        if ($old.Name -ne 'AIGeekTuner.exe' -or $old.VersionInfo.FileVersion -ne '2.1.0.0') {
+            throw '升级测试需要 2.1 的 AIGeekTuner.exe。'
+        }
+        $source = Join-Path $temp.FullName 'original'
+        Open-DemoWindow $old $source
+        Invoke-DesktopButton '定位事件'
+        Invoke-DesktopButton '诊断与报告   →'
+        Invoke-DesktopButton '回放离线分析'
+        $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '2.1 整段回放'
+        Invoke-DesktopButton '关闭'
+        if (-not $app.WaitForExit(15000) -or $app.ExitCode) { throw '2.1 退出失败。' }
+        $app.Dispose()
+        $app = $null
+        $migration = @"
+from contextlib import closing
+from pathlib import Path
+import json, sqlite3, sys
+root = Path(sys.argv[1])
+relative = Path("AI-GeekTuner-Demo/Timeline/timeline.sqlite")
+target = root / relative
+with closing(sqlite3.connect((root / "original" / relative).as_uri()+"?mode=ro", uri=True)) as src:
+    assert src.execute("pragma user_version").fetchone()[0] == 2
+    assert src.execute("select id, origin from sessions").fetchall() == [("demo-display-4101-v1", "demo")]
+    before = src.execute("select envelope from diagnoses").fetchone()[0]
+    if sys.argv[2] == "copy":
+        assert not target.exists()
+        target.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(target)) as dst:
+            src.backup(dst)
+    else:
+        with closing(sqlite3.connect(target.as_uri()+"?mode=ro",uri=True)) as dst:
+            assert dst.execute("pragma user_version").fetchone()[0] == 4
+            query = "select range_json, envelope from diagnoses join sessions using(sid) where id='demo-display-4101-v1'"
+            assert dst.execute(query).fetchall() == [(None, before)]
+            assert not dst.execute("pragma foreign_key_check").fetchall()
+            assert dst.execute("select count(*) from citations join sessions using(sid) where id='demo-display-4101-v1'").fetchone()[0] == 4
+            print(json.dumps(dict(migrated=[2,4], legacyReports=1, unchanged=True, references=4)))
+"@
+        & $interpreter -X utf8 -c $migration $temp.FullName copy
+        if ($LASTEXITCODE) { throw '创建旧演示库副本失败。' }
+    }
     Open-DemoWindow
     $dpi = [WindowProbe]::GetDpiForWindow($handle)
     $screens = [WindowProbe]::GetSystemMetrics(80)
@@ -112,6 +157,26 @@ try {
         } finally { $env:AIGEEKTUNER_DATA_DIR = $prior }
     }
     Invoke-DesktopButton '切换到浅色主题'
+    if ($FromVersion21) {
+        Invoke-DesktopButton '在曲线核对'
+        Invoke-DesktopButton '录制库'
+        $entry = Wait-DesktopCondition { Find-DesktopElement '示例 · 驱动恢复 · 旧版示例' } '2.1 旧版录制'
+        $pattern = $null
+        while ($entry -and $entry.Current.ProcessId -eq $app.Id -and $entry -ne $window) {
+            if ($entry.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { break }
+            $entry = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($entry)
+        }
+        if ($null -eq $pattern) { throw '找不到旧版记录的选择控件。' }
+        $pattern.Select()
+        Invoke-DesktopButton '返回曲线   Esc'
+        Invoke-DesktopButton '查看整段报告'
+        $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '复核 2.1 的原始分析'
+        Invoke-DesktopButton "Display 4101 · $time"
+        $null = Wait-DesktopCondition { Find-DesktopElement '55 / 61' } '2.1 引用回跳'
+        & $interpreter -X utf8 -c $migration $temp.FullName check
+        if ($LASTEXITCODE) { throw '库版本或旧报告内容不正确。' }
+        Invoke-DesktopButton '返回报告'
+    }
     $db = Join-Path $temp.FullName 'AI-GeekTuner-Demo/Timeline/timeline.sqlite'
     if (-not (Test-Path -LiteralPath $db)) { throw '未使用预期的隔离演示目录。' }
     if ($CheckSql) {
