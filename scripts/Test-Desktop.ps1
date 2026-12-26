@@ -47,8 +47,17 @@ function Invoke-DesktopButton([string]$Name) {
 }
 
 function Open-DemoWindow([IO.FileInfo]$Program = $target, [string]$DataPath = $temp.FullName) {
-    $script:app = Start-Process -FilePath $Program.FullName -WorkingDirectory $Program.DirectoryName -ArgumentList '--demo' `
-        -Environment @{ AIGEEKTUNER_DATA_DIR = $DataPath; AIGEEKTUNER_SERVICE_TOKEN = $null; AIGEEKTUNER_SERVICE_PORT = $null } -PassThru
+    # 只改测试子进程的搜索路径。桌面程序不能依赖 venv、Python 或配套模型服务。
+    $start = [Diagnostics.ProcessStartInfo]::new($Program.FullName)
+    $start.WorkingDirectory = $Program.DirectoryName
+    $start.UseShellExecute = $false
+    $start.ArgumentList.Add('--demo')
+    $start.Environment['AIGEEKTUNER_DATA_DIR'] = $DataPath
+    $start.Environment['PATH'] = [Environment]::SystemDirectory + ';' + $env:SystemRoot
+    foreach ($name in 'AIGEEKTUNER_SERVICE_TOKEN', 'AIGEEKTUNER_SERVICE_PORT', 'VIRTUAL_ENV', 'PYTHONHOME', 'PYTHONPATH') {
+        $null = $start.Environment.Remove($name)
+    }
+    $script:app = [Diagnostics.Process]::Start($start)
     $handle = Wait-DesktopCondition {
         $app.Refresh()
         if ($app.MainWindowHandle -ne [IntPtr]::Zero) { $app.MainWindowHandle }
@@ -137,6 +146,12 @@ with closing(sqlite3.connect((root / "original" / relative).as_uri()+"?mode=ro",
     Invoke-DesktopButton '在曲线核对'
     Invoke-DesktopButton '查看整段报告'
     $null = Wait-DesktopCondition { Find-DesktopElement '显卡读数不完整' } '重启还原整段'
+    Invoke-DesktopButton '在曲线核对'
+    Invoke-DesktopButton '恢复全程'
+    Invoke-DesktopButton '查看零值'
+    Invoke-DesktopButton '前后 30 秒'
+    Invoke-DesktopButton '分析当前选区'
+    $null = Wait-DesktopCondition { Find-DesktopElement '59 / 61 帧有效' } '重启还原零值选区'
     if ($CheckSql) {
         $interpreter = Join-Path $PSScriptRoot '../backend/.venv/Scripts/python.exe'
         $prior = $env:AIGEEKTUNER_DATA_DIR
@@ -180,12 +195,10 @@ with closing(sqlite3.connect((root / "original" / relative).as_uri()+"?mode=ro",
     }
     $db = Join-Path $temp.FullName 'AI-GeekTuner-Demo/Timeline/timeline.sqlite'
     if (-not (Test-Path -LiteralPath $db)) { throw '未使用预期的隔离演示目录。' }
-    if ($CheckSql) {
-        Invoke-DesktopButton '新建录制'
-        Invoke-DesktopButton '开始录制'
-        $null = Wait-DesktopCondition { Find-DesktopElement '正在录制' } '录制进行中'
-        Start-Sleep -Seconds 3
-    }
+    Invoke-DesktopButton '新建录制'
+    Invoke-DesktopButton '开始录制'
+    $null = Wait-DesktopCondition { Find-DesktopElement '正在录制' } '录制进行中'
+    Start-Sleep -Seconds 3
     Invoke-DesktopButton '关闭'
     if (-not $app.WaitForExit(15000) -or $app.ExitCode -ne 0) { throw '关闭失败。' }
     if ($CheckSql) {
@@ -202,7 +215,8 @@ with sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+"?mode=ro", uri=True) as
         & $interpreter -X utf8 -c $verify $db
         if ($LASTEXITCODE) { throw '关闭窗口时录制未完整持久化。' }
     }
-    [pscustomobject]@{ dpi = $dpi; perMonitorV2 = $perMonitor; screens = $screens; demo = 'passed'; exit = $app.ExitCode } | ConvertTo-Json
+    [pscustomobject]@{ dpi = $dpi; perMonitorV2 = $perMonitor; screens = $screens; demo = 'passed'
+        systemPathOnly = $true; reopenedReports = 3; exit = $app.ExitCode } | ConvertTo-Json
 } finally {
     if ($null -ne $app -and -not $app.HasExited) {
         $null = $app.CloseMainWindow()

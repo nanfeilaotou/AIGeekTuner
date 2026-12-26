@@ -29,11 +29,13 @@ try
         ["deepseek-sample", "--allow-paid", var size] when size is "pair" or "all"
             => await ModelExperiment.Run(scratch.FullName, size == "all"),
         ["desktop-soak", var duration] => await WindowReview.Run(window => DesktopSoak.Run(window, int.Parse(duration))),
+        ["interact", var pairs, var seconds] => await WindowReview.Run(window =>
+            InteractionSoak.Run(window, int.Parse(pairs), int.Parse(seconds))),
         ["review", var output] => await WindowReview.Run(window => WindowReview.Inspect(window, output)),
         ["clip", var output] => await WindowReview.Run(window => WindowClip.Record(window, output)),
         ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
-        _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | review <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
+        _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | review <dir> | clip <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | interact <pairs> <seconds> | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
     };
     Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 }
