@@ -103,7 +103,18 @@ public sealed class ReportMigrationTests : IDisposable
         var revisions = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() =>
         {
             var report = Report();
-            return database.AppendReport(report with { Result = report.Result with { Summary = $"结果{i}" } }, ranges[i % 2]);
+            var selection = ranges[i % 2];
+            var facts = database.ReadSelection(selection);
+            var reference = facts.Evidence().Telemetry.Statistics.Single().EvidenceId;
+            return database.AppendReport(report with
+            {
+                ContextJson = JsonSerializer.Serialize(facts.Evidence()),
+                Result = report.Result with
+                {
+                    Summary = $"结果{i}",
+                    Findings = [report.Result.Findings.Single() with { EvidenceIds = [reference] }]
+                }
+            }, selection);
         })));
         var reopen = new SessionDatabase(_source.FullPath);
         Assert.Equal(9, reopen.Reports("demo").Count);

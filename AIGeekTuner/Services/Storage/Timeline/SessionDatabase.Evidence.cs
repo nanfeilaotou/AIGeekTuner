@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using AIGeekTuner.Models.Incidents;
-using AIGeekTuner.Services.Telemetry.Recording;
+using AIGeekTuner.Services.SessionAnalysis;
 using Microsoft.Data.Sqlite;
 
 namespace AIGeekTuner.Services.Storage.Timeline;
@@ -53,6 +53,12 @@ internal sealed partial class SessionDatabase
         RequireId(id);
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: true);
+        return ReadIncidents(db, tx, id);
+    }
+
+    private static SessionIncidentEnvelope? ReadIncidents(SqliteConnection db, SqliteTransaction tx, string id,
+        AnalysisRange? selection = null)
+    {
         using var query = Command(db, tx, """
             SELECT header FROM incident_queries JOIN sessions USING(sid) WHERE id=$id
             """, ("$id", id));
@@ -60,13 +66,33 @@ internal sealed partial class SessionDatabase
         var header = Parse<SessionIncidentEnvelope>(json);
         if (header.SessionId != id) return null;
         using var command = Command(db, tx, """
-            SELECT payload FROM incidents JOIN sessions USING(sid) WHERE id=$id ORDER BY ordinal
-            """, ("$id", id));
+            SELECT payload FROM incidents JOIN sessions USING(sid) WHERE id=$id
+              AND occurred_utc >= $start AND occurred_utc < $end ORDER BY ordinal
+            """, ("$id", id), ("$start", selection?.FromUtc.UtcTicks ?? 0),
+            ("$end", selection?.UntilUtc.UtcTicks ?? long.MaxValue));
         using var reader = command.ExecuteReader();
         var rows = new List<WindowsIncident>();
         while (reader.Read()) rows.Add(Parse<WindowsIncident>(reader.GetString(0)));
         var result = header with { Incidents = rows };
-        return ArchiveValidation.Incidents(result) ? result : null;
+        if (!ArchiveValidation.Incidents(result)) return null;
+        if (selection == null) return result;
+        if (rows.Any(i => !selection.Contains(i.OccurredAtUtc)))
+            throw new InvalidDataException("系统事件时间与索引不符。");
+        // 同一查询的权限与截断状态要保留。数量、原生记录编号和详情不能泄露选区外上下文。
+        bool partial = result.MayBeTruncated || result.Channels.Any(c => c.MayBeTruncated)
+            || result.WindowStartUtc > selection.FromUtc || result.WindowEndUtc < selection.UntilUtc.AddTicks(-1);
+        return result with
+        {
+            WindowStartUtc = selection.FromUtc, WindowEndUtc = selection.UntilUtc.AddTicks(-1),
+            PreBuffer = TimeSpan.Zero, PostBuffer = TimeSpan.Zero,
+            QueryStatus = partial && result.QueryStatus == IncidentQueryStatus.Success
+                ? IncidentQueryStatus.Partial : result.QueryStatus,
+            Channels = result.Channels.Select(c => c with
+            {
+                StatusMessage = null, IncidentCount = rows.Count(i => i.Channel == c.Channel)
+            }).ToArray(),
+            Incidents = rows.Select(i => i with { Details = null, RecordId = null }).ToArray()
+        };
     }
 
     public bool HasAnalysis(string id)

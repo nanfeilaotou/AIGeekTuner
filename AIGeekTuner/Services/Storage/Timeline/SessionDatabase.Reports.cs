@@ -80,17 +80,9 @@ internal sealed partial class SessionDatabase
         using var db = Open();
         using var tx = db.BeginTransaction();
         var sid = FindFinished(db, tx, envelope.SessionId);
-        if (range != null)
-        {
-            using var check = Command(db, tx, """
-                SELECT 1 FROM sessions JOIN signals USING(sid)
-                WHERE sid=$sid AND started_utc <= $start AND ended_utc >= $last
-                AND kind=$kind AND device_key=$device AND metric=$metric AND unit=$unit LIMIT 1
-                """, ("$sid", sid), ("$start", range.FromUtc.UtcTicks), ("$last", range.UntilUtc.UtcTicks - 1),
-                ("$kind", (int)range.Series.Kind), ("$device", range.Series.DeviceKey),
-                ("$metric", range.Series.Metric), ("$unit", (int)range.Series.Unit));
-            if (check.ExecuteScalar() == null) throw new InvalidDataException("范围或设备不属于该录制。");
-        }
+        // 和保存共享同一事务，拒绝被替换的录制、变化的事件和来自别处的快照。
+        if (range != null && !ReadSelection(db, tx, sid, range, cancellation).Matches(envelope))
+            throw new InvalidDataException("报告引用或证据快照与原选区不一致。");
         using var command = Command(db, tx, """
             INSERT INTO diagnoses(sid, analyzed_utc, range_json, snapshot, envelope)
             VALUES ($sid, $at, $range, $snapshot, $body) RETURNING report_id

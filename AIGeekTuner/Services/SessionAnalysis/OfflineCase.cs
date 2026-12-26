@@ -109,9 +109,30 @@ internal static class OfflineCase
         }
     }
 
-    public static ISessionAnalysisService Replay() =>
-        new OllamaSessionAnalysisService(new Fixture(), new SessionAnalysisPromptBuilder(),
-            modelNameProvider: () => "离线响应回放");
+    public static ISessionAnalysisService Replay() => new VerifiedReplay();
+
+    private sealed class VerifiedReplay : ISessionAnalysisService
+    {
+        public Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken token)
+        {
+            // 固定文本只适用于主案例整段。其他选区和反例改为对实际快照做确定性统计。
+            var t = context.Telemetry;
+            var gap = t.Events.FirstOrDefault();
+            var reference = context.Metadata.SessionId is Id or Legacy
+                && t.Metadata is { Selection: null, SampleCount: 361 } && t.Metadata.StartedAtUtc == Start
+                && gap is { Type: "SampleGap", EvidenceId: "event:0001" } && gap.TimestampUtc == Start.AddSeconds(210)
+                && (context.Metadata.SessionId == Legacy || gap.Gap is { MissingFrames: 6, Signals.Count: 2 })
+                && t.Statistics.Count(s => s.DeviceKey == "gpu:0" && s.Samples == 355
+                    && s.MetricKey is "gpu.core.utilization" or "gpu.core.temperature") == 2
+                && context.WindowsIncidents?.Incidents is [{ EventId: 4101, EvidenceId: "incident:0001" } item]
+                && item.OccurredAtUtc == Start.AddSeconds(213) && item.Category == IncidentCategory.DisplayDriver;
+            ISessionAnalysisService service = reference
+                ? new OllamaSessionAnalysisService(new Fixture(), new SessionAnalysisPromptBuilder(),
+                    modelNameProvider: () => "离线响应回放")
+                : new ObservationReport();
+            return service.AnalyzeAsync(context, token);
+        }
+    }
 
     private sealed class Fixture : IOllamaChatClient
     {

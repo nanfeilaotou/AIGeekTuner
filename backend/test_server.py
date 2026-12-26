@@ -184,3 +184,18 @@ def test_gap_contract_preserves_cutoffs_and_rejects_invented_recovery(client):
         response = client.post(URI, headers=AUTH, json={**valid, "changes": [{**event, "gap": gap | patch}]})
         assert response.status_code == 422
         assert "private-text" not in response.text
+
+
+def test_selected_signal_excludes_foreign_values_and_events(client):
+    signal = dict(device="d1", metric="gpu.core.temperature", unit="Celsius", sources=["HwInfo"],
+                  last_ms=60000, anchor_ms=30000, cut_start=False, cut_end=False)
+    payload = dict(SAMPLE, frames=61, selection=signal, changes=[], incidents=[],
+                   statistics=[dict(SAMPLE["statistics"][0], samples=61, coverage=100)])
+    path = URI + "/" + client.post(URI, json=payload, headers=AUTH).json()["id"]
+    assert finish(client, path)["state"] == "succeeded"
+    analysis = client.get(path + "/result", headers=AUTH).json()["result"]
+    assert "4101" not in json.dumps(analysis)
+    assert analysis["findings"][0]["evidenceIds"] == ["s1"]
+    for patch in (dict(selection=dict(signal, device="d2")), dict(incidents=SAMPLE["incidents"]),
+                  dict(changes=SAMPLE["changes"]), dict(selection=dict(signal, anchor_ms=60001))):
+        assert client.post(URI, json=payload | patch, headers=AUTH).status_code == 422

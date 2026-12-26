@@ -41,6 +41,17 @@ class Statistic(Contract):
 Source = Literal["HwInfo", "Aida64", "LibreHardwareMonitor"]
 
 
+class SelectedSignal(Contract):
+    device: Annotated[str, Field(pattern=r"^d[1-9][0-9]{0,2}$")]
+    metric: Metric
+    unit: Literal["Celsius", "Percent", "Watt", "Megahertz", "Volt", "Byte", "None"]
+    sources: list[Source] = Field(max_length=3)
+    last_ms: int = Field(ge=0)
+    anchor_ms: int | None = Field(ge=0)
+    cut_start: bool
+    cut_end: bool
+
+
 class MissingSignal(Contract):
     metric: Metric
     unit: Literal["Celsius", "Percent", "Watt", "Megahertz", "Volt", "Byte", "None"]
@@ -84,6 +95,7 @@ class Snapshot(Contract):
     demo: bool
     frames: int = Field(ge=0, le=21600)
     interval_ms: int = Field(ge=200, le=5000)
+    selection: SelectedSignal | None = None
     query_status: Literal["Success", "Partial", "Unavailable", "PermissionDenied", "Error", "NotCaptured"]
     statistics: list[Statistic] = Field(max_length=128)
     changes: list[Change] = Field(max_length=20)
@@ -100,12 +112,25 @@ class Snapshot(Contract):
                 raise ValueError("invalid evidence ordering")
         if any(s.samples > self.frames for s in self.statistics):
             raise ValueError("more observations than frames")
+        focus = self.selection
+        if focus:
+            if (len(self.statistics) > 1 or self.frames == 0
+                    or focus.anchor_ms is not None and focus.anchor_ms > focus.last_ms
+                    or any((s.device, s.metric, s.unit) != (focus.device, focus.metric, focus.unit)
+                           for s in self.statistics)
+                    or any(not 0 <= e.offset_ms <= focus.last_ms for e in [*self.changes, *self.incidents])):
+                raise ValueError("inconsistent selection")
         for e in self.changes:
             g = e.gap
             if g and (e.kind != "SampleGap" or g.frames > self.frames or g.last_ms < e.offset_ms
                       or g.resumed_ms is not None and (g.resumed_ms < g.last_ms or g.cut_right)
                       or g.level != "Capture" and (not g.signals or not e.device)):
                 raise ValueError("inconsistent gap")
+            if focus and (e.device not in (None, focus.device) or e.metric not in (None, focus.metric)
+                          or g and (g.last_ms > focus.last_ms
+                                    or g.resumed_ms is not None and g.resumed_ms > focus.last_ms
+                                    or any((s.metric, s.unit) != (focus.metric, focus.unit) for s in g.signals))):
+                raise ValueError("change outside selection")
         return self
 
 

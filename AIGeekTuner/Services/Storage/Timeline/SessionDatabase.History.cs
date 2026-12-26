@@ -21,8 +21,7 @@ internal sealed partial class SessionDatabase
         return metrics;
     }
 
-    internal const string RangeSql = """
-        SELECT f.seq, f.at_utc, p.value, g.provider
+    private const string RangeJoins = """
         FROM samples f
         LEFT JOIN metric_samples p ON f.sid=p.sid AND f.seq=p.seq AND p.signal_id IN (
             SELECT signal_id FROM signals
@@ -31,6 +30,8 @@ internal sealed partial class SessionDatabase
         WHERE f.sid=$sid AND f.at_utc >= $from AND f.at_utc < $until
         ORDER BY f.at_utc,f.seq
         """;
+
+    internal const string RangeSql = "SELECT f.seq, f.at_utc, p.value, g.provider " + RangeJoins;
 
     public MetricHistory Range(string id, MetricSeries series, DateTimeOffset from, DateTimeOffset until,
         int limit = 480, CancellationToken cancellation = default)

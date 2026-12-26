@@ -45,6 +45,7 @@ namespace AIGeekTuner.Services.SessionAnalysis
             builder.AppendLine("16. ApplicationCrash / ApplicationHang 只说明应用发生了崩溃或无响应；WindowsErrorReporting 是辅助证据，不因数量多而提升结论强度。");
             builder.AppendLine("17. Windows incidents 查询状态为 Partial / PermissionDenied / Unavailable 时，必须在 uncertainties 中说明事件证据覆盖受限。");
             builder.AppendLine("18. 引用 Windows 事件必须使用其 incident:XXXX 证据 ID；上下文未提供 Windows incidents 时，绝不得编造任何 Windows 事件。");
+            builder.AppendLine("19. 选区只包含一个设备的一项指标。缺测不是零，帧间停顿不补点，来源未出现或范围外的情况均为未知。");
             return builder.ToString();
         }
 
@@ -63,6 +64,14 @@ namespace AIGeekTuner.Services.SessionAnalysis
             builder.AppendLine();
             builder.AppendLine("[METADATA]");
             builder.AppendLine($"sessionId={context.Metadata.SessionId} duration={context.Metadata.Duration} samples={context.Metadata.SampleCount} intervalMs={context.Metadata.IntervalMs}");
+            if (context.Metadata.Selection is { } selected)
+            {
+                builder.AppendLine($"单指标选区 UTC [{context.Metadata.StartedAtUtc:O}, {selected.UntilUtc:O}) " +
+                    $"device={selected.DeviceKey} metric={selected.MetricKey} unit={selected.Unit} " +
+                    $"读数来源={string.Join("/", selected.Sources)} 截断={selected.CutStart}/{selected.CutEnd}");
+                if (selected.AnchorUtc != null) builder.AppendLine($"核对时刻 UTC {selected.AnchorUtc:O}");
+                if (context.Statistics.Count == 0) builder.AppendLine("此范围内无有效读数，均值、峰值及分位数未知。");
+            }
             builder.AppendLine();
             builder.AppendLine("[SOURCES]");
             foreach (var source in context.Sources)

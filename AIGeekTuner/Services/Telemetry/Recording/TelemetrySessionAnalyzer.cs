@@ -355,7 +355,12 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             DateTimeOffset StartedAtUtc,
             TimeSpan Duration,
             int SampleCount,
-            int IntervalMs);
+            int IntervalMs,
+            SelectedSignal? Selection = null);
+
+        public sealed record SelectedSignal(string DeviceKey, string MetricKey, string Unit,
+            IReadOnlyList<TelemetrySourceKind> Sources, DateTimeOffset UntilUtc, DateTimeOffset? AnchorUtc,
+            bool CutStart, bool CutEnd);
 
         public sealed record AnalysisSource(string Source, string Status, int RawReadings);
 

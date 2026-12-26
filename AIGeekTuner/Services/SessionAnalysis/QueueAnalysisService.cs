@@ -40,10 +40,20 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
             t.Events.Count > 20 || context.WindowsIncidents?.Incidents.Count > 20)
             throw new ArgumentException("会话证据范围无效。");
 
+        var selected = t.Metadata.Selection;
         var payload = JsonSerializer.Serialize(new
         {
             version = 1, demo = OfflineCase.IsDemo(t.Metadata.SessionId),
             frames = t.Metadata.SampleCount, interval_ms = t.Metadata.IntervalMs,
+            selection = selected == null ? null : new
+            {
+                device = Device(selected.DeviceKey), metric = Metric(selected.MetricKey),
+                unit = Enum.Parse<TelemetryUnit>(selected.Unit).ToString(),
+                sources = selected.Sources.Select(s => s.ToString()),
+                last_ms = Offset(selected.UntilUtc.AddTicks(-1)),
+                anchor_ms = selected.AnchorUtc is { } anchor ? (long?)Offset(anchor) : null,
+                cut_start = selected.CutStart, cut_end = selected.CutEnd
+            },
             query_status = context.WindowsIncidents?.QueryStatus.ToString() ?? "NotCaptured",
             statistics = t.Statistics.Select((s, i) => new
             {
@@ -75,7 +85,7 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
             }),
             incidents = (context.WindowsIncidents?.Incidents ?? []).Select((e, i) => new
             {
-                id = Alias("i", i, e.EvidenceId), offset_ms = e.OffsetFromSessionStartMs,
+                id = Alias("i", i, e.EvidenceId), offset_ms = Offset(e.OccurredAtUtc),
                 category = e.Category.ToString(), severity = e.Severity.ToString(), event_id = e.EventId
             })
         });
