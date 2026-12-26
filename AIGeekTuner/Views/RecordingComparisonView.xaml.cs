@@ -13,7 +13,7 @@ public partial class RecordingComparisonView : UserControl
             if (!IsVisible) return;
             Chart.Index = -1;
             WorkbenchMotion.Reveal(this);
-            Chart.Focus();
+            if (System.Windows.Window.GetWindow(this)?.IsActive == true) Chart.Focus();
         };
     }
 }

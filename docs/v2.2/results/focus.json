@@ -1,0 +1,64 @@
+{
+  "beforeFocusGuardMs": [
+    170.0484,
+    161.5798,
+    181.2753
+  ],
+  "reducedMotionMs": [
+    141.1298,
+    197.6007,
+    163.4104
+  ],
+  "beforeTrace": [
+    {
+      "Step": "command",
+      "Ms": 5.909
+    },
+    {
+      "Step": "navigated",
+      "Ms": 7.6657
+    },
+    {
+      "Step": "read",
+      "Ms": 15.0845
+    },
+    {
+      "Step": "plot",
+      "Ms": 30.5676
+    },
+    {
+      "Step": "ready",
+      "Ms": 34.4769
+    },
+    {
+      "Step": "idle",
+      "Ms": 164.3367
+    }
+  ],
+  "afterTrace": [
+    {
+      "Step": "command",
+      "Ms": 7.6631
+    },
+    {
+      "Step": "navigated",
+      "Ms": 9.7089
+    },
+    {
+      "Step": "read",
+      "Ms": 18.8283
+    },
+    {
+      "Step": "plot",
+      "Ms": 36.0082
+    },
+    {
+      "Step": "ready",
+      "Ms": 40.6176
+    },
+    {
+      "Step": "idle",
+      "Ms": 41.4275
+    }
+  ]
+}

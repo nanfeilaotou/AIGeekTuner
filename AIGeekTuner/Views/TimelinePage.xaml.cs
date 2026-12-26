@@ -19,6 +19,7 @@ public partial class TimelinePage : Page
     {
         if (DataContext is not TimelineViewModel vm) return;
         var target = Requested;
+        var initialFocus = Keyboard.FocusedElement;
         if (target != null)
         {
             Requested = null;
@@ -39,7 +40,9 @@ public partial class TimelinePage : Page
         await Dispatcher.Yield(DispatcherPriority.Loaded);
         if (IsLoaded && vm.Selected?.Entry.Id == target.Id)
         {
-            Chart.Focus();
+            // 查询过程中用户可能已切换应用或开始操作其他控件。
+            if (Window.GetWindow(this)?.IsActive == true && (Keyboard.FocusedElement == initialFocus || Keyboard.FocusedElement == null))
+                Chart.Focus();
             Chart.HighlightEvidence(target.At != null);
         }
     }
@@ -57,7 +60,7 @@ public partial class TimelinePage : Page
         Library.Visibility = Visibility.Visible;
         DateError.Visibility = Visibility.Collapsed;
         WorkbenchMotion.Reveal(Shelf);
-        SearchBox.Focus();
+        if (Window.GetWindow(this)?.IsActive == true) SearchBox.Focus();
         if (DataContext is TimelineViewModel vm) _ = vm.OpenLibraryAsync();
     }
 
@@ -65,6 +68,7 @@ public partial class TimelinePage : Page
     {
         Library.Visibility = Visibility.Collapsed;
         Workspace.IsEnabled = true;
+        if (Window.GetWindow(this)?.IsActive != true) return;
         if (Chart.IsVisible) Chart.Focus();
         else LibraryButton.Focus();
     }
