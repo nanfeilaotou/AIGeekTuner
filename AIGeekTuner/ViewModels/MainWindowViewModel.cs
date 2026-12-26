@@ -54,9 +54,9 @@ namespace AIGeekTuner.ViewModels
             {
                 AppPage.Dashboard => "仪表盘",
                 AppPage.Hardware => "硬件信息",
-                AppPage.Diagnosis => "AI 智能诊断",
+                AppPage.Diagnosis => "AI 日志诊断",
                 AppPage.Sessions => "数据录制",
-                AppPage.Result => "诊断报告",
+                AppPage.Result => "日志报告",
                 AppPage.History => "日志管理",
                 AppPage.Timeline => "历史回溯",
                 AppPage.Settings => "设置",

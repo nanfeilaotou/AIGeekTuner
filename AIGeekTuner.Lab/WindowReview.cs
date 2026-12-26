@@ -69,6 +69,10 @@ internal static class WindowReview
             await Task.Delay(250);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             window.UpdateLayout();
+            var rail = (StackPanel)window.FindName("NavigationItems");
+            var active = rail.Children.OfType<Button>().Single(item => item.Tag as string == shell.CurrentPageName);
+            if (active.Content as string != shell.CurrentPageDisplayName)
+                throw new InvalidOperationException($"导航和窗口标题不一致。{active.Content} / {shell.CurrentPageDisplayName}");
             var allowed = frame.Content is TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage
                 or Dashboard { DataContext: DemoDashboard } ||
                 frame.Content is HardwareInfoPage hardwarePage && ReferenceEquals(hardwarePage.DataContext, fakeHardware);

@@ -538,13 +538,18 @@ public sealed class WindowChromeTests(WpfTestHost host)
 
         ((System.Windows.Input.ICommand)viewModel.ShowDiagnosisCommand).Execute(null);
         Assert.Equal(AppPage.Diagnosis.ToString(), viewModel.CurrentPageName);
-        Assert.Equal("AI 智能诊断", viewModel.CurrentPageDisplayName);
+        Assert.Equal("AI 日志诊断", viewModel.CurrentPageDisplayName);
 
         ((System.Windows.Input.ICommand)viewModel.ShowSettingsCommand).Execute(null);
         Assert.Equal("设置", viewModel.CurrentPageDisplayName);
 
         navigation.Publish(AppPage.Result);
-        Assert.Equal("诊断报告", viewModel.CurrentPageDisplayName);
+        Assert.Equal("日志报告", viewModel.CurrentPageDisplayName);
+
+        navigation.Publish(AppPage.Sessions);
+        Assert.Equal("数据录制", viewModel.CurrentPageDisplayName);
+        navigation.Publish(AppPage.Timeline);
+        Assert.Equal("历史回溯", viewModel.CurrentPageDisplayName);
     }
 
     private sealed class FakeNavigationService : INavigationService, IPageNavigationNotifications

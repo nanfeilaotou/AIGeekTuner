@@ -548,7 +548,7 @@ namespace AIGeekTuner.ViewModels
             ErrorMessage = message;
             HasError = true;
             PhaseText = "诊断完成 · 保存失败";
-            StatusMessage = "诊断结果仍可通过“诊断报告”入口查看";
+            StatusMessage = "诊断结果仍可通过“日志报告”入口查看";
         }
 
         private void MarkActiveStepCancelled()

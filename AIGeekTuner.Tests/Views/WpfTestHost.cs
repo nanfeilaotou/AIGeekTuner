@@ -51,8 +51,9 @@ public sealed class WpfTestHost : IDisposable
 
     public void Dispose()
     {
-        if (_ready.Task.IsCompletedSuccessfully)
-            _ready.Task.Result.BeginInvoke(() => Application.Current.Shutdown());
+        // 只筛选标题或 XAML 测试时，集合可能在资源字典加载完成前就结束。
+        var dispatcher = _ready.Task.WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult();
+        dispatcher.BeginInvoke(() => Application.Current.Shutdown());
         Assert.True(_thread.Join(TimeSpan.FromSeconds(15)), "WPF 测试 Dispatcher 未退出");
     }
 }
