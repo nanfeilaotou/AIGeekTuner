@@ -1,0 +1,117 @@
+<UserControl x:Class="AIGeekTuner.Views.RecordingComparisonView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:AIGeekTuner.Controls"
+             Foreground="{DynamicResource PrimaryTextBrush}">
+    <UserControl.Resources>
+        <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource InfoLabelStyle}">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Style>
+        <Style x:Key="Number" TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}"/>
+        </Style>
+        <DataTemplate x:Key="Recording">
+            <StackPanel>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding Bounds}" Style="{StaticResource Hint}" Margin="0,5,0,0"/>
+                <TextBlock Text="{Binding Device}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                <TextBlock Text="{Binding Source}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="Distribution">
+            <UniformGrid Columns="6">
+                <TextBlock Text="{Binding MeanValue}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding MedianValue}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding P95Value}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding PeakValue}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding Coverage}" Style="{StaticResource Number}"/>
+                <TextBlock Text="{Binding Missing}" Style="{StaticResource Number}"/>
+            </UniformGrid>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid Margin="23,17,23,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,14">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="{Binding AlignmentLabel}" Command="{Binding ToggleAlignment}" Margin="0,0,8,0"
+                        Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding Comparison.AnchorAvailable}"
+                        ToolTip="分别定位时间、来源和编号可核对的同类系统事件后启用。" ToolTipService.ShowOnDisabled="True"/>
+                <Button Content="返回调查" Command="{Binding EndComparison}" Style="{StaticResource TechButtonStyle}" ToolTip="Esc"/>
+            </StackPanel>
+            <StackPanel>
+                <TextBlock Text="{Binding ComparedMetric, StringFormat=录制对比   /   {0}}" Style="{StaticResource PageTitleStyle}"/>
+                <TextBlock Text="{Binding Comparison.Explanation}" Margin="0,6,0,0" Style="{StaticResource Hint}"/>
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Style="{StaticResource ToolCardStyle}" Padding="18,14,18,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <UniformGrid Columns="2">
+                    <DockPanel Margin="0,0,12,0">
+                        <Border Width="4" Background="{DynamicResource ChartBrush}" CornerRadius="2" Margin="0,2,12,2"/>
+                        <TextBlock Text="A" Foreground="{DynamicResource ChartBrush}" FontSize="19" FontWeight="SemiBold" Margin="0,0,12,0"/>
+                        <ContentControl Content="{Binding Comparison.A}" ContentTemplate="{StaticResource Recording}"/>
+                    </DockPanel>
+                    <DockPanel Margin="12,0,0,0">
+                        <Border Width="4" Background="{DynamicResource ChartReferenceBrush}" CornerRadius="2" Margin="0,2,12,2"/>
+                        <TextBlock Text="B" Foreground="{DynamicResource ChartReferenceBrush}" FontSize="19" FontWeight="SemiBold" Margin="0,0,12,0"/>
+                        <ContentControl Content="{Binding Comparison.B}" ContentTemplate="{StaticResource Recording}"/>
+                    </DockPanel>
+                </UniformGrid>
+                <controls:HistoryChart Grid.Row="1" x:Name="Chart" Plot="{Binding Comparison.A.History}" Comparison="{Binding Comparison}"
+                                       AutomationProperties.Name="按共同区间对比 A 和 B 两条曲线"
+                                       AutomationProperties.HelpText="悬停或按方向键查看各自的实际采样时间，图上方的短线为同色记录的缺口。"/>
+                <DockPanel Grid.Row="2" Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Right" Text="悬停查看各自的相对采样时间" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="图上方的同色短线表示缺测，断线处不插值。" Style="{StaticResource Hint}"/>
+                </DockPanel>
+            </Grid>
+        </Border>
+        <Border Grid.Row="2" Style="{StaticResource ToolCardStyle}" Padding="18,13" Margin="0,13,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Comparison.Interpretation}" Foreground="{DynamicResource WarningBrush}"
+                               FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Text="均值差   B − A" Style="{StaticResource InfoLabelStyle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <TextBlock Text="{Binding Comparison.Difference}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                </DockPanel>
+                <UniformGrid Columns="6" Margin="42,10,0,0">
+                    <TextBlock Text="平均值" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="P50" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="P95" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="峰值" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="有效帧 / 总帧" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="缺测率" Style="{StaticResource Hint}"/>
+                </UniformGrid>
+                <DockPanel Margin="0,7,0,0">
+                    <TextBlock Text="A" FontWeight="Bold" Width="42" Foreground="{DynamicResource ChartBrush}"/>
+                    <ContentControl Content="{Binding Comparison.A}" ContentTemplate="{StaticResource Distribution}"/>
+                </DockPanel>
+                <DockPanel Margin="0,6,0,9">
+                    <TextBlock Text="B" FontWeight="Bold" Width="42" Foreground="{DynamicResource ChartReferenceBrush}"/>
+                    <ContentControl Content="{Binding Comparison.B}" ContentTemplate="{StaticResource Distribution}"/>
+                </DockPanel>
+                <Border Background="{DynamicResource CardBackgroundLightBrush}" CornerRadius="7" Padding="12,8">
+                    <StackPanel>
+                        <TextBlock Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" Text="{Binding Comparison.Warning}" TextWrapping="Wrap"/>
+                        <TextBlock Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,3,0,0" TextWrapping="Wrap" FontSize="12"
+                                   Text="同名设备和标签不能证明硬件、驱动及实际负载相同。仅凭均值变化无法判定性能下降。"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

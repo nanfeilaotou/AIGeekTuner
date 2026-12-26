@@ -56,6 +56,7 @@ public partial class TimelinePage : Page
         DateError.Visibility = Visibility.Collapsed;
         WorkbenchMotion.Reveal(Shelf);
         SearchBox.Focus();
+        if (DataContext is TimelineViewModel vm) _ = vm.OpenLibraryAsync();
     }
 
     private void CloseLibrary()
@@ -90,6 +91,12 @@ public partial class TimelinePage : Page
         if (SessionList.SelectedItem != null) CloseLibrary();
     }
 
+    private void OpenComparison(object sender, RoutedEventArgs args)
+    {
+        CloseLibrary();
+        (DataContext as TimelineViewModel)?.CompareExample.Execute(null);
+    }
+
     private void ListKeys(object sender, KeyEventArgs args)
     {
         if (args.Key != Key.Enter || SessionList.SelectedItem == null) return;
@@ -99,6 +106,11 @@ public partial class TimelinePage : Page
 
     private void OnShortcut(object sender, KeyEventArgs args)
     {
+        if (DataContext is TimelineViewModel { IsComparing: true } vm)
+        {
+            if (args.Key == Key.Escape) { args.Handled = true; vm.EndComparison.Execute(null); Chart.Focus(); }
+            return;
+        }
         if (args.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control)
         {
             args.Handled = true;

@@ -8,7 +8,7 @@ namespace AIGeekTuner.Services.Storage.Timeline;
 internal sealed record HistoryCursor(DateTimeOffset Start, string Id);
 
 internal sealed record HistoryEntry(string Id, string Origin, DateTimeOffset Start, DateTimeOffset? End,
-    int IntervalMs, RecordingStatus Status, int SampleCount, int IncidentCount, bool Analyzed)
+    int IntervalMs, RecordingStatus Status, int SampleCount, int IncidentCount, bool Analyzed, string Scenario = "")
 {
     public HistoryCursor Cursor => new(Start, Id);
 }
@@ -24,11 +24,11 @@ internal sealed partial class SessionDatabase
         using var query = Command(db, null, """
             SELECT s.id, origin, started_utc, ended_utc, interval_ms, status, sample_count,
                    (SELECT count(*) FROM incidents WHERE sid=s.sid),
-                   EXISTS(SELECT 1 FROM diagnoses WHERE sid=s.sid)
-            FROM sessions s
+                   EXISTS(SELECT 1 FROM diagnoses WHERE sid=s.sid), coalesce(scene.label, '')
+            FROM sessions s LEFT JOIN scenarios scene USING(sid)
             WHERE status<>0 AND started_utc >= $min AND started_utc < $max
               AND (started_utc, id) < ($cursor, $id) AND ($only IS NULL OR id=$only COLLATE BINARY)
-              AND ($term='' OR instr(lower(s.id),lower($term))>0 OR EXISTS (
+              AND ($term='' OR instr(lower(s.id),lower($term))>0 OR instr(lower(scene.label),lower($term))>0 OR EXISTS (
                   SELECT 1 FROM signals g WHERE g.sid=s.sid AND
                   (instr(lower(g.device_name),lower($term))>0 OR instr(lower(g.metric),lower($term))>0))
                   OR EXISTS (SELECT 1 FROM incidents i WHERE i.sid=s.sid AND
@@ -41,7 +41,8 @@ internal sealed partial class SessionDatabase
         var entries = new List<HistoryEntry>();
         while (row.Read())
             entries.Add(new(row.GetString(0), row.GetString(1), Utc(row.GetInt64(2)), Utc(row.GetInt64(3)),
-                row.GetInt32(4), (RecordingStatus)row.GetInt32(5), row.GetInt32(6), row.GetInt32(7), row.GetBoolean(8)));
+                row.GetInt32(4), (RecordingStatus)row.GetInt32(5), row.GetInt32(6), row.GetInt32(7), row.GetBoolean(8),
+                row.GetString(9)));
         return entries;
     }
 

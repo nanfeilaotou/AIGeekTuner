@@ -24,7 +24,7 @@ public sealed class ReportMigrationTests : IDisposable
         using var sql = typeof(SessionDatabase).Assembly.GetManifestResourceStream("002-evidence.sql")!;
         using var script = new StreamReader(sql);
         var ddl = script.ReadToEnd();
-        SessionDatabase.Execute(db, "DROP VIEW citations; DROP TABLE diagnoses;" +
+        SessionDatabase.Execute(db, "DROP VIEW citations; DROP TABLE diagnoses; DROP TABLE scenarios;" +
             ddl[ddl.IndexOf("CREATE TABLE diagnoses", StringComparison.Ordinal)..] + "PRAGMA user_version=2;");
         var envelope = JsonSerializer.Serialize(Report(), new JsonSerializerOptions
             { Converters = { new JsonStringEnumConverter() } });
@@ -58,7 +58,8 @@ public sealed class ReportMigrationTests : IDisposable
         Assert.Equal("模拟", migrated.LoadAnalysis("demo")!.Result.Summary);
         using (var db = OpenCopy())
         {
-            Assert.Equal(3, SessionDatabase.Scalar(db, "PRAGMA user_version"));
+            Assert.Equal(4, SessionDatabase.Scalar(db, "PRAGMA user_version"));
+            Assert.Equal(0, SessionDatabase.Scalar(db, "SELECT count(*) FROM scenarios"));
             using var read = SessionDatabase.Command(db, null, "SELECT envelope FROM diagnoses");
             Assert.Equal(original, read.ExecuteScalar());
         }

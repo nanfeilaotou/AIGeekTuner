@@ -22,6 +22,10 @@ public sealed class HistoryChart : FrameworkElement
     public static readonly DependencyProperty IndexProperty = DependencyProperty.Register(
         nameof(Index), typeof(int), typeof(HistoryChart),
         new FrameworkPropertyMetadata(-1, (d, _) => ((HistoryChart)d).DrawCursor()));
+    public static readonly DependencyProperty ComparisonProperty = DependencyProperty.Register(
+        nameof(Comparison), typeof(object), typeof(HistoryChart),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+            (d, _) => ((HistoryChart)d).ResetPointer()));
     private static readonly DependencyProperty InkProperty = DependencyProperty.Register(
         "Ink", typeof(Brush), typeof(HistoryChart),
         new FrameworkPropertyMetadata(Brushes.Teal, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -37,6 +41,8 @@ public sealed class HistoryChart : FrameworkElement
     private double _low, _high, _scale = 1;
 
     public object? Plot { get => GetValue(PlotProperty); set => SetValue(PlotProperty, value); }
+    public object? Comparison { get => GetValue(ComparisonProperty); set => SetValue(ComparisonProperty, value); }
+    private RecordingComparison? Pair => Comparison as RecordingComparison;
     public int Index { get => (int)GetValue(IndexProperty); set => SetValue(IndexProperty, value); }
     internal int CurveBuildCount { get; private set; }
     internal int HoverIndex => _hover;
@@ -75,6 +81,13 @@ public sealed class HistoryChart : FrameworkElement
     {
         if (Plot is not MetricHistory || WidthOfPlot <= 0) return;
         Focus();
+        if (Pair != null)
+        {
+            Preview(e.GetPosition(this));
+            SetCurrentValue(IndexProperty, _hover);
+            e.Handled = true;
+            return;
+        }
         if (!CaptureMouse()) return;
         var position = e.GetPosition(this);
         _dragFrom = _dragTo = Math.Clamp(position.X, Left, ActualWidth - Right);
@@ -143,12 +156,13 @@ public sealed class HistoryChart : FrameworkElement
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (DataContext is not TimelineViewModel vm || Plot is not MetricHistory history) return;
+        if (Plot is not MetricHistory history) return;
         ClearHover();
         if (e.Key == Key.Escape)
         {
             if (IsMouseCaptured) ReleaseMouseCapture();
-            else vm.Whole.Execute(null);
+            else if (Pair != null) SetCurrentValue(IndexProperty, -1);
+            else if (DataContext is TimelineViewModel viewModel) viewModel.Whole.Execute(null);
             e.Handled = true;
             return;
         }
@@ -158,7 +172,9 @@ public sealed class HistoryChart : FrameworkElement
             Key.End => history.Frames.Count - 1, _ => (int?)null
         };
         if (index == null) { base.OnKeyDown(e); return; }
-        vm.FocusPoint(index.Value);
+        if (Pair != null && history.Frames.Count > 0)
+            SetCurrentValue(IndexProperty, Math.Clamp(index.Value, 0, history.Frames.Count - 1));
+        else if (DataContext is TimelineViewModel vm) vm.FocusPoint(index.Value);
         e.Handled = true;
     }
 
@@ -190,19 +206,35 @@ public sealed class HistoryChart : FrameworkElement
         CurveBuildCount++;
         var ink = (Brush)GetValue(InkProperty);
         _scale = h.Series.Unit == TelemetryUnit.Byte ? 1073741824d : 1d;
-        var peak = (h.Peak?.Value ?? 0) / _scale;
+        var overlay = Pair?.B.History;
+        var peak = Math.Max(h.Peak?.Value ?? 0, overlay?.Peak?.Value ?? 0) / _scale;
         _high = h.Series.Unit == TelemetryUnit.Percent && peak <= 100 ? 100 : Math.Max(1, Math.Ceiling(peak * 1.06));
-        _low = Math.Min(0, Math.Floor((h.Minimum ?? 0) / _scale));
+        _low = Math.Min(0, Math.Floor(Math.Min(h.Minimum ?? 0, overlay?.Minimum ?? 0) / _scale));
 
         DrawAxes(dc, h);
-        DrawGaps(dc, h);
-        if (h.Valid > 0) DrawSignal(dc, h, ink);
+        if (overlay != null)
+        {
+            DrawGaps(dc, h, ink, Top - 7);
+            DrawGaps(dc, overlay, ColorOf("ChartReference"), Top - 13);
+            if (Pair is { ByEvent: true } pair)
+            {
+                var x = X(h, h.From - pair.RelativeStart);
+                dc.DrawLine(new Pen(ColorOf("Marker"), 1.5) { DashStyle = DashStyles.Dash },
+                    new(x, Top), new(x, Top + HeightOfPlot));
+            }
+        }
+        else DrawGaps(dc, h);
+        if (h.Valid > 0 || overlay?.Valid > 0)
+        {
+            DrawSignal(dc, h, ink, fill: overlay == null);
+            if (overlay != null) DrawSignal(dc, overlay, ColorOf("ChartReference"), fill: false);
+        }
         else
         {
             var text = Text(h.Total == 0 ? "范围内没有采样时刻" : "全部缺测，读数未知", ColorOf("SecondaryText"), 13);
             dc.DrawText(text, new(Left + (WidthOfPlot - text.Width) / 2, ActualHeight / 2 - 9));
         }
-        if (DataContext is TimelineViewModel vm)
+        if (overlay == null && DataContext is TimelineViewModel vm)
         {
             var marker = new Pen(ColorOf("Marker"), 1.4) { DashStyle = DashStyles.Dash };
             foreach (var item in vm.Events)
@@ -236,7 +268,8 @@ public sealed class HistoryChart : FrameworkElement
         {
             var y = Top + i * HeightOfPlot / 4;
             dc.DrawLine(grid, new(Left, y), new(Left + WidthOfPlot, y));
-            if (h.Valid != 0) Label($"{_high - i * (_high - _low) / 4:0.##}" + (i == 0 ? suffix : ""), Left - 9, y - 8, 1);
+            if (h.Valid != 0 || Pair?.B.History.Valid > 0)
+                Label($"{_high - i * (_high - _low) / 4:0.##}" + (i == 0 ? suffix : ""), Left - 9, y - 8, 1);
         }
         var ticks = WidthOfPlot >= 550 ? 6 : 4;
         if (h.Until - h.From <= TimeSpan.FromTicks(1)) ticks = 0;
@@ -244,12 +277,13 @@ public sealed class HistoryChart : FrameworkElement
         {
             var x = Left + WidthOfPlot * i / Math.Max(1, ticks);
             var at = h.From.AddTicks(((h.Until - h.From).Ticks - 1) * i / Math.Max(1, ticks)).ToLocalTime();
-            Label(at.ToString((h.Until - h.From).TotalSeconds < 12 ? "HH:mm:ss.fff" : "HH:mm:ss"),
-                x, Top + HeightOfPlot + 7, i == 0 ? 0 : i == ticks ? 1 : .5);
+            var label = Pair is { } pair ? $"{(at - h.From + pair.RelativeStart).TotalSeconds:0.##} s" :
+                at.ToString((h.Until - h.From).TotalSeconds < 12 ? "HH:mm:ss.fff" : "HH:mm:ss");
+            Label(label, x, Top + HeightOfPlot + 7, i == 0 ? 0 : i == ticks ? 1 : .5);
         }
     }
 
-    private void DrawGaps(DrawingContext dc, MetricHistory h)
+    private void DrawGaps(DrawingContext dc, MetricHistory h, Brush? lane = null, double y = 0)
     {
         // 原始缺失区间与切源边界独立于折线预算。多个点落在同一像素也不插值。
         var gap = ColorOf("Gap");
@@ -264,7 +298,8 @@ public sealed class HistoryChart : FrameworkElement
             {
                 do i++; while (i < frames.Count && !frames[i].Value.HasValue);
                 var end = i == frames.Count ? Left + WidthOfPlot : X(h, frames[i].At);
-                dc.DrawRectangle(gap, null, new Rect(x, Top, Math.Max(2, end - x), HeightOfPlot));
+                dc.DrawRectangle(lane ?? gap, null,
+                    new Rect(x, lane == null ? Top : y, Math.Max(2, end - x), lane == null ? HeightOfPlot : 3));
                 continue;
             }
             if (source != null && current.Source != source)
@@ -277,9 +312,10 @@ public sealed class HistoryChart : FrameworkElement
         }
     }
 
-    private void DrawSignal(DrawingContext dc, MetricHistory h, Brush ink)
+    private void DrawSignal(DrawingContext dc, MetricHistory h, Brush ink, bool fill)
     {
         var line = new Pen(ink, 2) { LineJoin = PenLineJoin.Round };
+        if (Pair?.B.History == h) line.DashStyle = new DashStyle([4, 1.5], 0);
         var gradient = new LinearGradientBrush(((SolidColorBrush)ColorOf("PlotTop")).Color,
             Colors.Transparent, new Point(0, 0), new Point(0, 1)) { Opacity = .17 };
         gradient.Freeze();
@@ -300,7 +336,7 @@ public sealed class HistoryChart : FrameworkElement
                 path.LineTo(new(P(i - 1).X, Top + HeightOfPlot), false, false);
             }
             shape.Freeze();
-            dc.DrawGeometry(gradient, line, shape);
+            dc.DrawGeometry(fill ? gradient : null, line, shape);
         }
     }
 
@@ -334,11 +370,27 @@ public sealed class HistoryChart : FrameworkElement
             if (previewing) dc.DrawLine(edge, new(Left, Y(value)), new(Left + WidthOfPlot, Y(value)));
             dc.DrawEllipse(ink, new Pen(ColorOf("CardBackground"), 2), new(x, Y(value)), 5, 5);
         }
-        if (!previewing) return;
+        if (!previewing && Pair == null) return;
         var label = point.Value.HasValue
             ? TelemetrySessionAnalyzer.FormatValue(point.Value.Value, h.Series.Unit) + "   " + point.Source
             : "缺测   ·   来源未知";
         var first = $"{point.At.ToLocalTime():HH:mm:ss.fff}     预览";
+        if (Pair is { } pair)
+        {
+            var b = pair.B.History;
+            var other = b.NearestFrame(b.From + (point.At - h.From));
+            string Read(string name, MetricHistory history, HistoryPoint p)
+            {
+                var relative = p.At - history.From + pair.RelativeStart;
+                var v = p.Value is { } n ? TelemetrySessionAnalyzer.FormatValue(n, history.Series.Unit) : "缺测";
+                return $"{name}   {relative.TotalSeconds:0.###} s    {v}";
+            }
+            first = Read("A", h, point);
+            label = other < 0 ? "B   无采样" : Read("B", b, b.Frames[other]);
+            if (other >= 0 && b.Frames[other].Value is { } otherValue)
+                dc.DrawEllipse(ColorOf("ChartReference"), new Pen(ColorOf("CardBackground"), 2),
+                    new(X(b, b.Frames[other].At), Y(otherValue)), 5, 5);
+        }
         if (_event != null && !Dragging)
         {
             first = $"{_event.Time}     点击定位";

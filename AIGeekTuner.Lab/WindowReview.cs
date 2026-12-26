@@ -226,6 +226,38 @@ internal static class WindowReview
         await report.OpenReportAsync(second);
         if (!report.HasAnalysis || report.CanUseVoice || report.IncidentRows.Count != 1)
             throw new InvalidOperationException("未正确恢复选区证据。");
+        report.LocateReport.Execute(null);
+        await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.Range == incidentRange);
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        await vm.Locate.ExecuteAsync(vm.Events.Single());
+        vm.Pin.Execute(null);
+        await vm.SwitchExample.ExecuteAsync(OfflineCase.NoGap);
+        await vm.Locate.ExecuteAsync(vm.Events.Single());
+        if (!vm.Summary.HasZero || vm.Summary.HasGap || vm.Focused?.Value != 0)
+            throw new InvalidOperationException("反例应显示真实零值，不能补造采样缺口。");
+        await Capture("zero");
+        await vm.Compare.ExecuteAsync();
+        if (vm.Comparison?.AnchorAvailable != true) throw new InvalidOperationException("无法对齐同类事件。" + vm.Message);
+        await vm.ToggleAlignment.ExecuteAsync();
+        if (vm.Comparison is not { ByEvent: true, A.History.Valid: 55, B.History.Valid: 61 })
+            throw new InvalidOperationException("事件对齐后的帧数错误。");
+        await Capture("comparison-event");
+        vm.EndComparison.Execute(null);
+        vm.ClearPin.Execute(null);
+        await vm.SwitchExample.ExecuteAsync(OfflineCase.NoIncident);
+        if (vm.Events.Count != 0 || !vm.Summary.HasGap)
+            throw new InvalidOperationException("采样缺口不能冒充驱动故障。");
+        await Capture("gap-only");
+        await vm.CompareExample.ExecuteAsync();
+        if (vm.Comparison is not { HasCautions: true, A.History.Valid: 361, B.History.Valid: 355 })
+            throw new InvalidOperationException("采集条件差异未提示。");
+        await Capture("comparison");
+        window.Width = 1024;
+        window.Height = 680;
+        ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => Appearance.IsDark);
+        await Capture("comparison-min");
+        vm.EndComparison.Execute(null);
         return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count,
             events = report.IncidentRows.Count, reports = report.ReportOptions.Count };
     }

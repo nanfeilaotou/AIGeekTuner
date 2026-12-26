@@ -52,7 +52,8 @@ internal static class OfflineCase
         var evidence = new SessionIncidentEnvelope(1, id, start.AddMinutes(6), start, start.AddMinutes(6),
             TimeSpan.Zero, TimeSpan.Zero, IncidentQueryStatus.Success,
             [new("System", IncidentQueryStatus.Success, null, incidents.Length)], incidents);
-        db.Write(recording with { Summary = TelemetrySessionAnalyzer.Analyze(recording) }, "demo", token, evidence);
+        if (db.Write(recording with { Summary = TelemetrySessionAnalyzer.Analyze(recording) }, "demo", token, evidence))
+            db.SetScenario(id, "同一负载曲线");
     }
 
     private sealed class ReplayProvider(DateTimeOffset start, string id) : TimeProvider, ITelemetryProvider

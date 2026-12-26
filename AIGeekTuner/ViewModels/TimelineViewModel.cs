@@ -14,7 +14,7 @@ namespace AIGeekTuner.ViewModels;
 internal sealed record TimelineRow(HistoryEntry Entry)
 {
     public string Title => Entry.Origin == "demo" ? "示例 · " + OfflineCase.Title(Entry.Id) : Entry.Start.ToLocalTime().ToString("MM-dd  HH:mm:ss");
-    public string Metadata => $"{Entry.SampleCount:N0} 帧   ·   {Entry.IncidentCount} 条事件";
+    public string Metadata => $"{Entry.SampleCount:N0} 帧   ·   {Entry.IncidentCount} 条事件   {Entry.Scenario}";
     public string State => Entry.Status switch
     {
         RecordingStatus.Interrupted => "中断恢复",
@@ -34,7 +34,7 @@ internal sealed record TimelineEvent(WindowsIncident Incident)
     public string Summary => Incident.Summary;
 }
 
-internal sealed class TimelineViewModel : ViewModelBase
+internal sealed partial class TimelineViewModel : ViewModelBase
 {
     private const int PageSize = 20;
     private readonly SessionArchive _archive;
@@ -57,6 +57,15 @@ internal sealed class TimelineViewModel : ViewModelBase
     {
         _archive = archive;
         _dialogs = dialogs;
+        Pin = new(PinCurrent, () => CanPin);
+        ClearPin = new(() => { _baseline = null; NotifyPin(); });
+        EndComparison = new(() => { _pending?.Cancel(); Comparison = null; });
+        SaveScenario = new(() => RunAsync(SaveScenarioAsync), () => !Busy && Selected != null);
+        CompareExample = new(() => RunAsync(CompareDemoAsync));
+        Compare = new(() => RunAsync((db, token) => ShowComparisonAsync(db, _baseline, Current, false, token)),
+            () => CanPin && HasPin);
+        ToggleAlignment = new(() => RunAsync((db, token) => ShowComparisonAsync(db,
+            Comparison?.Left, Comparison?.Right, Comparison?.ByEvent != true, token)));
         Refresh = new(() => RefreshAsync(reset: true));
         ClearFilter = new(() =>
         {
@@ -137,12 +146,19 @@ internal sealed class TimelineViewModel : ViewModelBase
             Next.NotifyCanExecuteChanged();
             ShowReport.NotifyCanExecuteChanged();
             AnalyzeRange.NotifyCanExecuteChanged();
+            Pin.NotifyCanExecuteChanged();
+            Compare.NotifyCanExecuteChanged();
+            SaveScenario.NotifyCanExecuteChanged();
         }
     }
 
     public IReadOnlyList<TimelineRow> Rows { get; private set; } = [];
     public IReadOnlyList<SeriesOption> Metrics { get; private set; } = [];
     public IReadOnlyList<TimelineEvent> Events { get; private set; } = [];
+    public IReadOnlyList<TimelineEvent> VisibleEvents { get; private set; } = [];
+    public string EventCount => (HasRange ? "选区" : "本次录制") + $"  {VisibleEvents.Count} 条";
+    public string EventNote => HasRange && VisibleEvents.Count < Events.Count
+        ? $"已隐藏选区外 {Events.Count - VisibleEvents.Count} 条。{EventStatus}" : EventStatus;
     public string EventStatus { get; private set; } = "";
     public string EventComparison { get; private set; } = "";
     public TimelineSummary Summary { get; private set; } = TimelineSummary.Empty;
@@ -151,7 +167,8 @@ internal sealed class TimelineViewModel : ViewModelBase
     public string RangeLabel => HasRange ? "选区" : "全程";
     public string Valid => History is { } h ? $"{h.Valid:N0} / {h.Total:N0}" : "—";
     public string Sources => History is { Sources.Count: > 0 } h ? string.Join(" / ", h.Sources) : "无读数来源";
-    public string NameOfSession => Selected == null ? "历史回溯" : IsDemo ? OfflineCase.Title(Selected.Entry.Id) : "录制调查";
+    public string NameOfSession => Selected == null ? "历史回溯" : IsDemo ? OfflineCase.Title(Selected.Entry.Id) :
+        Selected.Entry.Scenario.Length > 0 ? Selected.Entry.Scenario : "录制调查";
     public string WindowHint => Range?.Clipped is { Length: > 0 } text ? text + " · 含首尾" : "含首尾采样";
     public bool HasComparison => EventComparison.Length > 0;
     public string PageText => $"第 {_previous.Count + 1} 页";
@@ -223,6 +240,10 @@ internal sealed class TimelineViewModel : ViewModelBase
     {
         Range = range;
         History = history;
+        VisibleEvents = range == null ? Events : Events.Where(e => range.Contains(e.Incident.OccurredAtUtc)).ToArray();
+        OnPropertyChanged(nameof(VisibleEvents));
+        OnPropertyChanged(nameof(EventCount));
+        OnPropertyChanged(nameof(EventNote));
         AnalyzeRange.NotifyCanExecuteChanged();
         var incident = history != null && range?.AnchorUtc is { } at && Events.Any(e => e.Incident.OccurredAtUtc == at)
             ? (DateTimeOffset?)at : null;
@@ -240,7 +261,11 @@ internal sealed class TimelineViewModel : ViewModelBase
         FocusAt(cursor ?? history?.Peak?.At ?? history?.From ?? DateTimeOffset.UnixEpoch);
     }
 
-    public void Deactivate() => _pending?.Cancel();
+    public void Deactivate()
+    {
+        _pending?.Cancel();
+        Comparison = null;
+    }
 
     // 快速切换指标时，旧请求即使迟到也不能覆盖新曲线。
     private async Task RunAsync(Func<SessionDatabase, CancellationToken, Task> action)
@@ -285,6 +310,21 @@ internal sealed class TimelineViewModel : ViewModelBase
     public Task RefreshAsync(bool reset = false, string? prefer = null) => RunAsync(
         (db, token) => ReadPageAsync(db, token, reset, prefer));
 
+    private bool _focusedEntry;
+    // 直接回跳只查询过目标录制。打开抽屉时补出最近列表，不改变现有指标和已确认范围。
+    public Task OpenLibraryAsync() => !_focusedEntry || Busy ? Task.CompletedTask : RunAsync(async (db, token) =>
+    {
+        var page = await Task.Run(() => db.Page(limit: PageSize + 1), token);
+        token.ThrowIfCancellationRequested();
+        _updating = true;
+        _hasNext = page.Count > PageSize;
+        Rows = page.Take(PageSize).Select(e => e.Id == Selected?.Entry.Id ? Selected : new TimelineRow(e)).ToArray();
+        OnPropertyChanged(nameof(Rows));
+        OnPropertyChanged(nameof(Selected));
+        _updating = false;
+        _focusedEntry = false;
+    });
+
     private async Task ReadPageAsync(SessionDatabase db, CancellationToken token, bool reset = false, string? prefer = null, TimelineTarget? target = null)
     {
         if (!TryDate(FromDate, out var from) || !TryDate(UntilDate, out var last)
@@ -301,6 +341,7 @@ internal sealed class TimelineViewModel : ViewModelBase
             Usage: db.Usage()), token);
         token.ThrowIfCancellationRequested();
         _hasNext = result.Items.Count > PageSize;
+        _focusedEntry = prefer != null;
         var selectedId = prefer ?? Selected?.Entry.Id;
         _updating = true;
         Rows = result.Items.Take(PageSize).Select(e => new TimelineRow(e)).ToArray();
@@ -341,6 +382,7 @@ internal sealed class TimelineViewModel : ViewModelBase
     {
         var keep = row?.Entry.Id == _lastId ? _series?.Metric : null;
         _lastId = row?.Entry.Id;
+        Scenario = row?.Entry.Scenario ?? "";
         _focus = null;
         _selectionSpan = null;
         _updating = true;
@@ -377,6 +419,7 @@ internal sealed class TimelineViewModel : ViewModelBase
             _ when Events.Count == 0 => "查询窗口内没有匹配事件。",
             _ => "时间相近仅表示相关，不能单独证明故障原因。"
         };
+        VisibleEvents = Events;
         RaiseSelection();
         _updating = false;
         if (target != null && _series == null)
@@ -392,7 +435,7 @@ internal sealed class TimelineViewModel : ViewModelBase
                 return;
             }
             await ReadRangeAsync(db, original.AnchorUtc, token,
-                (original.FromUtc, original.UntilUtc.AddTicks(-1)), original, target.At);
+                (original.FromUtc, original.UntilUtc.AddTicks(-1)), original, target.At ?? original.FromUtc);
         }
         else
         {
@@ -418,7 +461,8 @@ internal sealed class TimelineViewModel : ViewModelBase
     private void RaiseSelection()
     {
         foreach (var name in new[] { nameof(Heading), nameof(Caption), nameof(NameOfSession), nameof(SelectedVisible), nameof(IsDemo),
-                     nameof(Metrics), nameof(SelectedMetric), nameof(Events), nameof(EventStatus),
+                     nameof(Metrics), nameof(SelectedMetric), nameof(Events), nameof(EventStatus), nameof(VisibleEvents),
+                     nameof(EventCount), nameof(EventNote),
                      nameof(HasMetrics), nameof(NoMetrics) }) OnPropertyChanged(name);
     }
 

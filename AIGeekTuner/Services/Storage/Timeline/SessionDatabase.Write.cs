@@ -10,6 +10,22 @@ namespace AIGeekTuner.Services.Storage.Timeline;
 
 internal sealed partial class SessionDatabase
 {
+    public void SetScenario(string id, string label)
+    {
+        RequireId(id);
+        if (label.Length > 48 || label.Any(char.IsControl)) throw new ArgumentException("场景标签限 48 字、单行。");
+        label = label.Trim();
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var find = Command(db, tx, "SELECT sid FROM sessions WHERE id=$id AND id=$id COLLATE BINARY", ("$id", id));
+        if (find.ExecuteScalar() is not long sid) throw new InvalidDataException("录制尚未写入或已移除。");
+        using var update = Command(db, tx, label.Length == 0 ? "DELETE FROM scenarios WHERE sid=$sid" :
+            "INSERT INTO scenarios(sid,label) VALUES ($sid,$label) ON CONFLICT(sid) DO UPDATE SET label=excluded.label",
+            ("$sid", sid), ("$label", label));
+        update.ExecuteNonQuery();
+        tx.Commit();
+    }
+
     private readonly record struct Signal(TelemetryDeviceIdentity Device, TelemetryMetricKey Metric,
         TelemetryUnit Unit, TelemetrySourceKind Provider, string NativeId, string? Label);
 

@@ -168,7 +168,7 @@ public sealed class SessionDatabaseTests : IDisposable
         _db.Write(Example());
         using (var db = _db.Open())
             SessionDatabase.Execute(db, """
-                DROP VIEW citations; DROP TABLE diagnoses; DROP TABLE incidents; DROP TABLE incident_queries;
+                DROP VIEW citations; DROP TABLE diagnoses; DROP TABLE incidents; DROP TABLE incident_queries; DROP TABLE scenarios;
                 CREATE TABLE incidents(dummy INTEGER); PRAGMA user_version=1;
                 """);
         Assert.Throws<SqliteException>(() => new SessionDatabase(_temp.FullPath));

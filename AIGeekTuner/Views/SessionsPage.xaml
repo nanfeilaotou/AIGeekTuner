@@ -136,6 +136,13 @@
                             <Run Text="采样帧数  "/><Run Text="{Binding SamplesText, Mode=OneWay}"/>
                             <Run Text="    采样间隔  "/><Run Text="{Binding IntervalText, Mode=OneWay}"/>
                         </TextBlock>
+                        <DockPanel Margin="0,12,0,0">
+                            <TextBlock Text="本机场景" Style="{StaticResource InfoLabelStyle}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox Text="{Binding RecordingScene, UpdateSourceTrigger=PropertyChanged}" Width="232" MaxLength="48"
+                                     AutomationProperties.Name="录制场景" ToolTip="例如同一地图、画质和分辨率。仅存本机，不随报告导出。"/>
+                            <Button Content="保存标签" Command="{Binding SaveScene}" Style="{StaticResource QuietButtonStyle}" Margin="8,0"/>
+                            <TextBlock Text="{Binding SceneStatus}" VerticalAlignment="Center" Style="{StaticResource InfoLabelStyle}" TextWrapping="Wrap"/>
+                        </DockPanel>
                         <Grid Margin="0,18,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>

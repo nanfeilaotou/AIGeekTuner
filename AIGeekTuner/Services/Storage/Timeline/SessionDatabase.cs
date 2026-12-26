@@ -11,7 +11,8 @@ internal sealed partial class SessionDatabase
 {
     internal const long DefaultCapacity = 512L * 1024 * 1024;
     private const int ApplicationId = 0x41475432; // AGT2
-    private static readonly string[] Migrations = ["001-telemetry.sql", "002-evidence.sql", "003-reports.sql"];
+    private static readonly string[] Migrations =
+        ["001-telemetry.sql", "002-evidence.sql", "003-reports.sql", "004-scenarios.sql"];
     private static readonly JsonSerializerOptions Json = new()
     {
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }

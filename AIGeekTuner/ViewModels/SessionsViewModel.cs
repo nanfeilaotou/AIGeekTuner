@@ -288,6 +288,7 @@ namespace AIGeekTuner.ViewModels
             });
             bool CanAnalyze() => !IsAnalyzing && !_opening && CurrentDetailSessionId is not null;
             SaveObservations = new AsyncRelayCommand(() => RunAnalysisAsync(true), CanAnalyze);
+            SaveScene = new AsyncRelayCommand(SaveRecordingSceneAsync, () => IsRecording);
             AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync, CanAnalyze);
             LocateReport = new RelayCommand(ReturnToRange, () => !_opening && CurrentDetailSessionId != null && ShowEvidence != null);
             ExportSessionReportCommand = new AsyncRelayCommand(
@@ -753,6 +754,7 @@ namespace AIGeekTuner.ViewModels
             HasResult = false;
             Statistics.Clear();
             Events.Clear();
+            RecordingScene = SceneStatus = "";
             SyncFromRecorder();
             RefreshLive();
         }
@@ -769,6 +771,28 @@ namespace AIGeekTuner.ViewModels
                 StartRecordingCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(IsFinalizing));
             }
+        }
+
+        public AsyncRelayCommand SaveScene { get; }
+        private string _recordingScene = "", _sceneStatus = "";
+        public string RecordingScene { get => _recordingScene; set => SetProperty(ref _recordingScene, value); }
+        public string SceneStatus { get => _sceneStatus; private set => SetProperty(ref _sceneStatus, value); }
+
+        private async Task SaveRecordingSceneAsync()
+        {
+            if (_recorder.CurrentSession is not { } active || !IsRecording) return;
+            var label = RecordingScene.Trim();
+            var message = label.Length == 0 ? "已清除" : "已保存到本机";
+            try
+            {
+                if (_store is not SessionArchive { Database: { } db }) message = "历史库不可用，标签未保存。";
+                else await Task.Run(() => db.SetScenario(active.Id, label));
+            }
+            catch (Exception error) when (SessionArchive.IsStorageError(error))
+            {
+                message = "标签未保存。请在首帧入库后重试，或稍后在录制库修改。";
+            }
+            if (_recorder.CurrentSession?.Id == active.Id) SceneStatus = message;
         }
 
         private async Task StopCoreAsync()
@@ -1736,6 +1760,7 @@ namespace AIGeekTuner.ViewModels
                 IsRecording = recording;
                 StartRecordingCommand.NotifyCanExecuteChanged();
                 StopAndAnalyzeCommand.NotifyCanExecuteChanged();
+                SaveScene.NotifyCanExecuteChanged();
             }
         }
 
