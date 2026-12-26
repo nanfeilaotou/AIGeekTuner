@@ -9,7 +9,7 @@ internal sealed record MetricSeries(TelemetryDeviceKind Kind, string DeviceKey, 
 internal readonly record struct HistoryPoint(int Sequence, DateTimeOffset At, double? Value,
     TelemetrySourceKind? Source, bool BreakBefore = false);
 
-internal readonly record struct WindowMean(int Frames, int Valid, double? Average);
+internal readonly record struct WindowStatistics(int Frames, int Valid, double? Average, double? Peak, double? P95);
 
 internal sealed record MetricHistory(
     MetricSeries Series, DateTimeOffset From, DateTimeOffset Until, int Total, int Valid,
@@ -36,21 +36,23 @@ internal sealed record MetricHistory(
     }
 
     // 事件当帧不属于任何一侧。用实际读数求均值，分母同时显示，避免少数有效点造成误读。
-    public (WindowMean Before, WindowMean After) Around(DateTimeOffset at)
+    public (WindowStatistics Before, WindowStatistics After) Around(DateTimeOffset at)
     {
-        WindowMean Measure(bool before)
+        WindowStatistics Measure(bool before)
         {
-            int total = 0, valid = 0;
-            double sum = 0;
+            var total = 0;
+            var values = new List<double>();
             foreach (var sample in Frames)
             {
                 if (before ? sample.At >= at : sample.At <= at) continue;
                 total++;
                 if (sample.Value is not { } value) continue;
-                sum += value;
-                valid++;
+                values.Add(value);
             }
-            return new(total, valid, valid == 0 ? null : sum / valid);
+            if (values.Count == 0) return new(total, 0, null, null, null);
+            values.Sort();
+            return new(total, values.Count, values.Average(), values[^1],
+                TelemetrySessionAnalyzer.PercentileNearestRank(values, .95));
         }
         return (Measure(true), Measure(false));
     }

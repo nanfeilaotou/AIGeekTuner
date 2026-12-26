@@ -62,12 +62,13 @@ internal static class EvidenceLinks
                 var label = change.Type switch
                 {
                     "SampleGap" => "采样缺口",
+                    "SamplingDelay" => "帧间停顿",
                     "ThrottleObserved" => "降频标记",
                     "SignificantChange" => SessionsViewModel.MetricLabel(change.MetricKey) + "变化",
                     _ => "来源变化"
                 };
                 Add(change.EvidenceId, $"{label} · {change.TimestampUtc.ToLocalTime():HH:mm:ss}", change.Detail,
-                    new(sessionId, change.TimestampUtc, Metric: change.MetricKey));
+                    new(sessionId, change.TimestampUtc, change.DeviceKey, change.MetricKey));
             }
             foreach (var item in context.WindowsIncidents?.Incidents ?? [])
             {

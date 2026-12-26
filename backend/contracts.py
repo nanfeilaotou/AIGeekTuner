@@ -38,12 +38,36 @@ class Statistic(Contract):
         return self
 
 
+Source = Literal["HwInfo", "Aida64", "LibreHardwareMonitor"]
+
+
+class MissingSignal(Contract):
+    metric: Metric
+    unit: Literal["Celsius", "Percent", "Watt", "Megahertz", "Volt", "Byte", "None"]
+    before: Source | None
+    after: Source | None
+
+
+class Gap(Contract):
+    level: Literal["Capture", "Device", "Metric"]
+    frames: int = Field(ge=1, le=21600)
+    last_ms: int
+    resumed_ms: int | None
+    cut_left: bool
+    cut_right: bool
+    signals: list[MissingSignal] = Field(max_length=32)
+
+
 class Change(Contract):
     id: Alias
     offset_ms: int
     kind: Literal["SourceStateChanged", "SourceUnavailable", "FallbackSourceChanged",
-                  "MetricSourceChanged", "SignificantChange", "ThrottleObserved", "SampleGap"]
+                  "MetricSourceChanged", "SignificantChange", "ThrottleObserved", "SampleGap", "SamplingDelay"]
     metric: Metric | None = None
+    device: Annotated[str, Field(pattern=r"^d[1-9][0-9]{0,2}$")] | None = None
+    source: Source | None = None
+    prev_source: Source | None = None
+    gap: Gap | None = None
 
 
 class Incident(Contract):
@@ -76,6 +100,12 @@ class Snapshot(Contract):
                 raise ValueError("invalid evidence ordering")
         if any(s.samples > self.frames for s in self.statistics):
             raise ValueError("more observations than frames")
+        for e in self.changes:
+            g = e.gap
+            if g and (e.kind != "SampleGap" or g.frames > self.frames or g.last_ms < e.offset_ms
+                      or g.resumed_ms is not None and (g.resumed_ms < g.last_ms or g.cut_right)
+                      or g.level != "Capture" and (not g.signals or not e.device)):
+                raise ValueError("inconsistent gap")
         return self
 
 

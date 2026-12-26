@@ -10,7 +10,8 @@
 - 基线命令为 dotnet test -c Release、dotnet run -c Release --project AIGeekTuner.Lab -- review <空目录>、./scripts/Test-Desktop.ps1 -CheckSql。完整回归 ./scripts/Test-Project.ps1 -WithService -Publish -Desktop。
 - 已确认测试模块和 Lab 自建临时根，子进程继承 AIGEEKTUNER_DATA_DIR。Windows SDK 9.0.315、Desktop 8.0.28、Python 3.13.7。基线编译成功。当前的短时测试均由各自脚本创建、回收，未启动常驻任务。
 - 本轮重新运行 2.1 Release 1,001 项、pytest 22 项，--demo UI Automation 与 SQL 正常，单屏 144 DPI。Lab review 已采集同条件原图，database 百万行 60 秒 P95 0.766 ms。新增 Lab cursor 逐帧测量，3 次各 361 次移动均重建 361 次曲线，详见 results。测量的是窗口内的 UI 线程工作，并非显示帧率。
-- 缺口来源、整窗分析覆盖及未收到接单响应仍待复现。无长驻实验进程。下一步先固定反例，改造历史页与生产分析。
+- A 已复现并修复。清空原版演示预设事件后再分析原始帧，TopEvents 为空。现在示例从受控 Provider、时钟走 TelemetryHub 和 CaptureOnceAsync。SamplingGaps 按首次读数建立预期，按真实帧合并设备、指标或整轮缺口，帧间停顿单列。摘要及投影保留时间和来源，旧示例保留 v1 ID，v2 种子不覆盖。
+- 通过 342 项相关 xUnit、23 项 pytest、54 例离线回放、WPF → 回环队列、--demo 桌面与 SQL。两组反例通过。无后台实验。稳定提交通过 git log 查看，下一步为宽幅曲线与交互，接着实现不可变选区、兼容迁移、多报告及队列丢包验证。
 
 ## 视觉路线草案
 

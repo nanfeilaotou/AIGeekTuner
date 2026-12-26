@@ -33,6 +33,9 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
             ? key : throw new ArgumentException("非标准指标。");
 
         var t = context.Telemetry;
+        long Offset(DateTimeOffset at) => (long)(at - t.Metadata.StartedAtUtc).TotalMilliseconds;
+        static string? Source(string value) =>
+            Enum.TryParse<TelemetrySourceKind>(value, out var kind) && Enum.IsDefined(kind) ? kind.ToString() : null;
         if (t.Metadata.SessionId != context.Metadata.SessionId || t.Statistics.Count > 128 ||
             t.Events.Count > 20 || context.WindowsIncidents?.Incidents.Count > 20)
             throw new ArgumentException("会话证据范围无效。");
@@ -51,9 +54,24 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
             changes = t.Events.Select((e, i) => new
             {
                 id = Alias("e", i, e.EvidenceId),
-                offset_ms = (long)(e.TimestampUtc - t.Metadata.StartedAtUtc).TotalMilliseconds,
+                offset_ms = Offset(e.TimestampUtc),
                 kind = Enum.Parse<Models.Sessions.TelemetrySessionEventType>(e.Type).ToString(),
-                metric = string.IsNullOrEmpty(e.MetricKey) ? null : Metric(e.MetricKey)
+                metric = string.IsNullOrEmpty(e.MetricKey) ? null : Metric(e.MetricKey),
+                device = string.IsNullOrEmpty(e.DeviceKey) ? null : Device(e.DeviceKey),
+                prev_source = e.Type == "MetricSourceChanged" ? Source(e.From) : null,
+                source = Source(e.Source),
+                gap = e.Gap == null ? null : new
+                {
+                    level = e.Gap.Kind.ToString(), frames = e.Gap.MissingFrames,
+                    last_ms = Offset(e.Gap.LastMissingUtc),
+                    resumed_ms = e.Gap.ResumedUtc is { } at ? (long?)Offset(at) : null,
+                    cut_left = e.Gap.CutLeft, cut_right = e.Gap.CutRight,
+                    signals = e.Gap.Signals.Select(s => new
+                    {
+                        metric = Metric(s.Metric), unit = s.Unit.ToString(),
+                        before = s.PreviousSource?.ToString(), after = s.ResumedSource?.ToString()
+                    })
+                }
             }),
             incidents = (context.WindowsIncidents?.Incidents ?? []).Select((e, i) => new
             {

@@ -170,3 +170,17 @@ def test_real_ollama_adapter_with_mock_transport(case):
             assert len(calls) == (2 if case in {"invalid_json", "bad_id", "twice"} else 1)
 
     asyncio.run(run())
+
+
+def test_gap_contract_preserves_cutoffs_and_rejects_invented_recovery(client):
+    signal = dict(metric="gpu.core.temperature", unit="Celsius", before="HwInfo", after=None)
+    gap = dict(level="Device", frames=6, last_ms=215000, resumed_ms=None, cut_left=False,
+               cut_right=True, signals=[signal])
+    event = {**SAMPLE["changes"][0], "device": "d1", "gap": gap}
+    valid = {**SAMPLE, "changes": [event]}
+    assert Snapshot.model_validate(valid).changes[0].gap.frames == 6
+    for patch in (dict(level="private-text"), dict(frames=362), dict(last_ms=208000),
+                  dict(resumed_ms=216000), dict(signals=[dict(signal, before="private-text")])):
+        response = client.post(URI, headers=AUTH, json={**valid, "changes": [{**event, "gap": gap | patch}]})
+        assert response.status_code == 422
+        assert "private-text" not in response.text

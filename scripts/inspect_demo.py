@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-DEMO = "demo-display-4101-v1"
+DEMO = "demo-display-4101-v2"
 METRIC = "gpu.core.utilization"
 
 # 从所有采样帧出发。指标条件放在子查询内部，空帧才能保留在分母。

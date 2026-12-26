@@ -13,7 +13,7 @@ namespace AIGeekTuner.ViewModels;
 
 internal sealed record TimelineRow(HistoryEntry Entry)
 {
-    public string Title => Entry.Origin == "demo" ? "示例 · 显示驱动恢复" : Entry.Start.ToLocalTime().ToString("MM-dd  HH:mm:ss");
+    public string Title => Entry.Origin == "demo" ? "示例 · " + OfflineCase.Title(Entry.Id) : Entry.Start.ToLocalTime().ToString("MM-dd  HH:mm:ss");
     public string Metadata => $"{Entry.SampleCount:N0} 帧   ·   {Entry.IncidentCount} 条事件";
     public string State => Entry.Status switch
     {
@@ -184,7 +184,7 @@ internal sealed class TimelineViewModel : ViewModelBase
         if (history != null && _focus is { } anchor && Events.Any(e => e.Incident.OccurredAtUtc == anchor))
         {
             var (before, after) = history.Around(anchor);
-            string Side(WindowMean side) => $"{Format(side.Average)}（{side.Valid}/{side.Frames}）";
+            string Side(WindowStatistics side) => $"{Format(side.Average)}（{side.Valid}/{side.Frames}）";
             EventComparison = $"{anchor.ToLocalTime():HH:mm:ss}   ·   事前均值 {Side(before)}   事后均值 {Side(after)}";
         }
         OnPropertyChanged(nameof(EventComparison));
@@ -398,7 +398,7 @@ internal sealed class TimelineViewModel : ViewModelBase
 
     private async Task ShowDemoAsync(SessionDatabase db, CancellationToken token)
     {
-        await Task.Run(() => OfflineCase.Seed(db), token);
+        await Task.Run(() => OfflineCase.SeedAsync(db, token: token), token);
         token.ThrowIfCancellationRequested();
         // 固定日期演示数据可能落在真实会话的第 20 页以外。直接定位到示例所在的本地日。
         var date = OfflineCase.Start.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

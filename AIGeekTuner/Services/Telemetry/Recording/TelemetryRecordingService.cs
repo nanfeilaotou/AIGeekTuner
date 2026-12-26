@@ -56,6 +56,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         private readonly ITelemetryHub _hub;
         private readonly ITelemetrySessionStore? _store;
         private readonly int _maxSamples;
+        private readonly TimeProvider _time;
 
         private TelemetryRecordingSession? _session;
         private CancellationTokenSource? _loopCts;
@@ -73,11 +74,13 @@ namespace AIGeekTuner.Services.Telemetry.Recording
         public TelemetryRecordingService(
             ITelemetryHub hub,
             ITelemetrySessionStore? store = null,
-            int? maxSamplesOverride = null)
+            int? maxSamplesOverride = null,
+            TimeProvider? time = null)
         {
             _hub = hub ?? throw new ArgumentNullException(nameof(hub));
             _store = store;
             _maxSamples = maxSamplesOverride ?? MaxSamples;
+            _time = time ?? TimeProvider.System;
         }
 
         /// <summary>最近一次 finalize 的保存路径；保存失败或未配置 store 时为 null。</summary>
@@ -150,7 +153,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 _latestSample = null;
                 _liveMetrics.Clear();
                 LastError = null;
-                var session = TelemetryRecordingSession.Start(intervalMs, DateTimeOffset.UtcNow);
+                var session = TelemetryRecordingSession.Start(intervalMs, _time.GetUtcNow());
                 var loopCts = new CancellationTokenSource();
                 _session = session;
                 _loopCts = loopCts;
@@ -217,7 +220,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     {
                         // 保留空采样，既能计入缺失率，也不会因连续异常绕过会话上限。
                         ExceptionLogWriter.Write(error, "Telemetry/recorder capture");
-                        var at = DateTimeOffset.UtcNow;
+                        var at = _time.GetUtcNow();
                         session.AddEvent(TelemetrySessionEvent.Simple(
                             TelemetrySessionEventType.SampleGap, at, "本轮采集失败"));
                         sample = new TelemetrySample(++_sequence, at, 0, []);
@@ -264,7 +267,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 LastError = "录制意外中断，已尝试保留现有采样。";
             }
 
-            var finalized = session with { Status = status, CompletedAtUtc = DateTimeOffset.UtcNow };
+            var finalized = session with { Status = status, CompletedAtUtc = _time.GetUtcNow() };
             try
             {
                 finalized = finalized with { Summary = TelemetrySessionAnalyzer.Analyze(finalized) };
@@ -337,7 +340,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var snapshot = _sequence == 0
                 ? await _hub.ReadInitialFrameAsync(cancellationToken).ConfigureAwait(false)
                 : await _hub.ReadAsync(cancellationToken).ConfigureAwait(false);
-            var completedAt = DateTimeOffset.UtcNow;
+            var completedAt = _time.GetUtcNow();
 
             var sequence = Interlocked.Increment(ref _sequence);
             var sample = new TelemetrySample(

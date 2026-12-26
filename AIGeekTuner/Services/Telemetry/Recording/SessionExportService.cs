@@ -291,7 +291,8 @@ public sealed class SessionExportService : ISessionExportService
                     ? string.Empty
                     : $"（{Inline(@event.From)} → {Inline(@event.To)}）";
                 builder.AppendLine(
-                    $"- { @event.TimestampUtc:yyyy-MM-dd HH:mm:ss} UTC · {@event.Type}{transition}：{Inline(@event.Detail)}");
+                    $"- {@event.TimestampUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss.fff} UTC · {@event.Type} " +
+                    $"{Inline(@event.DeviceKey ?? "")}{transition} · {Inline(@event.Detail)}");
             }
         }
 

@@ -3,6 +3,7 @@ using AIGeekTuner.Models.Sessions;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.AI.Providers.Runtime;
 using AIGeekTuner.Services.Storage.Timeline;
+using AIGeekTuner.Services.Telemetry;
 using AIGeekTuner.Services.Telemetry.Recording;
 
 namespace AIGeekTuner.Services.SessionAnalysis;
@@ -10,28 +11,66 @@ namespace AIGeekTuner.Services.SessionAnalysis;
 /// <summary>可重复的离线教学案例。只回放固定模型响应，仍经过生产解析、证据校验和本地安全复核。</summary>
 internal static class OfflineCase
 {
-    public const string Id = "demo-display-4101-v1";
+    public const string Id = "demo-display-4101-v2";
+    public const string Legacy = "demo-display-4101-v1";
+    public const string NoGap = "demo-display-full-v2";
+    public const string NoIncident = "demo-sensor-only-v2";
     internal static readonly DateTimeOffset Start = new(2026, 5, 18, 12, 40, 0, TimeSpan.Zero);
     public const string Label = "离线示例 · 合成数据";
-    public static bool IsDemo(string? id) => string.Equals(Id, id, StringComparison.Ordinal);
-
-    public static void Seed(SessionDatabase db)
+    public static bool IsDemo(string? id) => id is Id or Legacy or NoGap or NoIncident;
+    public static string Title(string id) => id switch
     {
-        if (db.Contains(Id))
+        NoGap => "驱动恢复 · 读数完整",
+        NoIncident => "采样中断 · 无系统事件",
+        Legacy => "驱动恢复 · 旧版示例",
+        _ => "显示驱动恢复"
+    };
+
+    // 唯一注入的是来源、时钟和 Windows 事件。采样与归一化沿用真实录制器。
+    public static async Task SeedAsync(SessionDatabase db, string id = Id, CancellationToken token = default)
+    {
+        if (id is not (Id or NoGap or NoIncident)) throw new ArgumentOutOfRangeException(nameof(id));
+        if (db.Contains(id))
         {
-            if (db.Origin(Id) != "demo") throw new InvalidOperationException("示例 ID 与已有记录冲突。");
+            if (db.Origin(id) != "demo") throw new InvalidOperationException("示例 ID 与已有记录冲突。");
             return;
         }
-        var start = Start;
-        var recording = TelemetryRecordingSession.Start(1000, start) with { Id = Id };
-        var gpu = TelemetryDeviceIdentity.GpuByIndex(0, "示例显卡");
-        var cpu = TelemetryDeviceIdentity.Cpu("示例处理器");
-        var memory = TelemetryDeviceIdentity.Memory("示例内存");
-        var random = new Random(4101);
+        var start = Start.AddMinutes(id switch { NoGap => 10, NoIncident => 20, _ => 0 });
+        var recording = TelemetryRecordingSession.Start(1000, start) with { Id = id };
+        var provider = new ReplayProvider(start, id);
+        var recorder = new TelemetryRecordingService(new TelemetryHub([provider]), time: provider);
         for (var i = 0; i <= 360; i++)
         {
-            var at = start.AddSeconds(i);
-            var gap = i is >= 210 and < 216;
+            token.ThrowIfCancellationRequested();
+            provider.Second = i;
+            recording.AddSample(await recorder.CaptureOnceAsync(recording, token).ConfigureAwait(false));
+        }
+        recording = recording with { CompletedAtUtc = start.AddMinutes(6), Status = RecordingStatus.Completed };
+        WindowsIncident[] incidents = id == NoIncident ? [] :
+            [new(start.AddSeconds(213), IncidentCategory.DisplayDriver, IncidentSeverity.Warning,
+                "Display", 4101, "System", 1, "显示驱动程序停止响应后已恢复（合成事件）", null, "incident:0001")];
+        var evidence = new SessionIncidentEnvelope(1, id, start.AddMinutes(6), start, start.AddMinutes(6),
+            TimeSpan.Zero, TimeSpan.Zero, IncidentQueryStatus.Success,
+            [new("System", IncidentQueryStatus.Success, null, incidents.Length)], incidents);
+        db.Write(recording with { Summary = TelemetrySessionAnalyzer.Analyze(recording) }, "demo", token, evidence);
+    }
+
+    private sealed class ReplayProvider(DateTimeOffset start, string id) : TimeProvider, ITelemetryProvider
+    {
+        private readonly TelemetryDeviceIdentity gpu = TelemetryDeviceIdentity.GpuByIndex(0, "示例显卡");
+        private readonly TelemetryDeviceIdentity cpu = TelemetryDeviceIdentity.Cpu("示例处理器");
+        private readonly TelemetryDeviceIdentity memory = TelemetryDeviceIdentity.Memory("示例内存");
+        private readonly Random random = new(4101);
+        public int Second { get; set; }
+        public override DateTimeOffset GetUtcNow() => start.AddSeconds(Second);
+        public TelemetrySourceKind SourceKind => id == NoIncident ? TelemetrySourceKind.Aida64 : TelemetrySourceKind.HwInfo;
+
+        public Task<TelemetryProviderResult> ReadSnapshotAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var at = GetUtcNow();
+            var i = Second;
+            var gap = id != NoGap && i is >= 210 and < 216;
             var load = i switch
             {
                 < 50 => 24 + 6 * Math.Sin(i / 9d),
@@ -52,7 +91,7 @@ internal static class OfflineCase
             };
             TelemetryReading Reading(TelemetryDeviceIdentity device, TelemetryMetricKey metric, double value,
                 TelemetryUnit unit = TelemetryUnit.Percent) =>
-                new(metric, Math.Round(value, 1), unit, device, TelemetrySourceKind.HwInfo, metric.Value, Label, at);
+                new(metric, Math.Round(value, 1), unit, device, SourceKind, metric.Value, Label, at);
             List<TelemetryReading> readings =
             [
                 Reading(cpu, TelemetryMetricKey.CpuTotalUtilization, 32 + 7 * Math.Sin(i / 13d) + random.Next(-3, 4)),
@@ -60,22 +99,14 @@ internal static class OfflineCase
             ];
             if (!gap)
             {
-                readings.Add(Reading(gpu, TelemetryMetricKey.GpuCoreUtilization, load + random.Next(-2, 3)));
+                var value = load + random.Next(-2, 3);
+                if (id == NoIncident) value *= .85;
+                if (i == 244 || id == NoGap && i == 213) value = 0;
+                readings.Add(Reading(gpu, TelemetryMetricKey.GpuCoreUtilization, value));
                 readings.Add(Reading(gpu, TelemetryMetricKey.GpuCoreTemperature, temperature, TelemetryUnit.Celsius));
             }
-            recording.AddSample(new(i + 1, at, 4, readings));
+            return Task.FromResult(new TelemetryProviderResult(TelemetrySourceStatus.Ready, Label, [], readings, at));
         }
-        recording.AddEvent(TelemetrySessionEvent.Simple(TelemetrySessionEventType.SampleGap,
-            start.AddSeconds(210), "示例显卡连续 6 秒缺测，其他指标仍可用。"));
-        recording.SetInitialSources([new(TelemetrySourceKind.HwInfo, TelemetrySourceStatus.Ready, Label, 4, start, 4)]);
-        recording.SetLatestSources([new(TelemetrySourceKind.HwInfo, TelemetrySourceStatus.Ready, Label, 4, start.AddMinutes(6), 4)]);
-        recording = recording with { CompletedAtUtc = start.AddMinutes(6), Status = RecordingStatus.Completed };
-        var evidence = new SessionIncidentEnvelope(1, Id, start.AddMinutes(6), start, start.AddMinutes(6),
-            TimeSpan.Zero, TimeSpan.Zero, IncidentQueryStatus.Success,
-            [new("System", IncidentQueryStatus.Success, null, 1)],
-            [new(start.AddSeconds(213), IncidentCategory.DisplayDriver, IncidentSeverity.Warning,
-                "Display", 4101, "System", 1, "显示驱动程序停止响应后已恢复（合成事件）", null, "incident:0001")]);
-        db.Write(recording with { Summary = TelemetrySessionAnalyzer.Analyze(recording) }, "demo", incidents: evidence);
     }
 
     public static ISessionAnalysisService Replay() =>

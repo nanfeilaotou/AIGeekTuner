@@ -1,6 +1,5 @@
 using AIGeekTuner.Services.Telemetry.Recording;
 using System.Text;
-using AIGeekTuner.Models.Sessions;
 
 namespace AIGeekTuner.Services.SessionAnalysis
 {
@@ -51,6 +50,14 @@ namespace AIGeekTuner.Services.SessionAnalysis
 
         public string BuildUserPrompt(TelemetrySessionAnalyzer.TelemetryAnalysisContext context)
         {
+            return Compose(context, null);
+        }
+
+        public string BuildUserPrompt(DiagnosticEvidenceContext context) => Compose(context.Telemetry, context);
+
+        private static string Compose(TelemetrySessionAnalyzer.TelemetryAnalysisContext context,
+            DiagnosticEvidenceContext? combined)
+        {
             var builder = new StringBuilder();
             builder.AppendLine("请基于以下确定性会话分析上下文输出 JSON 结果（字段与证据 ID 只能取自下文）。");
             builder.AppendLine();
@@ -78,54 +85,12 @@ namespace AIGeekTuner.Services.SessionAnalysis
             foreach (var @event in context.Events)
             {
                 builder.AppendLine(
-                    $"{@event.EvidenceId} | {@event.Type} | at={@event.TimestampUtc:HH:mm:ss} | source={@event.Source} "
+                    $"{@event.EvidenceId} | {@event.Type} | at={@event.TimestampUtc:HH:mm:ss} | device={@event.DeviceKey} source={@event.Source} "
                     + $"metric={@event.MetricKey} | {@event.From} -> {@event.To} | {@event.Detail}");
             }
 
             builder.AppendLine();
-            builder.AppendLine("要求：summary 为 100~400 字的总体说明；confidence 是对本次分析结论的置信度(0.0~1.0)，不是硬件健康度；"
-                + "recommendations 仅允许观察/复测/检查驱动/检查散热/对照厂商规格/针对性测试；"
-                + "uncertainties 必须明确说明当前数据无法判断的内容。");
-            return builder.ToString();
-        }
-
-        /// <summary>V2-M4.3：组合证据 user prompt。WindowsIncidents 为 null 时明确告知无事件证据（防编造）。</summary>
-        public string BuildUserPrompt(DiagnosticEvidenceContext context)
-        {
-            var builder = new StringBuilder();
-            builder.AppendLine("请基于以下确定性会话分析上下文输出 JSON 结果（字段与证据 ID 只能取自下文）。");
-            builder.AppendLine();
-            builder.AppendLine("[METADATA]");
-            builder.AppendLine($"sessionId={context.Metadata.SessionId} duration={context.Telemetry.Metadata.Duration} samples={context.Telemetry.Metadata.SampleCount} intervalMs={context.Telemetry.Metadata.IntervalMs}");
-            builder.AppendLine();
-            builder.AppendLine("[SOURCES]");
-            foreach (var source in context.Telemetry.Sources)
-            {
-                builder.AppendLine($"{source.Source}: {source.Status} (rawReadings={source.RawReadings})");
-            }
-
-            builder.AppendLine();
-            builder.AppendLine("[STATISTICS]");
-            foreach (var statistic in context.Telemetry.Statistics)
-            {
-                builder.AppendLine(
-                    $"{statistic.EvidenceId} | device={statistic.DeviceKey} metric={statistic.MetricKey} unit={statistic.Unit} "
-                    + $"samples={statistic.Samples} coverage={statistic.CoveragePercent}% "
-                    + $"min={statistic.Min} avg={statistic.Avg} max={statistic.Max} p95={statistic.P95}");
-            }
-
-            builder.AppendLine();
-            builder.AppendLine("[TOP EVENTS]");
-            foreach (var @event in context.Telemetry.Events)
-            {
-                builder.AppendLine(
-                    $"{@event.EvidenceId} | {@event.Type} | at={@event.TimestampUtc:HH:mm:ss} | source={@event.Source} "
-                    + $"metric={@event.MetricKey} | {@event.From} -> {@event.To} | {@event.Detail}");
-            }
-
-            builder.AppendLine();
-            AppendIncidentSection(context, builder);
-
+            if (combined != null) AppendIncidentSection(combined, builder);
             builder.AppendLine();
             builder.AppendLine("要求：summary 为 100~400 字的总体说明；confidence 是对本次分析结论的置信度(0.0~1.0)，不是硬件健康度；"
                 + "recommendations 仅允许观察/复测/检查驱动/检查散热/对照厂商规格/针对性测试；"

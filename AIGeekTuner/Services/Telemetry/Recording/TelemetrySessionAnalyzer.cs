@@ -26,7 +26,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             (TelemetryUnit.Watt, new ChangeRule(25, 0.25)),
         ];
 
-        public static TelemetrySessionSummary Analyze(TelemetryRecordingSession session)
+        public static TelemetrySessionSummary Analyze(TelemetryRecordingSession session) => Analyze(session, null);
+
+        internal static TelemetrySessionSummary Analyze(TelemetryRecordingSession session, CoverageBoundary? boundary)
         {
             ArgumentNullException.ThrowIfNull(session);
 
@@ -41,11 +43,12 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var detected = new TopEvents();
             foreach (var entry in session.Events)
             {
-                if (entry.Type is TelemetrySessionEventType.SampleGap
-                    or TelemetrySessionEventType.SourceStateChanged
+                // 原始的逐轮空帧和切源保留在录制明细，摘要按实际帧重新聚合。
+                if (entry.Type is TelemetrySessionEventType.SourceStateChanged
                     or TelemetrySessionEventType.SourceUnavailable)
                     detected.Add(entry, 80);
             }
+            SamplingGaps.Scan(session, boundary, detected.Add);
 
             foreach (var items in series.Values)
             {
@@ -376,7 +379,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             string MetricKey,
             string From,
             string To,
-            string Detail);
+            string Detail,
+            string? DeviceKey = null,
+            SamplingGap? Gap = null);
 
         private static readonly JsonSerializerOptions ContextOptions = new()
         {
@@ -418,7 +423,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     @event.MetricKey ?? string.Empty,
                     @event.From,
                     @event.To,
-                    @event.Detail)).ToArray());
+                    @event.Detail, @event.DeviceKey, @event.Gap)).ToArray());
         }
 
         public static string SerializeAnalysisContext(TelemetryAnalysisContext context) =>

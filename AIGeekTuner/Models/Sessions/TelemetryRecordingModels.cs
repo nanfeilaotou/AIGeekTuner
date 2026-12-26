@@ -19,8 +19,18 @@ namespace AIGeekTuner.Models.Sessions
         MetricSourceChanged,
         SignificantChange,
         ThrottleObserved,
-        SampleGap
+        SampleGap,
+        SamplingDelay
     }
+
+    public enum GapKind { Metric, Device, Capture }
+
+    public sealed record AbsentSignal(string Metric, TelemetryUnit Unit, TelemetrySourceKind? PreviousSource,
+        TelemetrySourceKind? ResumedSource);
+
+    // 起点在外层事件。末帧不等于恢复时刻，范围外不推测恢复或持续时长。
+    public sealed record SamplingGap(GapKind Kind, DateTimeOffset LastMissingUtc, DateTimeOffset? ResumedUtc,
+        int MissingFrames, IReadOnlyList<AbsentSignal> Signals, bool CutLeft = false, bool CutRight = false);
 
     /// <summary>一次 Hub 采样：只含 canonical 读数与真实时间戳（§5）。</summary>
     public sealed record TelemetrySample(
@@ -38,7 +48,8 @@ namespace AIGeekTuner.Models.Sessions
         string? DeviceKey,
         string From,
         string To,
-        string Detail)
+        string Detail,
+        SamplingGap? Gap = null)
     {
         public static TelemetrySessionEvent Simple(
             TelemetrySessionEventType type,

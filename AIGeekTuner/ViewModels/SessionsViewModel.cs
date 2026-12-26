@@ -1167,6 +1167,8 @@ namespace AIGeekTuner.ViewModels
                 var head = @event.Type switch
                 {
                     TelemetrySessionEventType.ThrottleObserved => "CPU Throttle",
+                    TelemetrySessionEventType.SampleGap => (@event.DeviceKey ?? "全部来源") + " · 缺测",
+                    TelemetrySessionEventType.SamplingDelay => "采样间隔过长",
                     TelemetrySessionEventType.SourceStateChanged or
                     TelemetrySessionEventType.SourceUnavailable => @event.Source ?? "来源",
                     TelemetrySessionEventType.MetricSourceChanged => @event.DeviceKey + " · " + @event.MetricKey + " 来源",
