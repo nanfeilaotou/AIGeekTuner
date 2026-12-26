@@ -253,6 +253,82 @@ def test_wait_deadline_expires_while_worker_is_busy_and_clears_slot():
         assert api.get(URI+"/"+active["id"], headers=AUTH).json()["state"] == "running"
 
 
+def test_adapter_finishing_after_timeout_cannot_publish_a_late_result():
+    async def late(snapshot):
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            return await fixture(snapshot)  # 模拟在处理取消时返回了原本的结果。
+
+    with TestClient(create_app(TOKEN, infer=late, timeout=.03)) as api:
+        job = api.post(URI, headers=AUTH, json=SAMPLE).json()
+        path = URI + "/" + job["id"]
+        result = finish(api, path)
+        assert result["state"] == "timed_out" and result["error"] == "inference_timeout"
+        assert api.get(path + "/result", headers=AUTH).status_code == 409
+        assert api.post(path + "/cancel", headers=AUTH).json() == result
+        assert api.get("/v1/metrics", headers=AUTH).json()["totals"] == {"submitted": 1, "timed_out": 1}
+
+
+def test_synchronous_late_result_cannot_beat_delayed_timeout_callback():
+    async def blocking(snapshot):
+        time.sleep(.05)  # 模拟同步解析超过预算，故意不给事件循环执行超时回调的机会。
+        return await fixture(snapshot)
+
+    with TestClient(create_app(TOKEN, infer=blocking, timeout=.01)) as api:
+        job = api.post(URI, headers=AUTH, json=SAMPLE).json()
+        assert finish(api, URI + "/" + job["id"])["error"] == "inference_timeout"
+
+
+def test_expired_inference_keeps_its_worker_until_cleanup_completes():
+    async def run():
+        cleaning, release = asyncio.Event(), asyncio.Event()
+
+        async def cleanup(snapshot):
+            try:
+                await asyncio.sleep(5)
+            except asyncio.CancelledError:
+                cleaning.set()
+                await release.wait()
+            return await fixture(snapshot)
+
+        queue = Queue(cleanup, "test", timeout=.03)
+        try:
+            snapshot = Snapshot.model_validate(SAMPLE)
+            job = queue.submit("active", "trace", snapshot)
+            await asyncio.wait_for(cleaning.wait(), 2)
+            assert queue.get(job.id).state == "timed_out"
+            assert queue.cancel(job.id).error == "inference_timeout"
+            assert queue.submit("next", "trace2", snapshot).state == "queued"
+            assert len(queue.running) == 1 and queue.inference_calls == 1
+        finally:
+            release.set()
+            await queue.close()
+
+    asyncio.run(run())
+
+
+def test_overdue_queued_job_expires_before_cancel_or_admission_even_if_timer_is_delayed():
+    async def run():
+        queue = Queue(slow, "test", waiting=1)
+        snapshot = Snapshot.model_validate(SAMPLE)
+        try:
+            queue.submit("busy", "a", snapshot)
+            old = queue.submit("waiting", "b", snapshot)
+            # 保持事件循环在本轮，不让定时器先执行。
+            old.created -= queue.queue_timeout + 1
+            assert queue.cancel_submission("waiting").error == "queue_timeout"
+            other = queue.submit("next", "c", snapshot)
+            other.created -= queue.queue_timeout + 1
+            assert queue.submit("admit", "d", snapshot).state == "queued"
+            assert other.state == "timed_out"
+            assert queue.totals["timed_out"] == 2 and not queue.totals["cancelled"]
+        finally:
+            await queue.close()
+
+    asyncio.run(run())
+
+
 def test_failed_worker_releases_slot_and_late_completion_cannot_resurrect_job():
     async def run():
         calls = 0

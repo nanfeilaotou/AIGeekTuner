@@ -39,6 +39,9 @@ class Job:
     def status(self) -> Status:
         return Status(id=self.id, state=self.state, trace_id=self.trace, error=self.error)
 
+    def execution_overdue(self) -> bool:
+        return self.state == "running" and self.expiry is not None and self.expiry.when() <= asyncio.get_running_loop().time()
+
 
 class Queue:
     def __init__(self, infer: Infer, model: str, workers: int = 1, waiting: int = 4,
@@ -59,6 +62,13 @@ class Queue:
         self.closing = False
 
     def purge(self):
+        # 定时回调可能排在本轮 HTTP 请求之后。先结算已过期的等待位，再判断满队列或取消。
+        now = time.monotonic()
+        while self.pending and now - self.pending[0].created >= self.queue_timeout:
+            self._expire_wait(self.pending[0])
+        self._trim_history()
+
+    def _trim_history(self):
         cutoff = time.monotonic() - self.retention
         while self.history and (len(self.history) > self.keep or self.history[0].finished <= cutoff):
             old = self.history.popleft()
@@ -72,6 +82,8 @@ class Queue:
         if existing:
             if existing.digest != digest:
                 raise JobError("idempotency_conflict", 409)
+            if existing.execution_overdue():
+                self._expire_running(existing)
             self.totals["reused"] += 1
             return existing
         # 客户端只允许找回已接单任务，过期、重启或从未接单时不重新创建。
@@ -94,11 +106,20 @@ class Queue:
             self.pending.remove(job)
             self._finish(job, "timed_out", "queue_timeout")
 
+    def _expire_running(self, job: Job):
+        if job.state == "running":
+            # 先固定对外可见的终态。适配器即使吞掉取消或继续清理，也只能由 _release 释放执行位。
+            job.task.cancel()
+            self._finish(job, "timed_out", "inference_timeout")
+
     def get(self, job_id: str) -> Job:
         self.purge()
         if job_id not in self.by_id:
             raise JobError("not_found", 404)
-        return self.by_id[job_id]
+        job = self.by_id[job_id]
+        if job.execution_overdue():
+            self._expire_running(job)
+        return job
 
     def _start(self):
         while not self.closing and self.pending and len(self.running) < self.workers:
@@ -110,6 +131,7 @@ class Queue:
                 self._finish(job, "timed_out", "queue_timeout")
                 continue
             job.state = "running"
+            job.expiry = asyncio.get_running_loop().call_later(self.timeout, self._expire_running, job)
             task = asyncio.create_task(self._run(job))
             job.task = task
             self.running.add(task)
@@ -121,14 +143,15 @@ class Queue:
 
     async def _run(self, job: Job):
         try:
-            async with asyncio.timeout(self.timeout):
-                snap = job.snapshot
-                self.inference_calls += 1
-                analysis, repaired = await self.infer(snap)
-                if not all(set(f.evidenceIds) <= snap.ids for f in analysis.findings):
-                    raise InvalidOutput
-                result = Result(id=job.id, model=self.model, repair_used=repaired, result=analysis)
-                self._finish(job, "succeeded", result=result)
+            snap = job.snapshot
+            self.inference_calls += 1
+            analysis, repaired = await self.infer(snap)
+            if job.finished is not None:
+                return
+            if not all(set(f.evidenceIds) <= snap.ids for f in analysis.findings):
+                raise InvalidOutput
+            result = Result(id=job.id, model=self.model, repair_used=repaired, result=analysis)
+            self._finish(job, "succeeded", result=result)
         except asyncio.CancelledError:
             self._finish(job, "cancelled")
             raise
@@ -144,6 +167,9 @@ class Queue:
     def _finish(self, job: Job, state: State, error: str | None = None, result: Result | None = None):
         if job.finished is not None:
             return
+        if job.execution_overdue():
+            # 同步解析占用事件循环时，结果可能先于超时回调返回。
+            state, error, result = "timed_out", "inference_timeout", None
         if job.expiry:
             job.expiry.cancel()
             job.expiry = None
@@ -151,7 +177,7 @@ class Queue:
         job.state, job.error, job.result, job.snapshot, job.task = state, error, result, None, None
         self.totals[state] += 1
         self.history.append(job)
-        self.purge()
+        self._trim_history()
         log.info(json.dumps({"trace_id": job.trace, "state": state, "error": error,
                              "duration_ms": round((job.finished - job.created) * 1000)}))
 
