@@ -46,7 +46,8 @@ internal sealed record TimelineSummary(string Headline, string Notes, DateTimeOf
             string sample = exact.Length switch
             {
                 0 => "无同刻采样",
-                1 => exact[0].Value.HasValue ? Value(exact[0].Value) : "缺测",
+                1 => exact[0].Value.HasValue ? Value(exact[0].Value) :
+                    h.NearestFrame(at) < h.BeforeFirstObservation ? "尚无记录" : "缺测",
                 _ => $"{exact.Length} 帧同刻"
             };
             return new("事件前后", $"当帧  {sample}", gap, zero,

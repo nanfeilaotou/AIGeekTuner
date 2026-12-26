@@ -51,7 +51,6 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     private bool _busy;
     private string _message = "";
     private bool _hasNext;
-    private string? _lastId;
     private DateTimeOffset? _focus;
     private string? _focusId;
     private (DateTimeOffset Start, DateTimeOffset Last)? _selectionSpan;
@@ -198,10 +197,9 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         get => _selection;
         set
         {
-            if (_updating || value == null || value == _selection) return;
-            Publish(null);
-            SetProperty(ref _selection, value);
-            _ = RunAsync((db, token) => ReadSelectionAsync(db, value, token));
+            if (_updating || value == null || value == _selection || !Rows.Contains(value)) return;
+            var keep = BeginSelection(value);
+            _ = RunAsync((db, token) => ReadSelectionAsync(db, value, keep, token));
         }
     }
 
@@ -210,7 +208,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         get => _series;
         set
         {
-            if (_updating || value == null || value == _series) return;
+            if (_updating || value == null || value == _series || !Metrics.Contains(value)) return;
             Publish(null);
             SetProperty(ref _series, value);
             _ = _selectionSpan is { } span ? SelectSpanAsync(span.Start, span.Last) : LoadRangeAsync(_focus, _focusId);
@@ -232,7 +230,8 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         Sources +
         (History.Points.Count < History.Total ? $"   ·   图中 {History.Points.Count} 点" : "");
     public string PointText => Focused is not { } point ? "暂无读数" :
-        $"{point.At.ToLocalTime():HH:mm:ss.fff}   ·   {(point.Value.HasValue ? Format(point.Value) : "缺测")}   " +
+        $"{point.At.ToLocalTime():HH:mm:ss.fff}   ·   {(point.Value.HasValue ? Format(point.Value) :
+            _pointIndex < History!.BeforeFirstObservation ? "尚无记录" : "缺测")}   " +
         (point.Source.HasValue ? TelemetrySourceStatusViewModel.SourceDisplayName(point.Source.Value) : "");
     public string WindowText => History == null ? "" : AnalysisRange.Format(History.From, History.Until);
 
@@ -330,10 +329,8 @@ internal sealed partial class TimelineViewModel : ViewModelBase
             if (!current)
             {
                 Rows = [];
-                _selection = null;
+                BeginSelection(null);
                 OnPropertyChanged(nameof(Rows));
-                OnPropertyChanged(nameof(Selected));
-                await ReadSelectionAsync(db, null, token);
                 Message = "原始报告已删除或证据发生变化，无法定位。";
                 return;
             }
@@ -388,15 +385,15 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         var selectedId = prefer ?? Selected?.Entry.Id;
         _updating = true;
         Rows = result.Items.Take(PageSize).Select(e => new TimelineRow(e)).ToArray();
-        Publish(null);
-        _selection = Rows.FirstOrDefault(r => r.Entry.Id == selectedId) ?? Rows.FirstOrDefault();
+        var chosen = Rows.FirstOrDefault(r => r.Entry.Id == selectedId) ?? Rows.FirstOrDefault();
+        var keep = BeginSelection(chosen);
         Capacity = $"历史库  {result.Usage.UsedBytes / 1048576d:0.0} / {result.Usage.CapacityBytes / 1048576} MiB";
         OnPropertyChanged(nameof(Capacity));
         OnPropertyChanged(nameof(Rows));
         OnPropertyChanged(nameof(PageText));
         OnPropertyChanged(nameof(Selected));
         _updating = false;
-        await ReadSelectionAsync(db, _selection, token, target);
+        if (chosen != null) await ReadSelectionAsync(db, chosen, keep, token, target);
     }
 
     private static bool TryDate(string? text, out DateTimeOffset? value)
@@ -421,24 +418,31 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         return RefreshAsync();
     }
 
-    private async Task ReadSelectionAsync(SessionDatabase db, TimelineRow? row, CancellationToken token, TimelineTarget? target = null)
+    // 发布新录制编号前先同步清空上一份录制。即使数据库尚未打开，也不接受旧指标控件的迟到回写。
+    private MetricSeries? BeginSelection(TimelineRow? row)
     {
-        var keep = row?.Entry.Id == _lastId ? _series?.Metric : null;
-        _lastId = row?.Entry.Id;
-        Scenario = row?.Entry.Scenario ?? "";
+        var keep = row?.Entry.Id == _selection?.Entry.Id ? _series?.Metric : null;
+        var wasUpdating = _updating;
+        _updating = true;
+        _selection = row;
         _focus = null;
         _focusId = null;
         _selectionSpan = null;
-        _updating = true;
         _series = null;
         Metrics = [];
         Events = [];
         EventStatus = "";
         Publish(null);
+        Scenario = row?.Entry.Scenario ?? "";
+        if (!wasUpdating) OnPropertyChanged(nameof(Selected));
         RaiseSelection();
-        _updating = false;
-        if (row == null) return;
+        _updating = wasUpdating;
+        return keep;
+    }
 
+    private async Task ReadSelectionAsync(SessionDatabase db, TimelineRow row, MetricSeries? keep,
+        CancellationToken token, TimelineTarget? target = null)
+    {
         var id = row.Entry.Id;
         var data = await Task.Run(() => (Metrics: db.ListMetrics(id), Evidence: db.LoadIncidents(id)), token);
         token.ThrowIfCancellationRequested();

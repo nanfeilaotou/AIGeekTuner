@@ -202,6 +202,51 @@ public sealed class TimelineTests : IDisposable
     }
 
     [Fact]
+    public async Task SwitchingRecordings_ClearsPreviousSignalsAndIncidentsBeforePublishingTheNewId()
+    {
+        _archive.Save(Example("other"));
+        await _vm.Demo.ExecuteAsync();
+        await _vm.Locate.ExecuteAsync(Assert.Single(_vm.Events));
+        await _vm.OpenLibraryAsync();
+        var priorMetric = _vm.Metrics.Single(m => m.Metric.Metric == "gpu.core.temperature");
+        bool mixed = false;
+        _vm.PropertyChanged += (_, _) =>
+        {
+            if (_vm.Selected?.Entry.Id != "other") return;
+            mixed |= _vm.Events.Count != 0 || _vm.VisibleEvents.Count != 0 || _vm.Range != null ||
+                     _vm.Metrics.Contains(priorMetric) || _vm.SelectedMetric == priorMetric;
+        };
+        _vm.Selected = _vm.Rows.Single(r => r.Entry.Id == "other");
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (_vm.Busy) await Task.Delay(5, limit.Token);
+        var matching = _vm.History;
+        _vm.SelectedMetric = priorMetric; // 旧 ComboBox 绑定迟到。
+        while (_vm.Busy) await Task.Delay(5, limit.Token);
+        Assert.False(mixed);
+        Assert.NotNull(matching);
+        Assert.Same(matching, _vm.History);
+        Assert.Equal("storage.temperature", _vm.History!.Series.Metric);
+    }
+
+    [Fact]
+    public async Task FirstAppearance_IsNotReportedAsASensorDropoutAtTheCursorOrIncident()
+    {
+        var sample = Example("appears");
+        var frames = sample.Samples.Select((s, i) => i > 0 ? s :
+            s with { Readings = [s.Readings[1]] }).ToArray();
+        var incidents = Evidence(sample.Id);
+        _archive.Database!.Write(Finish(sample with { Samples = frames }), incidents: incidents with
+        {
+            Incidents = [incidents.Incidents[0] with { OccurredAtUtc = frames[0].CapturedAtUtc }]
+        });
+        await _vm.RefreshAsync();
+        _vm.FocusPoint(0);
+        Assert.Contains("尚无记录", _vm.PointText);
+        await _vm.Locate.ExecuteAsync(_vm.Events.Single());
+        Assert.Contains("尚无记录", _vm.Summary.Notes);
+    }
+
+    [Fact]
     public async Task Search_RespectsActualEventAndDeviceNames()
     {
         await _vm.Demo.ExecuteAsync();
