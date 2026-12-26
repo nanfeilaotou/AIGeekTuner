@@ -13,6 +13,11 @@ namespace AIGeekTuner.Views
         internal string? RequestedId { get; set; }
         internal ReportRequest? RequestedReport { get; set; }
 
+        private void RevealStage(object sender, DependencyPropertyChangedEventArgs args)
+        {
+            if (args.NewValue is true && IsLoaded) Behaviors.WorkbenchMotion.Reveal((UIElement)sender, 3);
+        }
+
         public SessionsPage()
         {
             InitializeComponent();

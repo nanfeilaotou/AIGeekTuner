@@ -126,54 +126,72 @@ internal sealed class QueueAnalysisService : ISessionAnalysisService, IDisposabl
         return new(port, token);
     }
 
-    public async Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken cancellationToken)
+    public Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken cancellationToken) =>
+        AnalyzeAsync(context, cancellationToken, null);
+
+    internal async Task<SessionAnalysisRun> AnalyzeAsync(DiagnosticEvidenceContext context, CancellationToken cancellationToken,
+        IProgress<string>? progress)
     {
         var sw = Stopwatch.StartNew();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.CancelAfter(_deadline);
         var ct = stop.Token;
-        string? job = null;
-        var terminal = false;
+        // 每次显式分析都有独立的键。仅同一次分析、同一份序列化输入可以找回接单结果。
+        var key = Guid.NewGuid().ToString("N");
+        int attempts = 0;
+        string? job = null, state = null;
+        bool terminal = false;
         var model = "本机队列";
-        SessionAnalysisRun Failure(string message) =>
-            new(false, null, message, [], job == null ? 0 : 1, sw.Elapsed, model, false);
+        SessionAnalysisRun Failure(string message) => new(false, null, message, [], attempts, sw.Elapsed, model, false);
+
+        async Task<string> CleanupAsync()
+        {
+            if (terminal) return state == "succeeded" ? "任务已完成，未采用结果。" : "任务已结束。";
+            if (attempts == 0) return "尚未提交。";
+            return await CancelAsync(job, key).ConfigureAwait(false);
+        }
+
         try
         {
             ct.ThrowIfCancellationRequested();
             var projection = EvidenceProjection.From(context);
-            using var request = new HttpRequestMessage(HttpMethod.Post, _client.BaseAddress)
+            Status accepted;
+            try
             {
-                Content = new StringContent(projection.Payload, Encoding.UTF8, "application/json")
-            };
-            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
-            using var accepted = await _client.SendAsync(request, ct).ConfigureAwait(false);
-            accepted.EnsureSuccessStatusCode();
-            using var body = JsonDocument.Parse(await accepted.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
-            var status = body.RootElement;
-            var id = status.GetProperty("id").GetString();
-            if (!Guid.TryParseExact(id, "N", out _)) return Failure("本机服务返回了无效任务编号。");
-            job = id;
+                progress?.Report("正在提交");
+                attempts++;
+                accepted = await SubmitAsync(projection.Payload, key, false, ct).ConfigureAwait(false);
+            }
+            catch (Exception error) when (!ct.IsCancellationRequested && CanRecover(error))
+            {
+                progress?.Report("响应中断，正在找回原任务");
+                await Task.Delay(100, ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                attempts++;
+                accepted = await SubmitAsync(projection.Payload, key, true, ct).ConfigureAwait(false);
+            }
+
+            job = accepted.Id;
             var path = $"/v1/diagnoses/{job}";
-            var state = status.GetProperty("state").GetString();
+            var status = accepted;
             var delay = 80;
-            while (state is "queued" or "running")
+            while (status.State is "queued" or "running")
             {
+                if (state != status.State) progress?.Report(status.State == "queued" ? "等待执行（最多 20 秒）" : "服务正在处理");
+                state = status.State;
                 await Task.Delay(delay, ct).ConfigureAwait(false);
                 delay = Math.Min(delay * 2, 800);
                 using var current = await GetAsync(path, ct).ConfigureAwait(false);
-                if (current.RootElement.GetProperty("id").GetString() != job)
-                    return Failure("任务状态与提交编号不一致。");
-                state = current.RootElement.GetProperty("state").GetString();
+                status = ParseStatus(current.RootElement);
+                if (status.Id != job) throw new JsonException("任务编号不一致。");
             }
-            terminal = state is "succeeded" or "failed" or "cancelled" or "timed_out";
-            if (state != "succeeded")
-                return Failure(state switch
-                {
-                    "cancelled" => "本机任务已取消。",
-                    "timed_out" => "本机模型推理超时。",
-                    _ => "本机任务失败，请检查 Ollama 模型和响应格式。"
-                });
 
+            state = status.State;
+            terminal = state is "succeeded" or "failed" or "cancelled" or "timed_out";
+            if (!terminal) throw new JsonException("未知任务状态。");
+            if (state != "succeeded") return Failure(Describe(status));
+
+            progress?.Report("正在取回并校验证据");
             using var result = await GetAsync(path + "/result", ct).ConfigureAwait(false);
             var root = result.RootElement;
             if (root.GetProperty("id").GetString() != job) return Failure("任务结果与提交编号不一致。");
@@ -182,7 +200,6 @@ internal sealed class QueueAnalysisService : ISessionAnalysisService, IDisposabl
             if (label is not { Length: > 0 and <= 96 } || label.Any(char.IsControl))
                 return Failure("服务模型标识无效。");
             model = "本机服务 · " + label;
-            // 不信任服务侧的校验结果。先验证本次别名集合，再恢复本地引用，最后由 VM 执行 SafetyGuard。
             var parsed = new SessionAnalysisJsonParser().Parse(
                 root.GetProperty("result").GetRawText(), projection.Aliases.Keys.ToArray());
             var findings = parsed.Findings.Select(f => f with
@@ -193,45 +210,140 @@ internal sealed class QueueAnalysisService : ISessionAnalysisService, IDisposabl
             return new(true, parsed with { Findings = findings }, null, [], repaired ? 2 : 1, sw.Elapsed, model,
                 repaired, JsonSerializer.Serialize(context, ContextOptions), "local-queue", "本机分析队列");
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { return Failure("本机服务等待超时，已请求取消。"); }
-        catch (HttpRequestException error)
+        catch (OperationCanceledException)
         {
-            return Failure(error.StatusCode switch
+            var outcome = await CleanupAsync().ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
+                throw new QueueCancelledException(outcome, cancellationToken);
+            return Failure((stop.IsCancellationRequested ? "本机服务总等待超时。" : "等待接单响应超时。") + outcome);
+        }
+        catch (ServiceError error)
+        {
+            var message = error.Status switch
             {
                 HttpStatusCode.Unauthorized => "本机服务认证失败，请重新启动配套脚本。",
                 HttpStatusCode.TooManyRequests => "本机队列已满，请稍后重试。",
-                HttpStatusCode.Conflict => "服务模式不匹配，示例需要回放服务，普通录制需要 Ollama 模式。",
-                _ => "本机服务不可用。可关闭队列选项，手动选择原有分析路径。"
-            });
+                HttpStatusCode.Conflict when error.Code == "idempotency_conflict" => "本次请求键已绑定不同的证据内容。",
+                HttpStatusCode.Conflict when error.Code == "mode_mismatch" => "服务模式不匹配，示例需要回放服务，普通录制需要 Ollama 模式。",
+                HttpStatusCode.Conflict => "任务当前状态与操作冲突。",
+                HttpStatusCode.NotFound when job == null => "无法确认是否接单。原任务未找到、已清理或服务已重启，未重新创建。",
+                HttpStatusCode.NotFound => "任务已过期、被清理或服务已重启。",
+                HttpStatusCode.UnprocessableEntity => "服务拒绝了本次证据格式。",
+                _ => "本机服务未能处理请求。"
+            };
+            if (job != null && !terminal && error.Status != HttpStatusCode.NotFound)
+                message += await CleanupAsync().ConfigureAwait(false);
+            return Failure(message);
+        }
+        catch (HttpRequestException)
+        {
+            if (job == null && attempts <= 1) return Failure("本机服务连接中断，无法确认是否接单。未自动切换模型。");
+            return Failure("本机服务连接中断。" + await CleanupAsync().ConfigureAwait(false));
         }
         catch (Exception error) when (error is ArgumentException or JsonException or KeyNotFoundException
                                        or InvalidOperationException or SessionAnalysisParseException)
         {
             ExceptionLogWriter.Write(error, "Queue/response rejected");
-            return Failure("本机服务数据格式或证据引用不符合约定。");
+            var info = attempts == 0 ? "" : await CleanupAsync().ConfigureAwait(false);
+            return Failure("本机服务数据格式或证据引用不符合约定。" + info);
         }
-        finally
+    }
+
+    private sealed record Status(string Id, string State, string? Error);
+
+    private sealed class ServiceError(HttpStatusCode status, string? code) : Exception
+    {
+        public HttpStatusCode Status { get; } = status;
+        public string? Code { get; } = code;
+    }
+
+    private static bool CanRecover(Exception error) => error is OperationCanceledException
+        or HttpRequestException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError };
+
+    private async Task<Status> SubmitAsync(string payload, string key, bool retryOnly, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        using var request = new HttpRequestMessage(HttpMethod.Post, _client.BaseAddress)
         {
-            if (job != null && !terminal)
-            {
-                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                try
-                {
-                    using var _ = await _client.PostAsync($"/v1/diagnoses/{job}/cancel", null, cleanup.Token)
-                        .ConfigureAwait(false);
-                }
-                catch (Exception error) { ExceptionLogWriter.Write(error, "Queue/cancel"); }
-            }
+            Content = new StringContent(payload, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("Idempotency-Key", key);
+        if (retryOnly) request.Headers.Add("X-Retry-Only", "1");
+        using var response = await _client.SendAsync(request, deadline.Token).ConfigureAwait(false);
+        using var body = await ReadAsync(response, deadline.Token).ConfigureAwait(false);
+        return ParseStatus(body.RootElement);
+    }
+
+    private static Status ParseStatus(JsonElement json)
+    {
+        var id = json.GetProperty("id").GetString();
+        if (!Guid.TryParseExact(id, "N", out _)) throw new JsonException("无效任务编号。");
+        return new(id, json.GetProperty("state").GetString() ?? "",
+            json.TryGetProperty("error", out var error) ? error.GetString() : null);
+    }
+
+    private static string Describe(Status status) => status.State switch
+    {
+        "cancelled" when status.Error == "cancelled_queued" => "队列已确认取消，任务未开始执行。",
+        "cancelled" => "队列已确认取消，底层模型仍可能在执行。",
+        "timed_out" when status.Error == "queue_timeout" => "排队超时，未启动推理。",
+        "timed_out" => "模型推理超时，底层计算可能仍在执行。",
+        "succeeded" => "任务已完成，取消未生效，结果未采用。",
+        "failed" when status.Error == "invalid_model_output" => "模型响应格式或引用无效。",
+        "failed" when status.Error == "ollama_unavailable" => "本机模型不可用。",
+        "failed" => "本机任务执行失败。",
+        _ => "已请求取消，服务尚未确认。"
+    };
+
+    private async Task<string> CancelAsync(string? id, string key)
+    {
+        // 不能用已取消的用户令牌做清理。两个入口都不会创建任务，独立预算最多两秒。
+        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        var path = id == null ? "/v1/submissions/cancel" : $"/v1/diagnoses/{id}/cancel";
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (id == null) request.Headers.Add("Idempotency-Key", key);
+        try
+        {
+            using var response = await _client.SendAsync(request, cleanup.Token).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return id == null ? "无法确认是否接单或取消，未找到该请求。" : "任务已过期、被清理或服务已重启，无法确认取消。";
+            using var body = await ReadAsync(response, cleanup.Token).ConfigureAwait(false);
+            var status = ParseStatus(body.RootElement);
+            if (id != null && id != status.Id) throw new JsonException("取消响应编号不一致。");
+            return Describe(status);
+        }
+        catch (Exception error)
+        {
+            ExceptionLogWriter.Write(error, "Queue/cancel");
+            return id == null ? "无法确认是否接单，取消请求也未得到确认。" : "已请求取消，但未得到确认。";
         }
     }
 
     private async Task<JsonDocument> GetAsync(string path, CancellationToken ct)
     {
         using var response = await _client.GetAsync(path, ct).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        return await ReadAsync(response, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (response.IsSuccessStatusCode) return JsonDocument.Parse(text);
+        string? code = null;
+        try
+        {
+            using var json = JsonDocument.Parse(text);
+            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String) code = error.GetString();
+        }
+        catch (JsonException) { }
+        throw new ServiceError(response.StatusCode, code);
     }
 
     public void Dispose() => _client.Dispose();
 }
+
+internal sealed class QueueCancelledException(string outcome, CancellationToken token)
+    : OperationCanceledException(outcome, token);

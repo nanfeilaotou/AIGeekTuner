@@ -258,7 +258,8 @@
                                 </StackPanel>
                             </DockPanel>
                         </Border>
-                        <DockPanel Margin="0,10,0,0" Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}">
+                        <DockPanel Margin="0,10,0,0" IsVisibleChanged="RevealStage"
+                                   Visibility="{Binding IsCurrentDetailAnalyzing, Converter={StaticResource BoolToVis}}">
                             <Button DockPanel.Dock="Right" Content="取消分析" Command="{Binding CancelAnalysisCommand}"
                                     Style="{StaticResource SecondaryButtonStyle}" Padding="12,5"/>
                             <TextBlock Text="{Binding ProgressText}" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource AccentBrush}"
@@ -278,7 +279,8 @@
                     </StackPanel>
                 </Border>
 
-                <Border Style="{StaticResource CardStyle}" Padding="18,15" Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}">
+                <Border Style="{StaticResource CardStyle}" Padding="18,15" IsVisibleChanged="RevealStage"
+                        Visibility="{Binding HasAnalysis, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <DockPanel>
                             <Border DockPanel.Dock="Left" Style="{StaticResource ScopePill}" Background="{DynamicResource WarningSurfaceBrush}">

@@ -62,6 +62,11 @@ try {
     if ($ProbeLoss) {
         $metrics = Invoke-RestMethod "$endpoint/v1/metrics" -NoProxy -MaximumRedirection 0 -TimeoutSec 3 -Headers $headers
         $observation = Get-Content -Raw -LiteralPath $probeFile | ConvertFrom-Json
+        if (-not $observation.firstCallRecovered -or $observation.uniqueJobs -ne 1 -or
+            $observation.uniqueBodies -ne 1 -or $observation.uniqueKeys -ne 1 -or $metrics.inference_calls -ne 1 -or
+            $metrics.totals.reused -ne 1 -or $metrics.totals.submitted -ne 1 -or $metrics.totals.succeeded -ne 1) {
+            throw '首次响应丢失后没有找回同一份任务。'
+        }
         $result = [ordered]@{ client=$observation; server=$metrics }
         $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $probeFile -Encoding utf8
         $result | ConvertTo-Json -Depth 5

@@ -24,6 +24,7 @@ try {
     }
     if ($WithService) {
         & ./backend/.venv/Scripts/python.exe -m pytest backend -W error -q
+        & ./scripts/Start-LocalAnalysis.ps1 -ProbeLoss
         & ./scripts/Start-LocalAnalysis.ps1 -Verify -ReviewPath (Join-Path $run 'queue-review')
     }
     if ($Publish) {

@@ -281,7 +281,11 @@ namespace AIGeekTuner.ViewModels
             _uiSynchronizationContext = SynchronizationContext.Current;
             _uiThreadId = Environment.CurrentManagedThreadId;
 
-            CancelAnalysisCommand = new RelayCommand(CancelAnalysis);
+            CancelAnalysisCommand = new RelayCommand(() =>
+            {
+                ProgressChanged("正在请求取消");
+                CancelAnalysis();
+            });
             bool CanAnalyze() => !IsAnalyzing && !_opening && CurrentDetailSessionId is not null;
             SaveObservations = new AsyncRelayCommand(() => RunAnalysisAsync(true), CanAnalyze);
             AnalyzeCommand = new AsyncRelayCommand(AnalyzeAsync, CanAnalyze);
@@ -1225,6 +1229,7 @@ namespace AIGeekTuner.ViewModels
             _analysisCancellation = cancellation;
             var token = cancellation.Token;
             _activeAnalysisSessionId = id;
+            ProgressChanged("正在核对");
             IsAnalyzing = true;
             OnPropertyChanged(nameof(IsCurrentDetailAnalyzing));
             AnalysisError = "";
@@ -1240,7 +1245,13 @@ namespace AIGeekTuner.ViewModels
                     return;
                 }
                 var input = facts.Evidence();
-                var run = await service.AnalyzeAsync(input, token);
+                var run = service is QueueAnalysisService queue
+                    ? await queue.AnalyzeAsync(input, token, new Progress<string>(stage =>
+                    {
+                        if (Current() && ReferenceEquals(_analysisCancellation, cancellation) && !token.IsCancellationRequested)
+                            ProgressChanged(stage);
+                    }))
+                    : await service.AnalyzeAsync(input, token);
                 token.ThrowIfCancellationRequested();
                 if (!Current()) return;
                 if (!run.Success || run.Result == null)
@@ -1291,6 +1302,10 @@ namespace AIGeekTuner.ViewModels
                 if (versionInfo != null) SetReportOptions(facts, [versionInfo, .._versions], versionInfo);
                 else if (!_unsaved) _voiceAllowed = true;
                 RenderAnalysis(safe.Result, run.ModelName, envelope.DurationMs, envelope.ContextJson, id, run.ProviderId);
+            }
+            catch (QueueCancelledException cancelled)
+            {
+                if (Current()) SetReportStatus(cancelled.Message);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

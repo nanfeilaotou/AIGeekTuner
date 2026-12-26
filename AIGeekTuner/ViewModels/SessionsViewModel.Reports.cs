@@ -35,7 +35,13 @@ public sealed partial class SessionsViewModel
             ? "按当前数据生成，不调用模型。每次保存为独立版本。" : "使用固定响应验证引用，不调用模型。"
         : UseQueue ? "仅提交匿名统计、变化和事件类别给本机队列。"
         : "统计留在本机。选择 AI 分析会向当前模型发送上述范围的证据。";
-    public string ProgressText => $"正在分析  ·  {ScopeText}";
+    private string _progress = "正在核对";
+    public string ProgressText => $"{_progress}  ·  {ScopeText}";
+    private void ProgressChanged(string stage)
+    {
+        _progress = stage;
+        OnPropertyChanged(nameof(ProgressText));
+    }
     public string StatsNote => Statistics.Count == 0
         ? "没有有效读数。均值、峰值和分位数均未知。"
         : "覆盖率按全部采样帧计算。P95 取有效读数的最近秩，缺测不补零。";

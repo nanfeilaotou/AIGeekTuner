@@ -41,7 +41,10 @@ def finish(api, path):
 
 
 def test_openapi_and_auth(client):
-    assert len(client.get("/openapi.json").json()["paths"]) == 6
+    assert set(client.get("/openapi.json").json()["paths"]) == {
+        "/health", URI, URI + "/{job_id}", URI + "/{job_id}/result", URI + "/{job_id}/cancel",
+        "/v1/submissions/cancel", "/v1/metrics"
+    }
     assert client.get("/health").json()["mode"] == "fixture"
     assert client.get("/v1/metrics").status_code == 401
     assert client.post(URI, json=SAMPLE, headers={**AUTH, "Authorization": "Bearer wrong"}).status_code == 401
@@ -199,3 +202,89 @@ def test_selected_signal_excludes_foreign_values_and_events(client):
     for patch in (dict(selection=dict(signal, device="d2")), dict(incidents=SAMPLE["incidents"]),
                   dict(changes=SAMPLE["changes"]), dict(selection=dict(signal, anchor_ms=60001))):
         assert client.post(URI, json=payload | patch, headers=AUTH).status_code == 422
+
+
+def test_retry_only_and_cancel_unknown_never_admit_work():
+    retry = {**AUTH, "X-Retry-Only": "1"}
+    cancel = "/v1/submissions/cancel"
+    for _ in range(2):  # 新服务上也不得把上一个进程的找回请求当成一次新提交。
+        with TestClient(create_app(TOKEN, infer=slow)) as api:
+            assert api.post(URI, headers=retry, json=SAMPLE).status_code == 404
+            assert api.post(cancel, headers=AUTH).status_code == 404
+            assert api.post(cancel).status_code == 401
+            assert api.get("/v1/metrics", headers=AUTH).json()["totals"] == {}
+            first = api.post(URI, headers=AUTH, json=SAMPLE).json()
+            same = api.post(URI, headers=retry, json=SAMPLE).json()
+            assert first["id"] == same["id"] and first["trace_id"] == same["trace_id"]
+            conflict = api.post(URI, headers=retry, json=dict(SAMPLE, frames=400))
+            assert conflict.status_code == 409 and conflict.json()["error"] == "idempotency_conflict"
+            answer = api.post(cancel, headers=AUTH).json()
+            assert answer["state"] == "cancelled" and answer["error"] == "cancelled_running"
+            assert api.post(URI, headers=retry, json=SAMPLE).json()["state"] == "cancelled"
+            assert api.get("/v1/metrics", headers=AUTH).json()["totals"]["submitted"] == 1
+
+
+def test_expired_retry_does_not_start_a_second_inference():
+    with TestClient(create_app(TOKEN, retention=.1)) as api:
+        job = api.post(URI, headers=AUTH, json=SAMPLE).json()
+        assert finish(api, URI+"/"+job["id"])["state"] == "succeeded"
+        assert api.post("/v1/submissions/cancel", headers=AUTH).json()["state"] == "succeeded"
+        time.sleep(.15)
+        assert api.post(URI, headers={**AUTH, "X-Retry-Only": "1"}, json=SAMPLE).status_code == 404
+        assert api.post("/v1/submissions/cancel", headers=AUTH).status_code == 404
+        metrics = api.get("/v1/metrics", headers=AUTH).json()
+        assert metrics["retained"] == 0 and metrics["inference_calls"] == 1
+
+
+def test_wait_deadline_expires_while_worker_is_busy_and_clears_slot():
+    with TestClient(create_app(TOKEN, infer=slow, waiting=1, queue_timeout=.06)) as api:
+        active = api.post(URI, headers=AUTH, json=SAMPLE).json()
+        waiting = {**AUTH, "Idempotency-Key": "second-queued-task"}
+        next_job = api.post(URI, headers=waiting, json=SAMPLE).json()
+        assert next_job["state"] == "queued"
+        result = finish(api, URI+"/"+next_job["id"])
+        assert result["state"] == "timed_out" and result["error"] == "queue_timeout"
+        assert api.post("/v1/submissions/cancel", headers=waiting).json() == result
+        last = {**AUTH, "Idempotency-Key": "another-queued-task"}
+        assert api.post(URI, headers=last, json=SAMPLE).json()["state"] == "queued"
+        assert api.post("/v1/submissions/cancel", headers=last).json()["error"] == "cancelled_queued"
+        assert api.get("/v1/metrics", headers=AUTH).json()["inference_calls"] == 1
+        assert api.get(URI+"/"+active["id"], headers=AUTH).json()["state"] == "running"
+
+
+def test_failed_worker_releases_slot_and_late_completion_cannot_resurrect_job():
+    async def run():
+        calls = 0
+        running = asyncio.Event()
+        release = asyncio.Event()
+
+        async def infer(snap):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise InvalidOutput
+            if calls == 2:
+                running.set()
+                try:
+                    await asyncio.sleep(10)
+                except asyncio.CancelledError:
+                    await release.wait()  # 模拟取消后仍要做异步清理的后端。
+            return await fixture(snap)
+
+        async with asyncio.timeout(3):
+            queue = Queue(infer, "test")
+            snapshot = Snapshot.model_validate(SAMPLE)
+            a, b, c = [queue.submit(str(i), str(i), snapshot) for i in range(3)]
+            await running.wait()
+            assert a.state == "failed" and a.error == "invalid_model_output"
+            assert queue.cancel(b.id).state == "cancelled"
+            await asyncio.sleep(0)
+            assert c.state == "queued" and len(queue.running) == 1
+            release.set()
+            while queue.running or queue.pending:
+                await asyncio.sleep(.001)
+            assert b.state == "cancelled" and b.result is None and c.state == "succeeded"
+            assert queue.cancel(c.id).state == "succeeded"
+            assert calls == 3 and queue.totals["cancelled"] == 1
+            await queue.close()
+    asyncio.run(run())

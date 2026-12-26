@@ -86,10 +86,17 @@ def create_app(token: str, model: str | None = None, infer: Infer | None = None,
 
     @app.post("/v1/diagnoses", status_code=202, dependencies=private)
     async def submit(request: Request, snapshot: Snapshot,
-                     idempotency_key: str = Header(pattern=r"^[a-zA-Z0-9_-]{16,80}$")) -> Status:
+                     idempotency_key: str = Header(pattern=r"^[a-zA-Z0-9_-]{16,80}$"),
+                     x_retry_only: str | None = Header(default=None, pattern="^1$")) -> Status:
         if infer is None and snapshot.demo != (not model):
             raise JobError("mode_mismatch", 409)
-        return app.state.jobs.submit(idempotency_key, request.state.trace_id, snapshot).status()
+        return app.state.jobs.submit(idempotency_key, request.state.trace_id, snapshot,
+                                     retry_only=x_retry_only == "1").status()
+
+    @app.post("/v1/submissions/cancel", dependencies=private)
+    async def cancel_submission(idempotency_key: str = Header(pattern=r"^[a-zA-Z0-9_-]{16,80}$")) -> Status:
+        # 无需任务编号。此接口永远不创建任务，键也不进入 URL 或访问日志。
+        return app.state.jobs.cancel_submission(idempotency_key).status()
 
     @app.get("/v1/diagnoses/{job_id}", dependencies=private)
     async def status(job_id: str) -> Status:
@@ -111,7 +118,8 @@ def create_app(token: str, model: str | None = None, infer: Infer | None = None,
         queue = app.state.jobs
         queue.purge()
         return {"running": len(queue.running), "queued": len(queue.pending),
-                "retained": len(queue.history), "totals": dict(queue.totals)}
+                "retained": len(queue.history), "inference_calls": queue.inference_calls,
+                "totals": dict(queue.totals)}
 
     return app
 

@@ -1,0 +1,29 @@
+{
+  "transport": "loopback HTTP",
+  "inference": "gated fixture",
+  "peak": 1,
+  "before_release": {
+    "running": 1,
+    "queued": 4,
+    "retained": 0,
+    "inference_calls": 1,
+    "totals": {
+      "submitted": 5,
+      "reused": 11,
+      "rejected": 7
+    }
+  },
+  "after_drain": {
+    "running": 0,
+    "queued": 0,
+    "retained": 5,
+    "inference_calls": 5,
+    "totals": {
+      "submitted": 5,
+      "reused": 11,
+      "rejected": 7,
+      "cancelled": 1,
+      "succeeded": 4
+    }
+  }
+}
