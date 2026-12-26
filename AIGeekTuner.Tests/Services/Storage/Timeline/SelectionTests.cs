@@ -62,7 +62,7 @@ public sealed class SelectionTests : IDisposable
     public async Task LocalWindow_IsRecomputedFromItsOwnRawReadingsAndCorrelatedEvents()
     {
         await OfflineCase.SeedAsync(_db);
-        var range = Slice(183, 243, anchor: 213);
+        var range = Slice(183, 243, anchor: 213) with { AnchorId = "incident:0001" };
         var facts = _db.ReadSelection(range);
         var evidence = facts.Evidence();
         Assert.Equal(61, evidence.Telemetry.Metadata.SampleCount);
@@ -78,6 +78,14 @@ public sealed class SelectionTests : IDisposable
         Assert.Equal(30000, Assert.Single(evidence.WindowsIncidents!.Incidents).OffsetFromSessionStartMs);
         var direct = new SessionAnalysisPromptBuilder().BuildUserPrompt(evidence);
         Assert.Contains("单指标选区", direct);
+        Assert.Contains("27/30 帧有效", direct);
+        Assert.Contains("28/30 帧有效", direct);
+        var split = evidence.Telemetry.Metadata.Selection!.Parts!;
+        Assert.Equal(1, split.At.Frames);
+        Assert.Equal(0, split.At.Valid);
+        Assert.Null(split.At.Peak);
+        Assert.Equal(98, split.Before.P95);
+        Assert.Equal(7, split.After.P95);
         Assert.DoesNotContain("temperature", direct);
         Assert.DoesNotContain("cpu.", direct);
         var http = EvidenceProjection.From(evidence);
@@ -86,6 +94,9 @@ public sealed class SelectionTests : IDisposable
         Assert.DoesNotContain("temperature", http.Payload);
         Assert.Contains("\"last_ms\":60000", http.Payload);
         Assert.Contains("\"anchor_ms\":30000", http.Payload);
+        Assert.Contains("\"anchor_id\":\"i1\"", http.Payload);
+        Assert.Contains("\"before\":{\"frames\":30,\"valid\":27", http.Payload);
+        Assert.DoesNotContain("incident:0001", http.Payload);
         var report = await Analyze(facts);
         Assert.True(facts.Matches(report));
         var revision = _db.AppendReport(report, range);
@@ -95,6 +106,33 @@ public sealed class SelectionTests : IDisposable
         Assert.True(facts.Matches(saved.Analysis));
         Assert.Null(reopened.LoadAnalysis(OfflineCase.Id));
         Assert.Throws<InvalidDataException>(() => _db.AppendReport(report, Slice(0, 60)));
+        Assert.Throws<InvalidDataException>(() => _db.ReadSelection(range with { AnchorId = "incident:0002" }));
+    }
+
+    [Fact]
+    public void CrowdedWindow_PreservesSelectedId_EvenAtASharedTimestamp()
+    {
+        var session = Example("crowded", 60);
+        var source = Evidence(session.Id);
+        var incidents = Enumerable.Range(1, 24).Select(i => source.Incidents[0] with
+        {
+            OccurredAtUtc = Start.AddSeconds(i < 23 ? i : 23).AddMilliseconds(500),
+            EvidenceId = $"incident:{i:D4}", RecordId = i
+        }).ToArray();
+        _db.Write(session, incidents: source with { Incidents = incidents });
+        var window = new AnalysisRange(session.Id, _db.ListMetrics(session.Id)[0], Start.ToUniversalTime(),
+            Start.ToUniversalTime().AddSeconds(30), incidents[^1].OccurredAtUtc.ToUniversalTime(), AnchorId: "incident:0024");
+        var context = _db.ReadSelection(window).Evidence();
+        Assert.Equal(20, context.WindowsIncidents!.IncludedIncidentCount);
+        Assert.Equal("incident:0024", context.WindowsIncidents.Incidents[0].EvidenceId);
+        var parts = context.Telemetry.Metadata.Selection!.Parts!;
+        Assert.Equal(0, parts.At.Frames);
+        Assert.Null(parts.At.Average);
+        Assert.Equal(23, parts.Before.Frames);
+        Assert.Equal(6, parts.After.Frames);
+        var http = EvidenceProjection.From(context);
+        Assert.Equal("incident:0024", http.Aliases["i1"]);
+        Assert.DoesNotContain("incident:0024", http.Payload);
     }
 
     [Theory]

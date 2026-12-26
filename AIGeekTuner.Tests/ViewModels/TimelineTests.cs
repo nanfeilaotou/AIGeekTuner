@@ -66,6 +66,8 @@ public sealed class TimelineTests : IDisposable
         await _vm.Locate.ExecuteAsync(Assert.Single(_vm.Events));
         Assert.Equal(61, _vm.History.Total);
         Assert.Equal(55, _vm.History.Valid);
+        Assert.True(_vm.VisibleEvents.Single().Anchor);
+        Assert.Equal(_vm.Events.Single().Incident.EvidenceId, _vm.Range?.AnchorId);
         var comparison = _vm.History.Around(_vm.Events.Single().Incident.OccurredAtUtc);
         Assert.Equal(30, comparison.Before.Frames);
         Assert.Equal(30, comparison.After.Frames);
@@ -163,6 +165,8 @@ public sealed class TimelineTests : IDisposable
         Assert.Contains("缺测", _vm.Summary.Notes);
         await _vm.SelectSpanAsync(OfflineCase.Start, OfflineCase.Start.AddSeconds(20));
         Assert.Empty(_vm.Summary.Breakdown);
+        Assert.Empty(_vm.VisibleEvents);
+        Assert.Single(_vm.Events);
         await _vm.OpenTargetAsync(new(OfflineCase.Id, OfflineCase.Start.AddSeconds(210), Range: range));
         Assert.Equal(range, _vm.Range);
         Assert.Equal(OfflineCase.Start.AddSeconds(210), _vm.Focused!.Value.At);

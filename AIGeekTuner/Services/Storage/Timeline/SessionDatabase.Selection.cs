@@ -98,6 +98,8 @@ internal sealed partial class SessionDatabase
             Has(neighbor + " at_utc >= $until ORDER BY at_utc,seq LIMIT 1)");
         var boundary = new CoverageBoundary(device, series.Metric, series.Unit, seenBefore, cutLeft, cutRight, absence);
         var incidents = ReadIncidents(db, tx, range.Id, range);
+        if (range.AnchorId != null && incidents?.Incidents.Any(i => i.EvidenceId == range.AnchorId &&
+            i.OccurredAtUtc == range.AnchorUtc) != true) throw new InvalidDataException("锚点与系统事件不一致。");
         token.ThrowIfCancellationRequested();
 
         var selection = new TelemetryRecordingSession(range.Id, range.FromUtc, range.UntilUtc.AddTicks(-1),

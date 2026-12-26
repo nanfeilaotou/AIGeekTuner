@@ -69,7 +69,15 @@ namespace AIGeekTuner.Services.SessionAnalysis
                 builder.AppendLine($"单指标选区 UTC [{context.Metadata.StartedAtUtc:O}, {selected.UntilUtc:O}) " +
                     $"device={selected.DeviceKey} metric={selected.MetricKey} unit={selected.Unit} " +
                     $"读数来源={string.Join("/", selected.Sources)} 截断={selected.CutStart}/{selected.CutEnd}");
-                if (selected.AnchorUtc != null) builder.AppendLine($"核对时刻 UTC {selected.AnchorUtc:O}");
+                if (selected.AnchorUtc != null) builder.AppendLine($"核对时刻 UTC {selected.AnchorUtc:O} {selected.AnchorId}");
+                if (selected.Parts is { } parts)
+                {
+                    static string Describe(WindowStatistics s) => s.Frames == 0 ? "无采样时刻" :
+                        s.Valid == 0 ? $"0/{s.Frames} 帧有效，读数未知" :
+                        $"{s.Valid}/{s.Frames} 帧有效，均值 {s.Average:0.###} 峰值 {s.Peak:0.###} P95 {s.P95:0.###}";
+                    builder.AppendLine($"锚点前 {Describe(parts.Before)}。同刻 {Describe(parts.At)}。锚点后 {Describe(parts.After)}。");
+                    builder.AppendLine("分段数值引用本窗口的 stat 证据，禁止使用最近邻替代同刻缺测。");
+                }
                 if (context.Statistics.Count == 0) builder.AppendLine("此范围内无有效读数，均值、峰值及分位数未知。");
             }
             builder.AppendLine();

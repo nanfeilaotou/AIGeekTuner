@@ -9,8 +9,6 @@ internal sealed record MetricSeries(TelemetryDeviceKind Kind, string DeviceKey, 
 internal readonly record struct HistoryPoint(int Sequence, DateTimeOffset At, double? Value,
     TelemetrySourceKind? Source, bool BreakBefore = false);
 
-internal readonly record struct WindowStatistics(int Frames, int Valid, double? Average, double? Peak, double? P95);
-
 internal sealed record MetricHistory(
     MetricSeries Series, DateTimeOffset From, DateTimeOffset Until, int Total, int Valid,
     double? Minimum, double? Average, double? P95, HistoryPoint? Peak,
@@ -38,23 +36,8 @@ internal sealed record MetricHistory(
     // 事件当帧不属于任何一侧。用实际读数求均值，分母同时显示，避免少数有效点造成误读。
     public (WindowStatistics Before, WindowStatistics After) Around(DateTimeOffset at)
     {
-        WindowStatistics Measure(bool before)
-        {
-            var total = 0;
-            var values = new List<double>();
-            foreach (var sample in Frames)
-            {
-                if (before ? sample.At >= at : sample.At <= at) continue;
-                total++;
-                if (sample.Value is not { } value) continue;
-                values.Add(value);
-            }
-            if (values.Count == 0) return new(total, 0, null, null, null);
-            values.Sort();
-            return new(total, values.Count, values.Average(), values[^1],
-                TelemetrySessionAnalyzer.PercentileNearestRank(values, .95));
-        }
-        return (Measure(true), Measure(false));
+        var parts = EventBreakdown.Measure(Frames.Select(p => (p.At, p.Value)), at);
+        return (parts.Before, parts.After);
     }
 
     // SQL 已按 (at_utc, seq) 排序。绘图可以丢点，指针和键盘不能跳过真实帧。

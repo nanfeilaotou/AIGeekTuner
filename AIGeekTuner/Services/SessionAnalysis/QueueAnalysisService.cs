@@ -41,6 +41,15 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
             throw new ArgumentException("会话证据范围无效。");
 
         var selected = t.Metadata.Selection;
+        var anchorId = selected?.AnchorId == null ? null :
+            context.WindowsIncidents?.Incidents.Select((item, index) => new { item, index })
+                .Where(row => row.item.EvidenceId == selected.AnchorId && row.item.OccurredAtUtc == selected.AnchorUtc)
+                .Select(row => $"i{row.index + 1}").SingleOrDefault()
+            ?? throw new ArgumentException("选定的事件不在提交集合中。");
+        static object Part(Telemetry.Recording.WindowStatistics s) => new
+        {
+            frames = s.Frames, valid = s.Valid, average = s.Average, peak = s.Peak, p95 = s.P95
+        };
         var payload = JsonSerializer.Serialize(new
         {
             version = 1, demo = OfflineCase.IsDemo(t.Metadata.SessionId),
@@ -52,6 +61,11 @@ internal sealed record EvidenceProjection(string Payload, IReadOnlyDictionary<st
                 sources = selected.Sources.Select(s => s.ToString()),
                 last_ms = Offset(selected.UntilUtc.AddTicks(-1)),
                 anchor_ms = selected.AnchorUtc is { } anchor ? (long?)Offset(anchor) : null,
+                anchor_id = anchorId,
+                parts = selected.Parts is { } parts ? new
+                {
+                    before = Part(parts.Before), at = Part(parts.At), after = Part(parts.After)
+                } : null,
                 cut_start = selected.CutStart, cut_end = selected.CutEnd
             },
             query_status = context.WindowsIncidents?.QueryStatus.ToString() ?? "NotCaptured",

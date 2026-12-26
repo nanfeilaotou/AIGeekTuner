@@ -22,7 +22,7 @@ public sealed record EvidenceLink(string Label, string Description, RelayCommand
 
 internal sealed record TimelineTarget(string Id, DateTimeOffset? At = null, string? Device = null, string? Metric = null,
     AnalysisRange? Range = null, bool FromReport = false, ReportInfo? Version = null,
-    TelemetryUnit? Unit = null, bool Statistic = false);
+    TelemetryUnit? Unit = null, bool Statistic = false, string? IncidentId = null);
 
 internal static class EvidenceLinks
 {
@@ -89,7 +89,7 @@ internal static class EvidenceLinks
             {
                 if (item == null) throw new JsonException();
                 Add(item.EvidenceId, $"{item.ProviderName} {item.EventId} · {item.OccurredAtUtc.ToLocalTime():HH:mm:ss}",
-                    item.Summary, new(sessionId, item.OccurredAtUtc));
+                    item.Summary, new(sessionId, item.OccurredAtUtc, IncidentId: item.EvidenceId));
             }
         }
         catch (JsonException) { links.Clear(); }

@@ -93,6 +93,7 @@ namespace AIGeekTuner.Services.SessionAnalysis
             var telemetry = TrimContextIfNeeded(context.Telemetry, _maxContextCharacters);
             var combined = context with { Telemetry = telemetry };
             while (combined.WindowsIncidents is { Incidents.Count: > 0 }
+                && (combined.Telemetry.Metadata.Selection?.AnchorId == null || combined.WindowsIncidents.Incidents.Count > 1)
                 && JsonSerializer.Serialize(combined, ContextJsonOptions).Length > _maxContextCharacters)
             {
                 var current = combined.WindowsIncidents;

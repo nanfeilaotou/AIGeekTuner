@@ -5,12 +5,14 @@ namespace AIGeekTuner.Services.SessionAnalysis;
 
 /// <summary>已确认的单指标时间窗。内部 UTC 左闭右开，用户选中的末时刻也参与统计。</summary>
 internal sealed record AnalysisRange(string Id, MetricSeries Series, DateTimeOffset FromUtc,
-    DateTimeOffset UntilUtc, DateTimeOffset? AnchorUtc = null, bool CutStart = false, bool CutEnd = false)
+    DateTimeOffset UntilUtc, DateTimeOffset? AnchorUtc = null, bool CutStart = false, bool CutEnd = false,
+    string? AnchorId = null)
 {
     [JsonIgnore]
     public bool IsWellFormed => Series is { DeviceKey.Length: > 0, Metric.Length: > 0, Name: not null }
         && Enum.IsDefined(Series.Kind) && Enum.IsDefined(Series.Unit) && FromUtc.Offset == TimeSpan.Zero
-        && UntilUtc.Offset == TimeSpan.Zero && FromUtc < UntilUtc && (AnchorUtc == null || Contains(AnchorUtc.Value));
+        && UntilUtc.Offset == TimeSpan.Zero && FromUtc < UntilUtc && (AnchorUtc == null || Contains(AnchorUtc.Value))
+        && (AnchorId == null || AnchorUtc != null && AnchorId.Length is > 0 and <= 128);
     public bool Contains(DateTimeOffset at) => FromUtc <= at && at < UntilUtc;
 
     public bool Matches(HistoryEntry session) => IsWellFormed && Id == session.Id && FromUtc >= session.Start &&

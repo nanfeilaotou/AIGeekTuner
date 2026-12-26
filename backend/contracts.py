@@ -41,6 +41,27 @@ class Statistic(Contract):
 Source = Literal["HwInfo", "Aida64", "LibreHardwareMonitor"]
 
 
+class Segment(Contract):
+    frames: int = Field(ge=0, le=21600)
+    valid: int = Field(ge=0, le=21600)
+    average: float | None
+    peak: float | None
+    p95: float | None
+
+    @model_validator(mode="after")
+    def check_readings(self):
+        values = (self.average, self.peak, self.p95)
+        if self.valid > self.frames or any((v is None) != (self.valid == 0) for v in values):
+            raise ValueError("inconsistent segment")
+        return self
+
+
+class Parts(Contract):
+    before: Segment
+    at: Segment
+    after: Segment
+
+
 class SelectedSignal(Contract):
     device: Annotated[str, Field(pattern=r"^d[1-9][0-9]{0,2}$")]
     metric: Metric
@@ -48,6 +69,8 @@ class SelectedSignal(Contract):
     sources: list[Source] = Field(max_length=3)
     last_ms: int = Field(ge=0)
     anchor_ms: int | None = Field(ge=0)
+    anchor_id: Alias | None = None
+    parts: Parts | None = None
     cut_start: bool
     cut_end: bool
 
@@ -120,6 +143,14 @@ class Snapshot(Contract):
                            for s in self.statistics)
                     or any(not 0 <= e.offset_ms <= focus.last_ms for e in [*self.changes, *self.incidents])):
                 raise ValueError("inconsistent selection")
+            if focus.anchor_id and not any(e.id == focus.anchor_id and e.offset_ms == focus.anchor_ms
+                                           for e in self.incidents):
+                raise ValueError("invalid anchor")
+            if focus.parts:
+                parts = (focus.parts.before, focus.parts.at, focus.parts.after)
+                if (focus.anchor_ms is None or sum(p.frames for p in parts) != self.frames
+                        or sum(p.valid for p in parts) != sum(s.samples for s in self.statistics)):
+                    raise ValueError("inconsistent breakdown")
         for e in self.changes:
             g = e.gap
             if g and (e.kind != "SampleGap" or g.frames > self.frames or g.last_ms < e.offset_ms

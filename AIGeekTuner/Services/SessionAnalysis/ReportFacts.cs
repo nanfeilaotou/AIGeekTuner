@@ -22,8 +22,11 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
         {
             var signal = range.Series;
             var sources = Session.Samples.SelectMany(f => f.Readings).Select(r => r.Source).Distinct().ToArray();
+            var parts = range.AnchorUtc is { } at ? EventBreakdown.Measure(
+                Session.Samples.Select(f => (f.CapturedAtUtc, f.Readings.SingleOrDefault()?.Value)), at) : null;
             var selection = new TelemetrySessionAnalyzer.SelectedSignal(signal.DeviceKey, signal.Metric,
-                signal.Unit.ToString(), sources, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd);
+                signal.Unit.ToString(), sources, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd,
+                parts, range.AnchorId);
             telemetry = telemetry with { Metadata = telemetry.Metadata with { Selection = selection } };
         }
         return DiagnosticEvidenceContextBuilder.Build(telemetry, Incidents);

@@ -88,8 +88,10 @@ internal sealed record RecordingComparison(AnalysisRange Left, AnalysisRange Rig
         bool MatchedEvents()
         {
             if (!a.AnchorUtc.HasValue || !b.AnchorUtc.HasValue) return false;
-            var left = db.LoadIncidents(a.Id)?.Incidents.Where(e => e.OccurredAtUtc == a.AnchorUtc).ToArray();
-            var right = db.LoadIncidents(b.Id)?.Incidents.Where(e => e.OccurredAtUtc == b.AnchorUtc).ToArray();
+            var left = db.LoadIncidents(a.Id)?.Incidents.Where(e => e.OccurredAtUtc == a.AnchorUtc &&
+                (a.AnchorId == null || e.EvidenceId == a.AnchorId)).ToArray();
+            var right = db.LoadIncidents(b.Id)?.Incidents.Where(e => e.OccurredAtUtc == b.AnchorUtc &&
+                (b.AnchorId == null || e.EvidenceId == b.AnchorId)).ToArray();
             return left is [var x] && right is [var y] && x.EventId == y.EventId &&
                 x.ProviderName == y.ProviderName && x.Channel == y.Channel && x.Category == y.Category;
         }

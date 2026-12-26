@@ -150,6 +150,7 @@ with closing(sqlite3.connect((root / "original" / relative).as_uri()+"?mode=ro",
                 $example.before.p95 -ne 98 -or $example.after.p95 -ne 7 -or
                 $example.at.frames -ne 1 -or $example.at.valid -ne 0 -or $example.full.zeroes -ne 1 -or
                 $example.reports.Count -ne 3 -or $example.reports[0].incident_count -ne 0 -or
+                $example.reports[1].parts.Before[0] -ne 27 -or $example.reports[1].parts.After[0] -ne 28 -or
                 $example.reports[1].incident_count -ne 1 -or $example.reports[2].scope -ne 'whole') {
                 throw '演示库与界面预期不符。'
             }

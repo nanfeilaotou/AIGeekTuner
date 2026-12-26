@@ -73,8 +73,10 @@ namespace AIGeekTuner.Services.SessionAnalysis
                 .ThenBy(count => count.Category)
                 .ToArray();
 
+            var focus = telemetry.Metadata.Selection;
             var ordered = incidents.Incidents
-                .OrderBy(incident => CategoryRank(incident.Category))
+                .OrderByDescending(i => i.EvidenceId == focus?.AnchorId && i.OccurredAtUtc == focus?.AnchorUtc)
+                .ThenBy(incident => CategoryRank(incident.Category))
                 .ThenBy(incident => SeverityRank(incident.Severity))
                 .ThenByDescending(incident => IsWithinSession(incident.OccurredAtUtc, sessionStart, sessionEnd))
                 .ThenBy(incident => incident.OccurredAtUtc)

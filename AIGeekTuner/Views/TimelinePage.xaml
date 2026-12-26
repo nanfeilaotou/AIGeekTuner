@@ -255,7 +255,7 @@
                                     <ItemsControl ItemsSource="{Binding VisibleEvents}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <DockPanel Margin="0,5,0,7">
+                                                <DockPanel Margin="0,5,0,7" ToolTip="{Binding Identity}">
                                                     <Button DockPanel.Dock="Right" Content="定位事件"
                                                         Command="{Binding DataContext.Locate, RelativeSource={RelativeSource AncestorType=Page}}"
                                                         CommandParameter="{Binding}" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center"
@@ -267,7 +267,7 @@
                                                             <TextBlock Text="{Binding Title}" Style="{StaticResource Cell}" FontWeight="SemiBold"/>
                                                         </DockPanel>
                                                         <TextBlock Text="{Binding Summary}" MaxHeight="36" TextWrapping="Wrap"
-                                                                   Margin="0,5,0,0" Style="{StaticResource Hint}" ToolTip="{Binding Summary}"/>
+                                                                   Margin="0,5,0,0" Style="{StaticResource Hint}" ToolTip="{Binding Identity}"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </DataTemplate>

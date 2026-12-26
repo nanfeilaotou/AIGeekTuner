@@ -142,7 +142,16 @@ public sealed class SessionExportService : ISessionExportService
             builder.AppendLine($"- 单指标选区  {Inline(range.Series.DeviceKey)} · {Inline(range.Series.Metric)} ({range.Series.Unit})");
             builder.AppendLine($"- UTC 左闭右开  [{range.FromUtc:O}, {range.UntilUtc:O})");
             builder.AppendLine($"- 选定时刻（含首尾）  {range.Bounds}  {range.Clipped}");
-            if (range.AnchorUtc != null) builder.AppendLine($"- 事件锚点（UTC）  {range.AnchorUtc:O}");
+            if (range.AnchorUtc != null) builder.AppendLine($"- 核对时刻（UTC）  {range.AnchorUtc:O} {range.AnchorId}");
+            if (range.AnchorUtc is { } at)
+            {
+                var split = EventBreakdown.Measure(session.Samples.Select(s =>
+                    (s.CapturedAtUtc, s.Readings.SingleOrDefault()?.Value)), at);
+                string Format(double? v) => v == null ? "未知" : TelemetrySessionAnalyzer.FormatValue(v.Value, range.Series.Unit);
+                foreach (var (label, part) in new[] { ("之前", split.Before), ("同刻", split.At), ("之后", split.After) })
+                    builder.AppendLine(part.Frames == 0 ? $"- {label}  无采样时刻" :
+                        $"- {label}  {part.Valid}/{part.Frames} 帧有效，平均 {Format(part.Average)}，峰值 {Format(part.Peak)}，P95 {Format(part.P95)}");
+            }
             if (summary.Statistics.Count == 0) builder.AppendLine("- 整个选区无有效读数，统计未知。");
         }
         else builder.AppendLine("- 范围  整段录制");
@@ -429,6 +438,7 @@ public sealed class SessionExportService : ISessionExportService
                     {
                         range.Id, range.Series.Kind, range.Series.DeviceKey, range.Series.Metric, range.Series.Unit,
                         range.FromUtc, range.UntilUtc, range.AnchorUtc, range.CutStart, range.CutEnd,
+                        range.AnchorId,
                         Frames = bundle.Session.Samples.Select(f => new
                         {
                             f.Sequence, f.CapturedAtUtc, f.ReadDurationMs,

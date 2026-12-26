@@ -27,9 +27,11 @@ internal sealed record TimelineRow(HistoryEntry Entry)
 
 internal sealed record SeriesOption(MetricSeries Metric, string Title);
 
-internal sealed record TimelineEvent(WindowsIncident Incident)
+internal sealed record TimelineEvent(WindowsIncident Incident, bool Anchor = false)
 {
-    public string Time => Incident.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss");
+    public string Time => Incident.OccurredAtUtc.ToLocalTime().ToString(
+        Incident.OccurredAtUtc.Millisecond == 0 ? "HH:mm:ss" : "HH:mm:ss.fff");
+    public string Identity => $"{Incident.EvidenceId}    ·    {Incident.OccurredAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss.fffffff}\n{Title}\n{Summary}";
     public string Title => $"{SessionIncidentRow.CategoryDisplayName(Incident.Category)}  ·  {Incident.ProviderName} {Incident.EventId}";
     public string Summary => Incident.Summary;
 }
@@ -51,6 +53,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     private bool _hasNext;
     private string? _lastId;
     private DateTimeOffset? _focus;
+    private string? _focusId;
     private (DateTimeOffset Start, DateTimeOffset Last)? _selectionSpan;
 
     public TimelineViewModel(SessionArchive archive, IConfirmationDialogService dialogs, Action<string> showDetail)
@@ -88,7 +91,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         Whole = new(() => LoadRangeAsync(null));
         Zoom = new(() => LoadRangeAsync(Focused?.At ?? Selected?.Entry.Start));
         Peak = new(() => { if (History?.Peak is { } peak) FocusAt(peak.At); });
-        Locate = new(item => LoadRangeAsync(item.Incident.OccurredAtUtc));
+        Locate = new(item => LoadRangeAsync(item.Incident.OccurredAtUtc, item.Incident.EvidenceId));
     }
 
     public AsyncRelayCommand Refresh { get; }
@@ -209,7 +212,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
             if (_updating || value == null || value == _series) return;
             Publish(null);
             SetProperty(ref _series, value);
-            _ = _selectionSpan is { } span ? SelectSpanAsync(span.Start, span.Last) : LoadRangeAsync(_focus);
+            _ = _selectionSpan is { } span ? SelectSpanAsync(span.Start, span.Last) : LoadRangeAsync(_focus, _focusId);
         }
     }
 
@@ -248,7 +251,9 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     {
         Range = range;
         History = history;
-        VisibleEvents = range == null ? Events : Events.Where(e => range.Contains(e.Incident.OccurredAtUtc)).ToArray();
+        VisibleEvents = range == null ? Events : Events.Where(e => range.Contains(e.Incident.OccurredAtUtc))
+            .Select(e => e with { Anchor = range.AnchorId == e.Incident.EvidenceId })
+            .OrderByDescending(e => e.Anchor).ToArray();
         OnPropertyChanged(nameof(VisibleEvents));
         OnPropertyChanged(nameof(EventCount));
         OnPropertyChanged(nameof(EventNote));
@@ -418,6 +423,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         _lastId = row?.Entry.Id;
         Scenario = row?.Entry.Scenario ?? "";
         _focus = null;
+        _focusId = null;
         _selectionSpan = null;
         _updating = true;
         _series = null;
@@ -473,7 +479,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         }
         else
         {
-            await ReadRangeAsync(db, target?.At, token);
+            await ReadRangeAsync(db, target?.At, token, incidentId: target?.IncidentId);
             if (target is { At: null, Metric.Length: > 0 }) FocusPoint(0);
         }
     }
@@ -500,12 +506,12 @@ internal sealed partial class TimelineViewModel : ViewModelBase
                      nameof(HasMetrics), nameof(NoMetrics) }) OnPropertyChanged(name);
     }
 
-    private Task LoadRangeAsync(DateTimeOffset? center) =>
-        RunAsync((db, token) => ReadRangeAsync(db, center, token));
+    private Task LoadRangeAsync(DateTimeOffset? center, string? incidentId = null) =>
+        RunAsync((db, token) => ReadRangeAsync(db, center, token, incidentId: incidentId));
 
     private async Task ReadRangeAsync(SessionDatabase db, DateTimeOffset? center, CancellationToken token,
         (DateTimeOffset Start, DateTimeOffset Last)? span = null, AnalysisRange? restored = null,
-        DateTimeOffset? pin = null)
+        DateTimeOffset? pin = null, string? incidentId = null)
     {
         if (Selected?.Entry is not { } entry || SelectedMetric is not { } option) return;
         var start = entry.Start;
@@ -529,11 +535,12 @@ internal sealed partial class TimelineViewModel : ViewModelBase
             if (!right) end = range.Last.AddTicks(1);
             if (start >= end) { Message = "所选时间不在本次录制范围内。"; return; }
             selected = restored ?? new AnalysisRange(entry.Id, option.Metric,
-                start.ToUniversalTime(), end.ToUniversalTime(), center?.ToUniversalTime(), left, right);
+                start.ToUniversalTime(), end.ToUniversalTime(), center?.ToUniversalTime(), left, right, incidentId);
         }
         var history = await Task.Run(() => db.Range(entry.Id, option.Metric, start, end, cancellation: token), token);
         token.ThrowIfCancellationRequested();
         _focus = center;
+        _focusId = selected?.AnchorId;
         _selectionSpan = center.HasValue ? null : span;
         var incident = Events.FirstOrDefault(e => e.Incident.OccurredAtUtc >= start && e.Incident.OccurredAtUtc < end);
         Publish(history, pin ?? center ?? incident?.Incident.OccurredAtUtc, selected);

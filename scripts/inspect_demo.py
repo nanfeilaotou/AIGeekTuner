@@ -97,6 +97,19 @@ def inspect():
             else:
                 start, until, metric, device = 0, 2**63 - 1, METRIC, "gpu:0"
             values = stats(start, until, device, metric)
+            parts = {}
+            if scope and scope.get("AnchorUtc"):
+                anchor = ticks(scope["AnchorUtc"])
+                submitted = data["Metadata"]["Selection"].get("Parts")
+                for name, a, b in (("Before", start, anchor), ("At", anchor, anchor+1), ("After", anchor+1, until)):
+                    part = stats(a, b, device, metric)
+                    parts[name] = [part["valid"], part["frames"]]
+                    if submitted:
+                        check = submitted[name]
+                        if (part["frames"] != check["Frames"] or part["valid"] != check["Valid"] or
+                                part["p95"] != check["P95"] or part["peak"] != check["Peak"] or
+                                part["average"] is not None and abs(part["average"] - check["Average"]) > .0501):
+                            raise SystemExit(f"版本 {revision} 的分段统计与原始帧不符。")
             matching = [s for s in data["Statistics"] if s["MetricKey"] == metric and s["DeviceKey"] == device]
             events = {r[0] for r in db.execute("""
                 SELECT evidence_id FROM sessions JOIN incidents USING(sid)
@@ -110,7 +123,7 @@ def inspect():
                     sent != events or any(c["evidence_id"] not in allowed for c in citations)):
                 raise SystemExit(f"版本 {revision} 的选区、统计或引用与 SQL 复核不一致。")
             revisions.append(dict(version=revision, scope="selected" if scope else "whole", metric=metric,
-                                  **values, incident_count=len(events), citations=len(citations)))
+                                  **values, incident_count=len(events), citations=len(citations), parts=parts))
 
         return {"type": "synthetic", "metric": METRIC, "event_offset_s": event["offset_s"],
                 "full": stats(0, 2**63 - 1), "around_event": stats(at-half, at+half+1),

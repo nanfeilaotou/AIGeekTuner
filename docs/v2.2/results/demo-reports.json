@@ -71,7 +71,7 @@
   ],
   "reports": [
     {
-      "version": 3,
+      "version": 4,
       "scope": "selected",
       "metric": "gpu.core.utilization",
       "frames": 61,
@@ -82,10 +82,24 @@
       "peak": 48.6,
       "p95": 46.8,
       "incident_count": 0,
-      "citations": 2
+      "citations": 2,
+      "parts": {
+        "Before": [
+          28,
+          30
+        ],
+        "At": [
+          1,
+          1
+        ],
+        "After": [
+          30,
+          30
+        ]
+      }
     },
     {
-      "version": 2,
+      "version": 3,
       "scope": "selected",
       "metric": "gpu.core.utilization",
       "frames": 61,
@@ -96,10 +110,24 @@
       "peak": 98.0,
       "p95": 98.0,
       "incident_count": 1,
-      "citations": 3
+      "citations": 3,
+      "parts": {
+        "Before": [
+          27,
+          30
+        ],
+        "At": [
+          0,
+          1
+        ],
+        "After": [
+          28,
+          30
+        ]
+      }
     },
     {
-      "version": 1,
+      "version": 2,
       "scope": "whole",
       "metric": "gpu.core.utilization",
       "frames": 361,
@@ -110,7 +138,8 @@
       "peak": 98.0,
       "p95": 90.0,
       "incident_count": 1,
-      "citations": 4
+      "citations": 4,
+      "parts": {}
     }
   ]
 }

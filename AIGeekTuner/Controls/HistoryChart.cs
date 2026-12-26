@@ -237,7 +237,7 @@ public sealed class HistoryChart : FrameworkElement
         if (overlay == null && DataContext is TimelineViewModel vm)
         {
             var marker = new Pen(ColorOf("Marker"), 1.4) { DashStyle = DashStyles.Dash };
-            foreach (var item in vm.Events)
+            foreach (var item in vm.VisibleEvents)
             {
                 var at = item.Incident.OccurredAtUtc;
                 if (at < h.From || at >= h.Until) continue;

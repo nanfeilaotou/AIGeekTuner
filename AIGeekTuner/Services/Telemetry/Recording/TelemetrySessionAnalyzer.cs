@@ -360,7 +360,7 @@ namespace AIGeekTuner.Services.Telemetry.Recording
 
         public sealed record SelectedSignal(string DeviceKey, string MetricKey, string Unit,
             IReadOnlyList<TelemetrySourceKind> Sources, DateTimeOffset UntilUtc, DateTimeOffset? AnchorUtc,
-            bool CutStart, bool CutEnd);
+            bool CutStart, bool CutEnd, EventBreakdown? Parts = null, string? AnchorId = null);
 
         public sealed record AnalysisSource(string Source, string Status, int RawReadings);
 
