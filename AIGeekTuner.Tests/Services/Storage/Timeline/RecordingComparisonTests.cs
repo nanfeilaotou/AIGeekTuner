@@ -32,6 +32,14 @@ public sealed class RecordingComparisonTests : IDisposable
         var a = Window(OfflineCase.NoGap, 0, 360);
         var b = Window(OfflineCase.NoIncident, 0, 360);
         var comparison = RecordingComparison.Read(_db, a, b);
+        Assert.Equal(2, comparison.Metrics.Count);
+        Assert.All(comparison.Metrics, m =>
+        {
+            Assert.Equal(m.A.Unit, m.B.Unit);
+            Assert.Equal(m.A.Metric, m.B.Metric);
+            Assert.Equal(a.Series.DeviceKey, m.A.DeviceKey);
+            Assert.Equal(b.Series.DeviceKey, m.B.DeviceKey);
+        });
         Assert.Equal(361, comparison.A.History.Valid);
         Assert.Equal(355, comparison.B.History.Valid);
         Assert.True(comparison.B.History.Average < comparison.A.History.Average);
@@ -60,7 +68,11 @@ public sealed class RecordingComparisonTests : IDisposable
         Assert.Equal(97, comparison.B.History.P95);
         Assert.Equal(55, comparison.A.History.Valid);
         Assert.Equal(61, comparison.B.History.Valid);
-        Assert.NotEqual(comparison, RecordingComparison.Read(_db, a, b));
+        var unaligned = RecordingComparison.Read(_db, a, b);
+        Assert.False(unaligned.ByEvent);
+        Assert.Equal(TimeSpan.Zero, unaligned.RelativeStart);
+        Assert.Equal(138, unaligned.A.History.Total);
+        Assert.Equal(138, unaligned.B.History.Total);
     }
 
     [Fact]
@@ -101,6 +113,7 @@ public sealed class RecordingComparisonTests : IDisposable
         Assert.Throws<ArgumentException>(() => db.SetScenario("scene", "bad\nlabel"));
         Assert.Throws<InvalidDataException>(() => db.SetScenario("absent", "demo"));
         var pair = RecordingComparison.Read(db, a, b);
+        Assert.Equal("storage:ssd-A", Assert.Single(pair.Metrics).B.DeviceKey);
         Assert.True(pair.Cropped);
         Assert.Equal(1, pair.A.Switches);
         Assert.Equal(3, pair.A.History.Total);

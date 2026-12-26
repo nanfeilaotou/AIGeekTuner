@@ -371,8 +371,8 @@
                         </TextBox>
                         <TextBlock Text="录制开始日期   ·   含首尾" Style="{StaticResource Hint}" Margin="0,3,0,5"/>
                         <UniformGrid Columns="2">
-                            <DatePicker DateValidationError="InvalidDate" SelectedDate="{Binding FromDay}" Margin="0,0,4,0" Style="{StaticResource Picker}" AutomationProperties.Name="最早日期"/>
-                            <DatePicker DateValidationError="InvalidDate" SelectedDate="{Binding UntilDay}" Margin="4,0,0,0" Style="{StaticResource Picker}" AutomationProperties.Name="最晚日期"/>
+                            <DatePicker x:Name="FromDay" DateValidationError="InvalidDate" SelectedDateChanged="ClearDateError" SelectedDate="{Binding FromDay}" Margin="0,0,4,0" Style="{StaticResource Picker}" AutomationProperties.Name="最早日期"/>
+                            <DatePicker x:Name="UntilDay" DateValidationError="InvalidDate" SelectedDateChanged="ClearDateError" SelectedDate="{Binding UntilDay}" Margin="4,0,0,0" Style="{StaticResource Picker}" AutomationProperties.Name="最晚日期"/>
                         </UniformGrid>
                         <TextBlock x:Name="DateError" Foreground="{DynamicResource DangerBrush}" Visibility="Collapsed" Text="日期无效，已还原。请从日历选择。"/>
                         <DockPanel Margin="0,8,0,4">

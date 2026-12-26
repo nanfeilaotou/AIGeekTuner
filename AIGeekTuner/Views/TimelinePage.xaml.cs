@@ -79,6 +79,11 @@ public partial class TimelinePage : Page
         DateError.Visibility = Visibility.Visible;
     }
 
+    private void ClearDateError(object sender, SelectionChangedEventArgs args)
+    {
+        if (DateError != null) DateError.Visibility = Visibility.Collapsed;
+    }
+
     private void SwitchSample(object sender, RoutedEventArgs args)
     {
         if (DataContext is not TimelineViewModel vm) return;

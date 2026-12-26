@@ -6,6 +6,16 @@ using AIGeekTuner.Services.Telemetry.Recording;
 
 namespace AIGeekTuner.Services.Storage.Timeline;
 
+internal sealed record MatchedMetric(MetricSeries A, MetricSeries B)
+{
+    public string Title => TelemetryMetricCatalog.ShortLabel(A.Metric) + "   ·   " +
+        (A.Unit switch
+        {
+            TelemetryUnit.Percent => "%", TelemetryUnit.Celsius => "°C", TelemetryUnit.Byte => "GiB",
+            TelemetryUnit.Megahertz => "MHz", TelemetryUnit.Watt => "W", TelemetryUnit.Volt => "V", _ => A.Metric
+        });
+}
+
 /// <summary>以选区起点或同类事件为零点，裁成共同区间。两侧各按自己的实际帧统计。</summary>
 internal sealed record ComparisonSide(HistoryEntry Entry, MetricHistory History, double? Median, int Switches,
     int LongIntervals)
@@ -44,7 +54,8 @@ internal sealed record ComparisonSide(HistoryEntry Entry, MetricHistory History,
 }
 
 internal sealed record RecordingComparison(AnalysisRange Left, AnalysisRange Right, ComparisonSide A, ComparisonSide B,
-    bool AnchorAvailable, bool ByEvent, TimeSpan RelativeStart, bool Cropped, IReadOnlyList<string> Limitations)
+    bool AnchorAvailable, bool ByEvent, TimeSpan RelativeStart, bool Cropped, IReadOnlyList<string> Limitations,
+    IReadOnlyList<MatchedMetric> Metrics)
 {
     public bool HasCautions => Limitations.Count != 0;
     public string Warning => HasCautions ? string.Join("  ·  ", Limitations) : "未发现已记录条件的差异";
@@ -72,16 +83,20 @@ internal sealed record RecordingComparison(AnalysisRange Left, AnalysisRange Rig
         if (a.Series.Kind != b.Series.Kind || a.Series.Metric != b.Series.Metric || a.Series.Unit != b.Series.Unit)
             throw new InvalidDataException("设备类型、指标和单位必须一致。请在 B 选择与基准相同的指标。");
 
-        HistoryEntry Check(AnalysisRange input)
+        (HistoryEntry Entry, MetricSeries[] Signals) Check(AnalysisRange input)
         {
             var entry = db.Page(onlyId: input.Id).SingleOrDefault();
-            if (entry == null || !input.Matches(entry) || !db.ListMetrics(input.Id).Contains(input.Series))
+            var signals = db.ListMetrics(input.Id).Where(s =>
+                s.Kind == input.Series.Kind && s.DeviceKey == input.Series.DeviceKey).ToArray();
+            if (entry == null || !input.Matches(entry) || !signals.Contains(input.Series))
                 throw new InvalidDataException("一侧录制或指标已不可用。请重新指定基准。");
-            return entry;
+            return (entry, signals);
         }
 
-        var first = Check(a);
-        var second = Check(b);
+        var (first, leftSignals) = Check(a);
+        var (second, rightSignals) = Check(b);
+        var matches = leftSignals.Join(rightSignals, s => (s.Metric, s.Unit), s => (s.Metric, s.Unit),
+            (x, y) => new MatchedMetric(x, y)).ToArray();
         if ((first.Origin == "demo") != (second.Origin == "demo"))
             throw new InvalidDataException("合成示例与实际录制分开比较。");
 
@@ -121,6 +136,6 @@ internal sealed record RecordingComparison(AnalysisRange Left, AnalysisRange Rig
             cautions.Add("存在缺测");
         if (baseline.History.Total != current.History.Total) cautions.Add("采样帧数不同");
         if (baseline.History.Valid < 2 || current.History.Valid < 2) cautions.Add("不足以比较分布");
-        return new(a, b, baseline, current, canAlign, byEvent, start, cropped, cautions);
+        return new(a, b, baseline, current, canAlign, byEvent, start, cropped, cautions, matches);
     }
 }

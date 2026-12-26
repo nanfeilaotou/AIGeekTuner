@@ -10,6 +10,7 @@ internal sealed partial class TimelineViewModel
 {
     private AnalysisRange? _baseline;
     private RecordingComparison? _comparison;
+    private MatchedMetric? _chosenPair;
     private string _scenario = "";
     public string Scenario { get => _scenario; set => SetProperty(ref _scenario, value); }
 
@@ -32,12 +33,30 @@ internal sealed partial class TimelineViewModel
         get => _comparison;
         private set
         {
+            var wasUpdating = _updating;
+            _updating = true;
             _comparison = value;
+            _chosenPair = value?.Metrics.Single(m => m.A == value.Left.Series && m.B == value.Right.Series);
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsComparing));
             OnPropertyChanged(nameof(NotComparing));
             OnPropertyChanged(nameof(AlignmentLabel));
             OnPropertyChanged(nameof(ComparedMetric));
+            OnPropertyChanged(nameof(ChosenPair));
+            _updating = wasUpdating;
+        }
+    }
+
+    public MatchedMetric? ChosenPair
+    {
+        get => _chosenPair;
+        set
+        {
+            if (_updating || value == null || value == _chosenPair || Comparison is not { } c ||
+                !c.Metrics.Contains(value)) return;
+            _chosenPair = value;
+            _ = RunAsync((db, token) => ShowComparisonAsync(db, c.Left with { Series = value.A },
+                c.Right with { Series = value.B }, c.ByEvent, token));
         }
     }
 
@@ -87,11 +106,11 @@ internal sealed partial class TimelineViewModel
             token.ThrowIfCancellationRequested();
             Comparison = result;
         }
-        catch (Exception error) when (error is InvalidDataException or KeyNotFoundException)
+        catch (Exception error) when (error is InvalidDataException or KeyNotFoundException || SessionArchive.IsStorageError(error))
         {
             if (token.IsCancellationRequested) return;
             Comparison = null;
-            Message = error is InvalidDataException ? error.Message : "录制已移除，请重新选择基准。";
+            Message = error is InvalidDataException ? error.Message : "录制已移除或读取失败，请重新选择基准。";
         }
     }
 

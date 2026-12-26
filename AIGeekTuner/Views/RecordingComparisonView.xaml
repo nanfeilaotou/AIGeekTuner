@@ -42,13 +42,20 @@
         </Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,14">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="PairMetric" ItemsSource="{Binding Comparison.Metrics}" SelectedItem="{Binding ChosenPair}"
+                          ToolTip="只显示两侧设备都记录过、且单位一致的指标。" Width="157" Margin="0,0,9,0"
+                          IsEditable="False" Style="{StaticResource ModelComboStyle}" AutomationProperties.Name="两侧共同指标">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <Button Content="{Binding AlignmentLabel}" Command="{Binding ToggleAlignment}" Margin="0,0,8,0"
                         Style="{StaticResource SecondaryButtonStyle}" IsEnabled="{Binding Comparison.AnchorAvailable}"
                         ToolTip="分别定位时间、来源和编号可核对的同类系统事件后启用。" ToolTipService.ShowOnDisabled="True"/>
                 <Button Content="返回调查" Command="{Binding EndComparison}" Style="{StaticResource TechButtonStyle}" ToolTip="Esc"/>
             </StackPanel>
             <StackPanel>
-                <TextBlock Text="{Binding ComparedMetric, StringFormat=录制对比   /   {0}}" Style="{StaticResource PageTitleStyle}"/>
+                <TextBlock Text="{Binding ComparedMetric, StringFormat=录制对比   /   {0}}" Style="{StaticResource PageTitleStyle}" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Comparison.Explanation}" Margin="0,6,0,0" Style="{StaticResource Hint}"/>
             </StackPanel>
         </DockPanel>

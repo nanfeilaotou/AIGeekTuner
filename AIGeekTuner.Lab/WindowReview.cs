@@ -177,6 +177,14 @@ internal static class WindowReview
         var library = (Button)timelinePage.FindName("LibraryButton");
         library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Capture("library-min");
+        var datePicker = (DatePicker)timelinePage.FindName("FromDay");
+        var dateError = (TextBlock)timelinePage.FindName("DateError");
+        datePicker.Text = "not-a-date";
+        await Until(() => dateError.IsVisible);
+        datePicker.SelectedDate = OfflineCase.Start.ToLocalTime().Date;
+        await Until(() => !dateError.IsVisible && vm.FromDay == OfflineCase.Start.ToLocalTime().Date);
+        datePicker.SelectedDate = null;
+        await Until(() => vm.FromDay == null);
         library.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var chart = (AIGeekTuner.Controls.HistoryChart)((Page)frame.Content).FindName("Chart");
         if (AIGeekTuner.Views.Behaviors.WindowDragHitTest.IsDraggableFrom(chart, window))
@@ -315,6 +323,14 @@ internal static class WindowReview
         if (vm.Comparison is not { ByEvent: true, A.History.Valid: 55, B.History.Valid: 61 })
             throw new InvalidOperationException("事件对齐后的帧数错误。");
         await Capture("comparison-event");
+        var comparisonPanel = (RecordingComparisonView)((Page)frame.Content).FindName("CompareView");
+        var common = (ComboBox)comparisonPanel.FindName("PairMetric");
+        common.SelectedItem = vm.Comparison.Metrics.Single(m => m.A.Unit == TelemetryUnit.Celsius);
+        await Until(() => !vm.Busy && vm.Comparison?.Left.Series.Unit == TelemetryUnit.Celsius);
+        if (vm.Comparison is not { ByEvent: true, A.History.Total: 61, B.History.Total: 61 }
+            || vm.Comparison.Right.Series.Unit != TelemetryUnit.Celsius)
+            throw new InvalidOperationException("切换对比指标丢失了对齐范围或混用了单位。");
+        await Capture("comparison-temperature");
         vm.EndComparison.Execute(null);
         vm.ClearPin.Execute(null);
         await vm.SwitchExample.ExecuteAsync(OfflineCase.NoIncident);
