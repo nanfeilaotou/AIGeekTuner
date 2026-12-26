@@ -359,6 +359,9 @@ namespace AIGeekTuner.ViewModels
                 HasSensorData = false;
                 SensorStatus = "当前设备未读取到可用实时传感器数据。";
                 SensorCapturedAt = "--";
+                Overview = DashboardSnapshot.Create(TelemetrySnapshot.Empty(default)) with { Status = "未能读取传感器，可点击刷新重试。" };
+                DataSources.Clear();
+                HasDataSources = false;
             }
             finally
             {
@@ -368,7 +371,7 @@ namespace AIGeekTuner.ViewModels
 
         private void ApplyTelemetrySnapshot(TelemetrySnapshot snapshot)
         {
-            Overview = DashboardSnapshot.Create(snapshot);
+            Overview = DashboardSnapshot.Create(snapshot, Overview, _liveSource?.IntervalMs ?? 0);
             HasSensorData = snapshot.CanonicalReadings.Count > 0;
             SensorStatus = HasSensorData ? $"已读取 {snapshot.CanonicalReadings.Count} 项实时指标" : "本轮未读取到有效指标";
             SensorCapturedAt = snapshot.CapturedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");

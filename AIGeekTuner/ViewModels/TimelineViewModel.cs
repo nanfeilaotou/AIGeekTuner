@@ -61,7 +61,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         ClearPin = new(() => { _baseline = null; NotifyPin(); });
         EndComparison = new(() => { _pending?.Cancel(); Comparison = null; });
         SaveScenario = new(() => RunAsync(SaveScenarioAsync), () => !Busy && Selected != null);
-        CompareExample = new(() => RunAsync(CompareDemoAsync));
+        CompareExample = new(() => OpenExampleAsync(DemoLauncher.Compare));
         Compare = new(() => RunAsync((db, token) => ShowComparisonAsync(db, _baseline, Current, false, token)),
             () => CanPin && HasPin);
         ToggleAlignment = new(() => RunAsync((db, token) => ShowComparisonAsync(db,
@@ -505,7 +505,19 @@ internal sealed partial class TimelineViewModel : ViewModelBase
         Publish(history, pin ?? center ?? incident?.Incident.OccurredAtUtc, selected);
     }
 
-    private Task OpenExampleAsync(string id) => RunAsync((db, token) => ShowDemoAsync(db, id, token));
+    private Task OpenExampleAsync(string id)
+    {
+        if (!DemoLauncher.NeedsIsolatedWindow)
+            return id == DemoLauncher.Compare ? RunAsync(CompareDemoAsync) :
+                RunAsync((db, token) => ShowDemoAsync(db, id, token));
+        try { DemoLauncher.Start(id); }
+        catch (Exception error)
+        {
+            ExceptionLogWriter.Write(error, "Timeline/demo");
+            Message = "无法打开隔离示例。请用 --demo 启动应用。";
+        }
+        return Task.CompletedTask;
+    }
 
     private async Task ShowDemoAsync(SessionDatabase db, string id, CancellationToken token)
     {

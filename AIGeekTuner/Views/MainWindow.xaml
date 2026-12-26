@@ -124,6 +124,10 @@
                                FontWeight="SemiBold"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis"/>
+                    <Border Style="{StaticResource ScopePill}" HorizontalAlignment="Left" Margin="196,0,0,0"
+                            Visibility="{Binding DemoLibrary, Converter={StaticResource VisibleWhenTrue}}">
+                        <TextBlock Text="独立演示库   ·   实时监控仍来自本机"/>
+                    </Border>
 
                     <StackPanel HorizontalAlignment="Right"
                                 Orientation="Horizontal"

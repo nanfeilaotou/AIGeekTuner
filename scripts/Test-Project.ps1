@@ -38,9 +38,13 @@ try {
             $_.Name -match '^(settings|credentials|ai-providers|analysis|incidents|session)\.json$|\.((?:sqlite3?|db)(?:-wal|-shm|-journal)?|env|pdb|cs|log|wav)$'
         }
         if ($unexpected) { throw '发布目录中存在调试文件或本地数据。' }
-        if ($Desktop) { & ./scripts/Test-Desktop.ps1 -CheckSql:$WithService -Executable (Join-Path $stage 'AIGeekTuner.exe') }
+        if ($Desktop) {
+            & ./scripts/Test-Desktop.ps1 -CheckSql:$WithService -Executable (Join-Path $stage 'AIGeekTuner.exe')
+            if ($WithService) { & ./scripts/Test-DemoIsolation.ps1 -Executable (Join-Path $stage 'AIGeekTuner.exe') }
+        }
     } elseif ($Desktop) {
         & ./scripts/Test-Desktop.ps1 -CheckSql:$WithService
+        if ($WithService) { & ./scripts/Test-DemoIsolation.ps1 }
     }
     git diff --check
     Write-Host "所有选定检查已完成。结果位于 $run"

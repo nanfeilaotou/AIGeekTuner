@@ -28,7 +28,9 @@ public partial class TimelinePage : Page
         else if (StartWithDemo)
         {
             StartWithDemo = false;
-            await vm.Demo.ExecuteAsync();
+            var id = DemoLauncher.Requested;
+            await vm.SwitchExample.ExecuteAsync(id == DemoLauncher.Compare ? OfflineCase.Id : id);
+            if (id == DemoLauncher.Compare && IsLoaded) await vm.CompareExample.ExecuteAsync();
         }
         else await vm.RefreshAsync();
         if (!IsLoaded || vm.Busy) return;

@@ -149,6 +149,7 @@ namespace AIGeekTuner
                 StartupBreadcrumbLogger.Write("FIRST_TELEMETRY_BEGIN");
                 liveTelemetry.Start(startupSettings.HardwareRefreshIntervalMs);
             }
+            else _hardwareInfoViewModel.RefreshPaused();
 
             _connectionService = new OllamaConnectionService(_httpClient);
 
@@ -522,7 +523,7 @@ namespace AIGeekTuner
                 AppPage.Dashboard => new Dashboard
                 {
                     DataContext = new DashboardViewModel(_hardwareInfoViewModel, _archive, _sessionsViewModel,
-                        _navigationService)
+                        _navigationService, _aiProviderSettingsViewModel.ActiveProviderDisplay)
                 },
                 AppPage.Hardware => new HardwareInfoPage
                 {

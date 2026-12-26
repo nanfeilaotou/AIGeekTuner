@@ -5,7 +5,11 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using AIGeekTuner.Models.Telemetry;
+using AIGeekTuner.Services.Navigation;
 using AIGeekTuner.Services.SessionAnalysis;
+using AIGeekTuner.Services.Storage;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Themes;
 using AIGeekTuner.ViewModels;
 using AIGeekTuner.Views;
@@ -60,7 +64,8 @@ internal static class WindowReview
             await Task.Delay(250);
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
             window.UpdateLayout();
-            if (frame.Content is not (TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage))
+            if (frame.Content is not (TimelinePage or SessionsPage or DiagnosisPage or SettingsPage or ResultPage or DiagnosisHistoryPage
+                or Dashboard { DataContext: DemoDashboard }))
                 throw new InvalidOperationException("非示例页面禁止公开捕获。");
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(window);
@@ -258,8 +263,46 @@ internal static class WindowReview
         await Until(() => Appearance.IsDark);
         await Capture("comparison-min");
         vm.EndComparison.Execute(null);
+        var synthetic = await Task.Run(DemoDashboard.Create);
+        frame.Navigate(new Dashboard { DataContext = synthetic, Tag = AppPage.Dashboard });
+        await Until(() => frame.Content is Dashboard { DataContext: DemoDashboard });
+        await Capture("overview-min");
+        ((Button)window.FindName("ThemeToggle")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Until(() => !Appearance.IsDark);
+        window.Width = 1180;
+        window.Height = 760;
+        await Capture("overview");
         return new { captures, report.HasAnalysis, report.UseQueue, findings = report.Findings.Count,
             events = report.IncidentRows.Count, reports = report.ReportOptions.Count };
+    }
+
+    // 复用真实模板，禁止将正常运行时的硬件清单、设备标识或传感器数据截图。
+    private sealed record DemoDashboard(object Hardware, string LastTitle, string Last, string LastDetail, string LastAction)
+    {
+        public string RecordLabel => "新建录制";
+        public string ModelStatus => "离线演示  ·  未连接模型";
+        public object? Record => null;
+        public object? Replay => null;
+        public object? OpenLast => null;
+
+        public static DemoDashboard Create()
+        {
+            var db = new SessionDatabase(Path.Combine(ApplicationDataPaths.Default.RootDirectory, "Timeline"));
+            var record = db.Load(OfflineCase.Id)!;
+            var recent = RecentObservation.Read(db, true)!;
+            var overview = DashboardSnapshot.Create(TelemetrySnapshot.Empty(default));
+            foreach (var sample in record.Samples.Skip(182).Take(61))
+                overview = DashboardSnapshot.Create(new(sample.CapturedAtUtc, sample.Readings, record.LatestSources, []), overview, 1000);
+            return new(new
+            {
+                Overview = overview with { Status = "合成示例   ·   仅用于界面检验，非本机实时读数" },
+                AutoRefreshSummary = "合成数据    ·    1 秒间隔", RefreshSensorButtonText = "立即刷新",
+                HasDataSources = true, HasInventoryError = false, RefreshSensorsCommand = (object?)null,
+                DataSources = record.LatestSources.Select(s => new TelemetrySourceStatusViewModel(s)).ToArray(),
+                DeviceModel = "合成测试设备", SystemSummary = "Windows  ·  示例环境", UptimeDisplay = "未采集", LastBootDisplay = "",
+                DashboardDetailRows = new[] { new { Label = "处理器", Value = "示例处理器" }, new { Label = "显卡", Value = "示例显卡" } }
+            }, recent.Title, recent.Details, recent.Quality, "检查曲线");
+        }
     }
 
     private static async Task Until(Func<bool> predicate)

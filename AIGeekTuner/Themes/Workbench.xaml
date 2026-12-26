@@ -172,20 +172,23 @@
     </Style>
 
     <DataTemplate x:Key="OverviewStrip">
-        <Border Style="{StaticResource ToolCardStyle}" Padding="4,16">
+        <Border Style="{StaticResource ToolCardStyle}" Padding="0,16,0,13">
             <ItemsControl ItemsSource="{Binding Metrics}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="16,0">
-                            <TextBlock Text="{Binding Title}" Style="{StaticResource InfoLabelStyle}"/>
-                            <TextBlock Text="{Binding Value}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,8"
-                                       Foreground="{DynamicResource PrimaryTextBrush}"/>
-                            <controls:LiveMetricMeter Current="{Binding Level}" Height="10" ScaleMax="100"/>
-                            <TextBlock Text="{Binding Source}" Style="{StaticResource InfoLabelStyle}" Margin="0,6,0,0"/>
-                        </StackPanel>
+                        <Grid Margin="18,0" ToolTip="{Binding Tooltip}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Title}" Foreground="{DynamicResource SecondaryTextBrush}"
+                                           FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Value}" FontSize="27" FontWeight="SemiBold" Margin="0,5,0,0"
+                                           Foreground="{DynamicResource PrimaryTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                <controls:OverviewTrace Series="{Binding}" Height="39" Margin="0,2,0,7"/>
+                                <TextBlock Text="{Binding Source}" Style="{StaticResource InfoLabelStyle}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

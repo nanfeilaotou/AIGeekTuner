@@ -33,6 +33,7 @@ namespace AIGeekTuner.ViewModels
         public HardwareInfoViewModel? Hardware { get; }
 
         public string Title => "AI-GeekTuner";
+        public bool DemoLibrary => Services.Storage.ApplicationDataPaths.IsDemoLaunch;
 
         public ICommand ShowDashboardCommand { get; }
         public ICommand ShowTimelineCommand { get; }

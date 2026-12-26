@@ -10,6 +10,16 @@ namespace AIGeekTuner.ViewModels
             SourceName = SourceDisplayName(report.Source);
             StatusKind = report.Status.ToString();
             StatusGlyph = GlyphOf(report.Status);
+            Summary = report.Status switch
+            {
+                TelemetrySourceStatus.Ready => "在线",
+                TelemetrySourceStatus.Degraded => "部分可用",
+                TelemetrySourceStatus.Timeout => "超时",
+                TelemetrySourceStatus.Busy => "正忙",
+                TelemetrySourceStatus.Unavailable => "离线",
+                TelemetrySourceStatus.NeedsConfiguration => "待配置",
+                _ => "读取失败"
+            };
             DetailLine = DetailOf(report) + DurationSuffix(report);
             Version = report.SourceVersion;
         }
@@ -26,6 +36,7 @@ namespace AIGeekTuner.ViewModels
         public string StatusKind { get; }
 
         public string StatusGlyph { get; }
+        public string Summary { get; }
 
         public string DetailLine { get; }
 
