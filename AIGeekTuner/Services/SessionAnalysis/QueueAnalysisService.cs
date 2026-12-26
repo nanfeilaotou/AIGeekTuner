@@ -248,6 +248,8 @@ internal sealed class QueueAnalysisService : ISessionAnalysisService, IDisposabl
             };
             if (job != null && !terminal && error.Status != HttpStatusCode.NotFound)
                 message += await CleanupAsync().ConfigureAwait(false);
+            else if (job == null && attempts > 1 && error.Status != HttpStatusCode.NotFound)
+                message += "无法确认首次是否接单，找回请求没有新建任务。";
             return Failure(message);
         }
         catch (HttpRequestException)

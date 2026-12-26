@@ -229,6 +229,25 @@ public sealed class QueueAnalysisTests
     }
 
     [Fact]
+    public async Task RejectedRecovery_DoesNotAssumeTheFirstSubmissionFailedOrCancelAForeignKey()
+    {
+        var calls = 0;
+        var http = new Transport((request, _) =>
+        {
+            Assert.Equal("/v1/diagnoses", request.RequestUri!.AbsolutePath);
+            if (++calls == 1) throw new HttpRequestException(HttpRequestError.ResponseEnded);
+            Assert.True(request.Headers.Contains("X-Retry-Only"));
+            return Reply(new { error = "idempotency_conflict" }, 409);
+        });
+        using var client = new QueueAnalysisService(18000, "test-only", http);
+        var result = await client.AnalyzeAsync(Context(), default);
+        Assert.Equal(2, calls);
+        Assert.Contains("不同的证据", result.ErrorMessage);
+        Assert.Contains("无法确认首次是否接单", result.ErrorMessage);
+        Assert.DoesNotContain("确认取消", result.ErrorMessage);
+    }
+
+    [Fact]
     public async Task LostThenExpired_RecoveryCannotCreateASecondJob()
     {
         var received = 0;
