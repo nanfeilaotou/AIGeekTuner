@@ -79,6 +79,30 @@ public class SessionAnalysisRuntimeRoutingTests : IDisposable
         Assert.Equal("json", body.RootElement.GetProperty("format").GetString());
     }
 
+    [Theory]
+    [InlineData(AiStructuredOutputMode.PromptOnly)]
+    [InlineData(AiStructuredOutputMode.JsonObject)]
+    public async Task TextOnlySchema_ReachesTheModelOnBothAttempts_WithoutChangingProtocol(AiStructuredOutputMode mode)
+    {
+        var store = CreateStore(AiProviderKind.OpenAiCompatible, "https://example.test/v1", "fixture", mode);
+        _server.EnqueueHttpStatus(HttpStatusCode.OK, OpenAiBodyWith("{}"));
+        _server.EnqueueHttpStatus(HttpStatusCode.OK, OpenAiBodyWith(ValidSessionJson));
+        var result = await CreateService(store).AnalyzeAsync(CreateContext(), default);
+        Assert.True(result.RepairUsed && result.Success);
+        Assert.Equal(2, _server.RequestBodies.Count);
+        foreach (var request in _server.RequestBodies)
+        {
+            using var document = JsonDocument.Parse(request!);
+            var body = document.RootElement;
+            var system = body.GetProperty("messages")[0].GetProperty("content").GetString()!;
+            Assert.Contains("\"overallAssessment\"", system);
+            Assert.Contains("\"DataQuality\"", system);
+            Assert.Contains("\"evidenceIds\"", system);
+            Assert.DoesNotContain("stat:cpu:cpu.package.temperature", system);
+            Assert.Equal(mode == AiStructuredOutputMode.JsonObject, body.TryGetProperty("response_format", out _));
+        }
+    }
+
     [Fact]
     public async Task ParseFailure_RepairUsesSameRuntimeSnapshot()
     {

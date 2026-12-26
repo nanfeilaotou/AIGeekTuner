@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AIGeekTuner.Models.Sessions;
+using AIGeekTuner.Services.AI.Providers;
 using AIGeekTuner.Services.AI.Providers.Runtime;
 using AIGeekTuner.Services.Telemetry.Recording;
 
@@ -133,6 +134,13 @@ namespace AIGeekTuner.Services.SessionAnalysis
                 }
             }
 
+            // 纯提示或 json_object 模式不会通过协议传递字段约束。与原生 Schema 共用一份定义。
+            if (runtime?.StructuredOutputMode is AiStructuredOutputMode.PromptOnly or AiStructuredOutputMode.JsonObject)
+            {
+                system += "\n只输出一个符合以下 JSON Schema 的结果对象。不要输出 Schema 本身、Markdown 代码块或额外解释。" +
+                    "字段名和枚举值必须完全匹配。findings 最多四项，每项的 evidenceIds 只用本次给出的完整编号。\n" +
+                    ResultSchema;
+            }
             return await AnalyzeCoreAsync(system, user, validEvidenceIds, contextJson, stopwatch, runtime, cancellationToken)
                 .ConfigureAwait(false);
         }

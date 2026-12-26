@@ -1,0 +1,89 @@
+{
+  "mode": "live API, synthetic observations only",
+  "model": "deepseek-v4-flash",
+  "outputMode": "PromptOnly",
+  "requests": 5,
+  "tokens": 15548,
+  "observations": [
+    {
+      "input": "incident-with-gap",
+      "frames": 61,
+      "valid": 55,
+      "events": 1,
+      "first": "valid",
+      "attempts": [
+        "valid"
+      ],
+      "accepted": true,
+      "repaired": false,
+      "findings": 4,
+      "safetyFiltered": false,
+      "mentions4101": true,
+      "elapsedMs": 7997.3
+    },
+    {
+      "input": "window-before-incident",
+      "frames": 31,
+      "valid": 31,
+      "events": 0,
+      "first": "valid",
+      "attempts": [
+        "valid"
+      ],
+      "accepted": true,
+      "repaired": false,
+      "findings": 1,
+      "safetyFiltered": false,
+      "mentions4101": false,
+      "elapsedMs": 4938.6
+    },
+    {
+      "input": "incident-with-zero",
+      "frames": 61,
+      "valid": 61,
+      "events": 1,
+      "first": "valid",
+      "attempts": [
+        "valid"
+      ],
+      "accepted": true,
+      "repaired": false,
+      "findings": 3,
+      "safetyFiltered": true,
+      "mentions4101": true,
+      "elapsedMs": 8005.7
+    },
+    {
+      "input": "gap-without-incident",
+      "frames": 61,
+      "valid": 55,
+      "events": 0,
+      "first": "valid",
+      "attempts": [
+        "valid"
+      ],
+      "accepted": true,
+      "repaired": false,
+      "findings": 2,
+      "safetyFiltered": false,
+      "mentions4101": false,
+      "elapsedMs": 6048
+    },
+    {
+      "input": "all-missing",
+      "frames": 4,
+      "valid": 0,
+      "events": 1,
+      "first": "valid",
+      "attempts": [
+        "valid"
+      ],
+      "accepted": true,
+      "repaired": false,
+      "findings": 2,
+      "safetyFiltered": false,
+      "mentions4101": true,
+      "elapsedMs": 7207.3
+    }
+  ]
+}
