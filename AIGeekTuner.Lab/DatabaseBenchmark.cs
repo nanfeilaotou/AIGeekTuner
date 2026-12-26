@@ -15,6 +15,17 @@ internal static class DatabaseBenchmark
     private const int BatchSize = 250;
     private static readonly DateTimeOffset Epoch = DateTimeOffset.UnixEpoch;
 
+    public static async Task<object> CompareWindows(string root, int batch)
+    {
+        if (batch is not (50 or 100 or 250 or 500)) throw new ArgumentException("批大小应取 50、100、250 或 500。");
+        var measurement = await Measure(Path.Combine(root, "indexed"), 1_000_000, batch, paired: true);
+        return new
+        {
+            seed = Seed, runtime = Environment.Version.ToString(), sqlite = SQLitePCL.raw.sqlite3_libversion().utf8_to_string(),
+            metricsPerFrame = Width, framesPerTransaction = batch, measurement
+        };
+    }
+
     public static async Task<object> Run(string root)
     {
         var rows = new List<object>();
@@ -31,7 +42,7 @@ internal static class DatabaseBenchmark
         };
     }
 
-    private static async Task<object> Measure(string folder, int size)
+    private static async Task<object> Measure(string folder, int size, int batch = BatchSize, bool paired = false)
     {
         var watch = Stopwatch.StartNew();
         var database = new SessionDatabase(folder);
@@ -65,7 +76,7 @@ internal static class DatabaseBenchmark
                     if (result.Read())
                     {
                         var current = result.GetInt64(0);
-                        if (current != result.GetInt64(1) || current < previous || current % BatchSize != 0)
+                        if (current != result.GetInt64(1) || current < previous || current % batch != 0)
                             throw new InvalidDataException("读到不完整的批次。");
                         previous = current;
                     }
@@ -84,7 +95,7 @@ internal static class DatabaseBenchmark
                     readings[j] = new(TelemetryMetricKey.StorageTemperature, 35 + random.NextDouble() * 25,
                         TelemetryUnit.Celsius, devices[j], TelemetrySourceKind.HwInfo, devices[j].DeviceKey, null, at);
                 session.AddSample(new(i, at, 4, readings));
-                if (i % BatchSize != 0) continue;
+                if (i % batch != 0) continue;
                 watch.Restart();
                 database.Write(session);
                 durations.Add(watch.Elapsed.TotalMilliseconds);
@@ -111,6 +122,21 @@ internal static class DatabaseBenchmark
         if (reopened.Page().Single().SampleCount != frames) throw new InvalidDataException();
         var reopenMs = watch.Elapsed.TotalMilliseconds;
         var series = database.ListMetrics("bench")[0];
+        if (paired)
+        {
+            var replica = new SessionDatabase(Path.Combine(folder, "copy"));
+            using var connection = replica.Open();
+            anchor.BackupDatabase(connection);
+            SessionDatabase.Execute(connection, "DROP INDEX samples_by_time");
+            return new
+            {
+                size, initializeMs, reopenMs, elapsedMs, rowsPerSecond = Math.Round(size * 1000 / elapsedMs),
+                batch = Distribution(durations), writeCpuSeconds = writeCpu.TotalSeconds,
+                startMemory, peakMemory, usage, maxWal, concurrentReads = Distribution(concurrent),
+                withIndex = Plan(database, series), withoutIndex = Plan(replica, series),
+                copyUsage = replica.Usage(), windows = PairedQueries(database, replica, series, frames)
+            };
+        }
         var indexed = Queries(database, series, frames);
         SessionDatabase.Execute(anchor, "DROP INDEX samples_by_time");
         var unindexed = Queries(database, series, frames);
@@ -130,7 +156,7 @@ internal static class DatabaseBenchmark
         };
     }
 
-    private static object Queries(SessionDatabase database, MetricSeries series, int frames)
+    private static List<string> Plan(SessionDatabase database, MetricSeries series)
     {
         var plan = new List<string>();
         using (var db = database.Open())
@@ -139,6 +165,12 @@ internal static class DatabaseBenchmark
             ("$unit", (int)series.Unit), ("$from", Epoch.UtcTicks), ("$until", Epoch.AddMinutes(1).UtcTicks)))
         using (var rows = explain.ExecuteReader())
             while (rows.Read()) plan.Add(rows.GetString(3));
+        return plan;
+    }
+
+    private static object Queries(SessionDatabase database, MetricSeries series, int frames)
+    {
+        var plan = Plan(database, series);
 
         var random = new Random(Seed);
         var timings = new List<double>();
@@ -156,6 +188,61 @@ internal static class DatabaseBenchmark
         if (history.Valid != frames || history.Points.Count > 480) throw new InvalidDataException();
         return new { plan, range60s = Distribution(timings), fullMs = full.Elapsed.TotalMilliseconds,
             plotCount = history.Points.Count };
+    }
+
+    private static object PairedQueries(SessionDatabase indexed, SessionDatabase scan, MetricSeries series, int frames)
+    {
+        const int warmups = 5, repeats = 50;
+        var random = new Random(Seed);
+        var output = new List<object>();
+        foreach (int count in new[] { 60, 61, frames })
+        {
+            // 同一字节快照，交替随机化顺序；两侧都走短连接、索引查询和实际统计抽稀。
+            var order = Enumerable.Range(0, repeats).Select(i => i % 2 == 0).ToArray();
+            random.Shuffle(order);
+            var indexedMs = new List<double>();
+            var scanMs = new List<double>();
+            var indexedBytes = new List<long>();
+            var scanBytes = new List<long>();
+            var offsets = new List<int>();
+            var first = new double[2];
+            for (int i = -warmups - 1; i < repeats; i++)
+            {
+                var offset = random.Next(1, frames - count + 2);
+                var start = Epoch.AddSeconds(offset);
+                var until = count == 61 ? start.AddSeconds(60).AddTicks(1) : start.AddSeconds(count);
+                var before = i < 0 ? i % 2 == 0 : order[i];
+                MetricHistory? other = null;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    var withIndex = pass == 0 ? before : !before;
+                    var db = withIndex ? indexed : scan;
+                    var bytes = GC.GetAllocatedBytesForCurrentThread();
+                    var time = Stopwatch.GetTimestamp();
+                    var window = db.Range("bench", series, start, until);
+                    var ms = Stopwatch.GetElapsedTime(time).TotalMilliseconds;
+                    var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+                    if (window.Valid != count || window.Total != count || other != null &&
+                        (window.Average != other.Average || window.Peak != other.Peak || window.P95 != other.P95
+                        || !window.Points.SequenceEqual(other.Points)))
+                        throw new InvalidDataException("两份查询的结果不同。");
+                    other = window;
+                    if (i == -warmups - 1) first[withIndex ? 0 : 1] = ms;
+                    if (i < 0) continue;
+                    (withIndex ? indexedMs : scanMs).Add(ms);
+                    (withIndex ? indexedBytes : scanBytes).Add(allocated);
+                }
+                if (i >= 0) offsets.Add(offset);
+            }
+            output.Add(new
+            {
+                count, warmups, repeats, firstWithIndexMs = first[0], firstWithoutIndexMs = first[1],
+                indexed = Distribution(indexedMs), withoutIndex = Distribution(scanMs),
+                indexedBytes, scanBytes, offsets, indexFirst = order,
+                indexedFaster = indexedMs.Zip(scanMs).Count(pair => pair.First < pair.Second)
+            });
+        }
+        return output;
     }
 
     private static object CompareTransactions(string root)

@@ -19,6 +19,8 @@ try
         ["soak", var seconds, var ms, var mode] when mode is "hardware" or "synthetic"
             => await RecorderExperiment.Soak(int.Parse(seconds), int.Parse(ms), mode == "synthetic"),
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
+        ["windows"] => await DatabaseBenchmark.CompareWindows(scratch.FullName, 250),
+        ["windows", var batch] => await DatabaseBenchmark.CompareWindows(scratch.FullName, int.Parse(batch)),
         ["navigate"] => await WindowReview.Run(NavigationExperiment.Measure),
         ["cursor"] => await WindowReview.Run(CursorExperiment.Measure),
         ["queue-loss"] => await QueueLossExperiment.Run(scratch.FullName),
@@ -30,7 +32,7 @@ try
         ["review", var output] => await WindowReview.Run(window => WindowReview.Inspect(window, output)),
         ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
-        _ => throw new ArgumentException("Usage: analyzer | database | evaluate | interrupt | review <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
+        _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | review <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
     };
     Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 }
