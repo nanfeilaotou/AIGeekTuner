@@ -219,11 +219,45 @@ public sealed class SelectionTests : IDisposable
         Assert.Contains("incident:0001", report);
         Assert.Contains("Sample count：61", report);
         Assert.Contains("单指标选区", report);
+        Assert.Contains("HWiNFO 55 帧", report);
+        Assert.Contains("55/61 帧有效", report);
+        Assert.DoesNotContain("CPU：未知", report);
+        Assert.DoesNotContain("语音摘要", report);
+        Assert.Contains(report.Split('\n'), line => line.StartsWith("| ") && line.Contains("stat:gpu:0:gpu.core.utilization"));
+        Assert.Contains(report.Split('\n'), line => line.Contains("[event:0001]") && line.Contains("SampleGap"));
         Assert.DoesNotContain("gpu.core.temperature", report);
         Assert.DoesNotContain("Confidence", report);
         Assert.Throws<InvalidDataException>(() => reopened.Database.OpenReport(new(id, first, b.Revision)));
         Assert.True(reopened.Delete(id));
         await Assert.ThrowsAsync<SessionExportException>(() => service.ExportAsync(request, path, true, exact: true));
+    }
+
+    [Fact]
+    public async Task ExportedIds_ComeOnlyFromTheSavedRequest_AndLocalOffsetDoesNotChangeUtc()
+    {
+        var paths = new ApplicationDataPaths(_root.FullPath);
+        var archive = new SessionArchive(paths);
+        var session = Example("trimmed");
+        var db = archive.Database!;
+        var original = Evidence(session.Id);
+        var incident = original.Incidents[0] with { OccurredAtUtc = Start.AddSeconds(3).AddMilliseconds(125) };
+        db.Write(session, incidents: original with { Incidents = [incident] });
+        var input = db.OpenReport(new(session.Id)).Facts.Evidence();
+        Assert.NotEmpty(input.Telemetry.Events);
+        var trimmed = input with { Telemetry = input.Telemetry with { Events = [] } };
+        var run = await new ObservationReport().AnalyzeAsync(trimmed, default);
+        var envelope = new SessionAnalysisEnvelope(1, session.Id, Start, run.ModelName, 0, false, run.Result!,
+            run.EvidenceContextJson!, run.ProviderId, run.ProviderName);
+        var version = db.AppendReport(envelope, null);
+        var service = new SessionExportService(archive, new SessionAnalysisStore(paths.SessionsDirectory, archive), archive);
+        var path = _root.Combine("trimmed.md");
+        await service.ExportAsync(new(session.Id, Revision: version.Revision), path, false, exact: true);
+        var md = await File.ReadAllTextAsync(path);
+        Assert.Contains("00:30:03.125 UTC", md);
+        Assert.DoesNotContain("[event:0001]", md);
+        Assert.Contains("未纳入本次输入", md);
+        Assert.Contains("storage:ssd-A", md);
+        Assert.Contains("storage:ssd-B", md);
     }
 
     [Fact]

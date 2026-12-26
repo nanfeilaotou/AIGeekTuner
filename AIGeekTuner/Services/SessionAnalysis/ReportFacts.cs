@@ -32,13 +32,18 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
         return DiagnosticEvidenceContextBuilder.Build(telemetry, Incidents);
     }
 
+    internal static DiagnosticEvidenceContext? ReadContext(string? context)
+    {
+        if (string.IsNullOrWhiteSpace(context) || context.Trim() == "{}") return null;
+        try { return JsonSerializer.Deserialize<DiagnosticEvidenceContext>(context, Json); }
+        catch (JsonException) { return null; }
+    }
+
     // 容许模型请求按预算裁掉末尾的事件。统计、设备、时间和证据内容必须与实际录制一致。
     public bool Matches(SessionAnalysisEnvelope envelope, bool legacy = false)
     {
-        if (envelope.SessionId != Session.Id || string.IsNullOrWhiteSpace(envelope.ContextJson)) return false;
-        DiagnosticEvidenceContext? actual;
-        try { actual = JsonSerializer.Deserialize<DiagnosticEvidenceContext>(envelope.ContextJson, Json); }
-        catch (JsonException) { return false; }
+        if (envelope.SessionId != Session.Id) return false;
+        var actual = ReadContext(envelope.ContextJson);
         if (actual?.Metadata?.SessionId != Session.Id || actual.Telemetry?.Metadata?.SessionId != Session.Id ||
             actual.Telemetry.Events == null || actual.Telemetry.Statistics == null || actual.Telemetry.Sources == null)
             return false;

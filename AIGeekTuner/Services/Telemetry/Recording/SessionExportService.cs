@@ -136,12 +136,16 @@ public sealed class SessionExportService : ISessionExportService
         var builder = new StringBuilder();
         builder.AppendLine("# AIGeekTuner 录制报告");
         if (OfflineCase.IsDemo(session.Id))
-            builder.AppendLine("> 离线示例 · 全部指标与系统事件为合成数据。");
+            builder.AppendLine("> 离线示例 · 全部指标与系统事件为合成数据。").AppendLine();
         if (bundle.Range is { } range)
         {
-            builder.AppendLine($"- 单指标选区  {Inline(range.Series.DeviceKey)} · {Inline(range.Series.Metric)} ({range.Series.Unit})");
+            builder.AppendLine($"- 单指标选区  {Inline(range.Series.DeviceKey)} · {Inline(TelemetryMetricCatalog.ShortLabel(range.Series.Metric))} " +
+                $"（{summary.Statistics.SingleOrDefault()?.SampleCount ?? 0}/{summary.SampleCount} 帧有效）");
+            builder.AppendLine($"- 选定时刻（含首尾，导出时的本机时间）  {range.Bounds}  {range.Clipped}".TrimEnd());
             builder.AppendLine($"- UTC 左闭右开  [{range.FromUtc:O}, {range.UntilUtc:O})");
-            builder.AppendLine($"- 选定时刻（含首尾）  {range.Bounds}  {range.Clipped}");
+            var sources = session.Samples.SelectMany(f => f.Readings).GroupBy(r => r.Source)
+                .Select(g => $"{TelemetrySourceNames.Display(g.Key)} {g.Count()} 帧").ToArray();
+            builder.AppendLine("- 选区读数来源  " + (sources.Length == 0 ? "未知" : string.Join("、", sources)));
             if (bundle.BeforeFirstObservation > 0)
                 builder.AppendLine($"- 开头 {bundle.BeforeFirstObservation} 帧尚未观测到该指标，不能判作传感器中断。");
             if (range.AnchorUtc != null) builder.AppendLine($"- 核对时刻（UTC）  {range.AnchorUtc:O} {range.AnchorId}");
@@ -164,27 +168,29 @@ public sealed class SessionExportService : ISessionExportService
         if (session.Status == RecordingStatus.Interrupted)
             builder.AppendLine("> 录制曾中断，以下统计只包含已提交的采样。");
         builder.AppendLine();
-        AppendBasicInfo(builder, session, summary);
-        AppendHardware(builder, session);
-        AppendStatistics(builder, summary);
-        AppendEvents(builder, summary);
-        AppendIncidents(builder, bundle.Incidents);
+        // OpenReport 已经核对输入与库中事实的顺序和内容。没有通过复核的快照不反推编号。
+        var submitted = bundle.Version == null ? null : ReportFacts.ReadContext(bundle.Analysis?.ContextJson);
+        AppendBasicInfo(builder, session, summary, bundle.Range != null);
+        AppendHardware(builder, session, bundle.Range);
+        AppendStatistics(builder, summary, submitted);
+        AppendEvents(builder, summary, submitted);
+        AppendIncidents(builder, bundle.Incidents, submitted);
         AppendAnalysis(builder, bundle.Analysis);
-        AppendDataNotes(builder, summary);
+        AppendDataNotes(builder);
         return builder.ToString();
     }
 
     private static void AppendBasicInfo(
         StringBuilder builder,
         TelemetryRecordingSession session,
-        TelemetrySessionSummary summary)
+        TelemetrySessionSummary summary, bool selection)
     {
         builder.AppendLine("## 1. 基本信息");
         builder.AppendLine();
         builder.AppendLine($"- Session ID：{Inline(session.Id)}");
         builder.AppendLine($"- 状态：{session.Status}");
-        builder.AppendLine($"- 开始时间（UTC）：{session.StartedAtUtc:yyyy-MM-dd HH:mm:ss zzz}");
-        builder.AppendLine($"- 结束时间（UTC）：{(session.CompletedAtUtc?.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "未完成")}");
+        builder.AppendLine($"- 开始时间（UTC）  {session.StartedAtUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss.fff zzz}");
+        builder.AppendLine($"- 结束时间（UTC）  {(session.CompletedAtUtc?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture) ?? "未完成")}");
         builder.AppendLine($"- Duration：{summary.Duration:c}");
         builder.AppendLine($"- Sampling interval：{summary.RequestedIntervalMs} ms");
         builder.AppendLine($"- Sample count：{summary.SampleCount}");
@@ -193,7 +199,7 @@ public sealed class SessionExportService : ISessionExportService
         builder.AppendLine();
         if (summary.FinalSources.Count == 0)
         {
-            builder.AppendLine("- 未记录到数据源状态。");
+            builder.AppendLine(selection ? "- 仅统计选区内有读数的来源，不引入整段结束时的状态。" : "- 未记录到数据源状态。");
         }
         else
         {
@@ -212,10 +218,16 @@ public sealed class SessionExportService : ISessionExportService
 
     private static void AppendHardware(
         StringBuilder builder,
-        TelemetryRecordingSession session)
+        TelemetryRecordingSession session, AnalysisRange? range)
     {
         builder.AppendLine("## 2. 硬件摘要");
         builder.AppendLine();
+        if (range != null)
+        {
+            builder.AppendLine($"- 仅核对  {Inline(range.Series.DeviceKey)} · {Inline(range.Series.Metric)} ({range.Series.Unit})");
+            builder.AppendLine("- 其他设备与指标不在本次选区内。").AppendLine();
+            return;
+        }
 
         var devices = session.Samples
             .SelectMany(sample => sample.Readings)
@@ -254,29 +266,36 @@ public sealed class SessionExportService : ISessionExportService
         builder.AppendLine($"- {label}：{(names.Length == 0 ? "未知" : string.Join(" / ", names.Select(Inline)))}");
     }
 
-    private static void AppendStatistics(StringBuilder builder, TelemetrySessionSummary summary)
+    private static void AppendStatistics(StringBuilder builder, TelemetrySessionSummary summary,
+        DiagnosticEvidenceContext? submitted)
     {
         builder.AppendLine("## 3. Telemetry 统计");
         builder.AppendLine();
-        builder.AppendLine("| Device | Canonical metric | Min | Average | Max | P95 | Samples |");
-        builder.AppendLine("|---|---|---:|---:|---:|---:|---:|");
+        builder.AppendLine("| 设备 | 指标 | 最低 | 均值 | 峰值 | P95 | 有效帧 | 本次输入编号 |");
+        builder.AppendLine("|---|---|---:|---:|---:|---:|---:|---|");
         if (summary.Statistics.Count == 0)
         {
-            builder.AppendLine("| 未知 | 未记录 | — | — | — | — | 0 |");
+            builder.AppendLine("| 未知 | 未记录 | — | — | — | — | 0 | — |");
         }
         else
         {
-            foreach (var statistic in summary.Statistics)
+            for (var i = 0; i < summary.Statistics.Count; i++)
             {
-                builder.AppendLine(
-                    $"| {Table(statistic.DeviceName)} | {Table(statistic.MetricKey)} | {statistic.Minimum.ToString("0.###", CultureInfo.InvariantCulture)} {Table(statistic.Unit)} | {statistic.Average.ToString("0.###", CultureInfo.InvariantCulture)} {Table(statistic.Unit)} | {statistic.Maximum.ToString("0.###", CultureInfo.InvariantCulture)} {Table(statistic.Unit)} | {statistic.P95.ToString("0.###", CultureInfo.InvariantCulture)} {Table(statistic.Unit)} | {statistic.SampleCount} |");
+                var s = summary.Statistics[i];
+                var id = submitted?.Telemetry.Statistics[i].EvidenceId;
+                var unit = s.Unit switch { "Percent" => "%", "Celsius" => "°C", "Watt" => "W", "Megahertz" => "MHz",
+                    "Volt" => "V", "Byte" => "B", _ => Table(s.Unit) };
+                string Value(double number) => number.ToString("0.###", CultureInfo.InvariantCulture) + " " + unit;
+                builder.AppendLine($"| {Table(s.DeviceName)} | {Table(s.MetricKey)} | {Value(s.Minimum)} | " +
+                    $"{Value(s.Average)} | {Value(s.Maximum)} | {Value(s.P95)} | {s.SampleCount} | {Table(id ?? "—")} |");
             }
         }
 
         builder.AppendLine();
     }
 
-    private static void AppendEvents(StringBuilder builder, TelemetrySessionSummary summary)
+    private static void AppendEvents(StringBuilder builder, TelemetrySessionSummary summary,
+        DiagnosticEvidenceContext? submitted)
     {
         builder.AppendLine("## 4. 关键变化 / Recording Events");
         builder.AppendLine();
@@ -286,14 +305,17 @@ public sealed class SessionExportService : ISessionExportService
         }
         else
         {
-            foreach (var @event in summary.TopEvents)
+            for (int i = 0; i < summary.TopEvents.Count; i++)
             {
+                var @event = summary.TopEvents[i];
+                var reference = submitted == null ? "" : i < submitted.Telemetry.Events.Count
+                    ? $"[{Inline(submitted.Telemetry.Events[i].EvidenceId)}] " : "（未纳入本次输入）";
                 var transition = string.IsNullOrWhiteSpace(@event.From)
                     ? string.Empty
                     : $"（{Inline(@event.From)} → {Inline(@event.To)}）";
                 builder.AppendLine(
-                    $"- {@event.TimestampUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss.fff} UTC · {@event.Type} " +
-                    $"{Inline(@event.DeviceKey ?? "")}{transition} · {Inline(@event.Detail)}");
+                    $"- {reference}{@event.TimestampUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss.fff} UTC · {@event.Type} " +
+                    $"{Inline(@event.DeviceKey ?? "全部来源")}{transition} · {Inline(@event.Detail)}");
             }
         }
 
@@ -302,7 +324,7 @@ public sealed class SessionExportService : ISessionExportService
 
     private static void AppendIncidents(
         StringBuilder builder,
-        SessionIncidentEnvelope? incidents)
+        SessionIncidentEnvelope? incidents, DiagnosticEvidenceContext? submitted)
     {
         builder.AppendLine("## 5. Windows Incident Evidence");
         builder.AppendLine();
@@ -318,8 +340,11 @@ public sealed class SessionExportService : ISessionExportService
         builder.AppendLine();
         foreach (var incident in incidents.Incidents)
         {
+            var reference = submitted != null && submitted.WindowsIncidents?.Incidents
+                .Any(i => i.EvidenceId == incident.EvidenceId) != true
+                ? "（未纳入本次输入）" : $"[{Inline(incident.EvidenceId)}] ";
             builder.AppendLine(
-                $"- [{Inline(incident.EvidenceId)}] {incident.OccurredAtUtc:yyyy-MM-dd HH:mm:ss} UTC · {incident.Category} · {Inline(incident.ProviderName)} Event {incident.EventId}：{Inline(incident.Summary)}");
+                $"- {reference}{incident.OccurredAtUtc.ToUniversalTime():yyyy-MM-dd HH:mm:ss.fff} UTC · {incident.Category} · {Inline(incident.ProviderName)} Event {incident.EventId}  {Inline(incident.Summary)}");
         }
 
         builder.AppendLine();
@@ -340,15 +365,23 @@ public sealed class SessionExportService : ISessionExportService
         }
 
         var result = analysis.Result;
-        builder.AppendLine($"- Provider：{Inline(analysis.ProviderName ?? "未记录")}");
-        builder.AppendLine($"- Model：{Inline(analysis.ModelName)}");
-        builder.AppendLine($"- Summary：{Inline(result.Summary)}");
-        builder.AppendLine($"- Overall assessment：{result.OverallAssessment}");
+        if (rules)
+        {
+            builder.AppendLine(Inline(result.Summary));
+            builder.AppendLine("以下观测中的时刻按生成报告时的本机时区显示。");
+        }
+        else
+        {
+            builder.AppendLine($"- 提供方  {Inline(analysis.ProviderName ?? "未记录")}");
+            builder.AppendLine($"- 模型或回放  {Inline(analysis.ModelName)}");
+            builder.AppendLine($"- 摘要  {Inline(result.Summary)}");
+            builder.AppendLine($"- 总体评估  {result.OverallAssessment}");
+        }
         if (!rules && !OfflineCase.IsDemo(analysis.SessionId))
             builder.AppendLine($"- 模型自评  {result.Confidence.ToString("P0", CultureInfo.InvariantCulture)}（未经校准）");
         builder.AppendLine();
 
-        builder.AppendLine("### Findings");
+        builder.AppendLine("### 发现与依据");
         if (result.Findings.Count == 0)
         {
             builder.AppendLine("- 无。");
@@ -357,14 +390,15 @@ public sealed class SessionExportService : ISessionExportService
         {
             foreach (var finding in result.Findings)
             {
-                builder.AppendLine($"- [{finding.Category}] {Inline(finding.Title)}：{Inline(finding.Assessment)}");
+                var category = rules ? "" : $"[{finding.Category}] ";
+                builder.AppendLine($"- {category}{Inline(finding.Title)} · {Inline(finding.Assessment)}");
                 builder.AppendLine($"  - {Inline(finding.Explanation)}");
-                builder.AppendLine($"  - Evidence IDs：{(finding.EvidenceIds.Count == 0 ? "无" : string.Join(", ", finding.EvidenceIds.Select(Inline)))}");
+                builder.AppendLine($"  - 依据编号（Evidence IDs）  {(finding.EvidenceIds.Count == 0 ? "无" : string.Join(", ", finding.EvidenceIds.Select(Inline)))}");
             }
         }
 
         builder.AppendLine();
-        builder.AppendLine("### Recommendations");
+        builder.AppendLine("### 下一步核对");
         if (result.Recommendations.Count == 0)
         {
             builder.AppendLine("- 无。");
@@ -378,7 +412,7 @@ public sealed class SessionExportService : ISessionExportService
         }
 
         builder.AppendLine();
-        builder.AppendLine("### Uncertainties");
+        builder.AppendLine("### 仍然未知");
         if (result.Uncertainties.Count == 0)
         {
             builder.AppendLine("- 无。");
@@ -392,18 +426,18 @@ public sealed class SessionExportService : ISessionExportService
         }
 
         builder.AppendLine();
-        builder.AppendLine($"### Spoken summary\n\n{Inline(result.SpokenSummary)}");
-        builder.AppendLine();
+        if (!rules)
+            builder.AppendLine($"### 语音摘要\n\n{Inline(result.SpokenSummary)}").AppendLine();
     }
 
-    private static void AppendDataNotes(StringBuilder builder, TelemetrySessionSummary summary)
+    private static void AppendDataNotes(StringBuilder builder)
     {
         builder.AppendLine("## 7. 数据说明");
         builder.AppendLine();
         builder.AppendLine("- 时间上的相关性不等于因果关系（correlation ≠ causation）。");
-        builder.AppendLine("- Telemetry 数值保留 canonical metric 与实际来源状态；缺失/未知数据不会被制造。");
-        builder.AppendLine("- 本报告只读取已持久化 session、incident 和 analysis 结果；导出不会重新采样、查事件日志或调用 AI。");
-        builder.AppendLine($"- 软件版本：{Inline(ApplicationVersion())}");
+        builder.AppendLine("- 统计只计算有效读数，缺测不补零。P95 取最近秩，不能据此定位唯一时刻。");
+        builder.AppendLine("- 导出只读已保存的数据，不重新采样、查日志或调用模型。");
+        builder.AppendLine($"- 软件版本  {Inline(ApplicationVersion())}");
         builder.AppendLine();
     }
 
