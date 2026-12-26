@@ -170,6 +170,13 @@ internal sealed partial class TimelineViewModel : ViewModelBase
     public string NameOfSession => Selected == null ? "历史回溯" : IsDemo ? OfflineCase.Title(Selected.Entry.Id) :
         Selected.Entry.Scenario.Length > 0 ? Selected.Entry.Scenario : "录制调查";
     public string WindowHint => Range?.Clipped is { Length: > 0 } text ? text + " · 含首尾" : "含首尾采样";
+    public string CursorLabel { get; private set; } = "固定点";
+    private void SetCursorLabel(string label)
+    {
+        if (CursorLabel == label) return;
+        CursorLabel = label;
+        OnPropertyChanged(nameof(CursorLabel));
+    }
     public bool HasComparison => EventComparison.Length > 0;
     public string PageText => $"第 {_previous.Count + 1} 页";
     public bool Empty => !Busy && Rows.Count == 0;
@@ -226,6 +233,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
 
     public void FocusPoint(int index)
     {
+        SetCursorLabel("固定点");
         _pointIndex = History is { Frames.Count: > 0 } h ? Math.Clamp(index, 0, h.Frames.Count - 1) : -1;
         OnPropertyChanged(nameof(PointIndex));
         OnPropertyChanged(nameof(PointText));
@@ -300,9 +308,35 @@ internal sealed partial class TimelineViewModel : ViewModelBase
 
     public Task OpenTargetAsync(TimelineTarget target) => RunAsync(async (db, token) =>
     {
+        if (target.Version is { } version)
+        {
+            bool current;
+            try
+            {
+                current = await Task.Run(() => db.OpenReport(
+                    new(target.Id, target.Range, version.Revision), token: token).Saved?.Info == version, token);
+            }
+            catch (System.IO.InvalidDataException) { current = false; }
+            token.ThrowIfCancellationRequested();
+            if (!current)
+            {
+                Rows = [];
+                _selection = null;
+                OnPropertyChanged(nameof(Rows));
+                OnPropertyChanged(nameof(Selected));
+                await ReadSelectionAsync(db, null, token);
+                Message = "原始报告已删除或证据发生变化，无法定位。";
+                return;
+            }
+        }
         ClearDates();
         await ReadPageAsync(db, token, true, target.Id, target);
         token.ThrowIfCancellationRequested();
+        if (History != null && target.Statistic)
+        {
+            FocusPoint(0);
+            SetCursorLabel("统计范围起点");
+        }
         if (Selected?.Entry.Id != target.Id)
             Message = "该会话不在历史库中。旧版会话需要先导入。";
     });
@@ -407,7 +441,7 @@ internal sealed partial class TimelineViewModel : ViewModelBase
             _series = Metrics.SingleOrDefault(m => m.Metric == chosen.Series);
         else if (target?.Metric is { Length: > 0 } metric)
         {
-            var matches = Metrics.Where(m => m.Metric.Metric == metric &&
+            var matches = Metrics.Where(m => m.Metric.Metric == metric && (target.Unit == null || m.Metric.Unit == target.Unit) &&
                 (target.Device == null || m.Metric.DeviceKey == target.Device)).ToArray();
             _series = matches.Length == 1 ? matches[0] : null;
         }

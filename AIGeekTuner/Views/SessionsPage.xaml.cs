@@ -12,6 +12,8 @@ namespace AIGeekTuner.Views
 
         internal string? RequestedId { get; set; }
         internal ReportRequest? RequestedReport { get; set; }
+        private ReportRequest? _returnTo;
+        private double _returnOffset;
 
         private void RevealStage(object sender, DependencyPropertyChangedEventArgs args)
         {
@@ -44,7 +46,15 @@ namespace AIGeekTuner.Views
                 if (DataContext is SessionsViewModel enteredViewModel)
                 {
                     enteredViewModel.OnPageEntered();
-                    if (RequestedReport is { } request)
+                    if (_returnTo is { } previous)
+                    {
+                        _returnTo = null;
+                        await enteredViewModel.OpenReportAsync(previous);
+                        await Dispatcher.Yield(DispatcherPriority.Loaded);
+                        if (IsLoaded && enteredViewModel.CurrentReport == previous)
+                            ContentScroll.ScrollToVerticalOffset(_returnOffset);
+                    }
+                    else if (RequestedReport is { } request)
                     {
                         RequestedReport = null;
                         await enteredViewModel.OpenReportAsync(request);
@@ -63,6 +73,8 @@ namespace AIGeekTuner.Views
                 _uiTimer.Stop();
                 if (DataContext is SessionsViewModel viewModel)
                 {
+                    _returnTo = viewModel.IsDetailMode && !viewModel.OpeningReport ? viewModel.CurrentReport : null;
+                    _returnOffset = ContentScroll.VerticalOffset;
                     DetachConfirmation(viewModel);
                     viewModel.OnPageExited();
                 }

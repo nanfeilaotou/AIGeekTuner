@@ -223,7 +223,7 @@
                                     <Button Content="前后 30 秒" Command="{Binding Zoom}" Style="{StaticResource QuietButtonStyle}"/>
                                     <Button Content="恢复全程" Command="{Binding Whole}" Style="{StaticResource QuietButtonStyle}" ToolTip="Esc"/>
                                 </StackPanel>
-                                <TextBlock DockPanel.Dock="Left" Text="固定点" Style="{StaticResource Hint}" Margin="0,0,10,0"/>
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding CursorLabel}" Style="{StaticResource Hint}" Margin="0,0,10,0"/>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,14,0">
                                     <Border Style="{StaticResource ScopePill}" Background="{DynamicResource GapBrush}" Width="10" Height="10" Padding="0" CornerRadius="2"/>
                                     <TextBlock Text="缺测" Style="{StaticResource Hint}" Margin="5,0,14,0"/>

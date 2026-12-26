@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using AIGeekTuner.Commands;
 using AIGeekTuner.Models.Telemetry;
 using AIGeekTuner.Services.SessionAnalysis;
+using AIGeekTuner.Services.Storage.Timeline;
 using AIGeekTuner.Services.Telemetry.Recording;
 
 namespace AIGeekTuner.ViewModels;
@@ -20,7 +21,8 @@ public sealed class AnalysisFindingRow(
 public sealed record EvidenceLink(string Label, string Description, RelayCommand Open);
 
 internal sealed record TimelineTarget(string Id, DateTimeOffset? At = null, string? Device = null, string? Metric = null,
-    AnalysisRange? Range = null, bool FromReport = false);
+    AnalysisRange? Range = null, bool FromReport = false, ReportInfo? Version = null,
+    TelemetryUnit? Unit = null, bool Statistic = false);
 
 internal static class EvidenceLinks
 {
@@ -32,14 +34,15 @@ internal static class EvidenceLinks
 
     // 仅用这次报告封存的证据。不同会话可共享同一个 incident:0001，绝不能跨会话匹配。
     public static IReadOnlyDictionary<string, EvidenceLink> Read(
-        string json, string sessionId, Action<TimelineTarget>? navigate, AnalysisRange? range = null)
+        string json, string sessionId, Action<TimelineTarget>? navigate, AnalysisRange? range = null,
+        ReportInfo? version = null)
     {
         var links = new Dictionary<string, EvidenceLink>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(json)) return links;
         void Add(string id, string label, string detail, TimelineTarget target)
         {
             if (string.IsNullOrWhiteSpace(id) || links.ContainsKey(id)) throw new JsonException("引用标识无效。");
-            var resolved = target with { Range = range, FromReport = true };
+            var resolved = target with { Range = range, FromReport = true, Version = version };
             links[id] = new(label, $"{detail}\n{id}",
                 new RelayCommand(() => navigate?.Invoke(resolved), () => navigate != null));
         }
@@ -60,8 +63,8 @@ internal static class EvidenceLinks
                 var unit = Enum.TryParse<TelemetryUnit>(stat.Unit, out var u) ? u : TelemetryUnit.None;
                 string Format(double v) => TelemetrySessionAnalyzer.FormatValue(v, unit);
                 Add(stat.EvidenceId, $"{SessionsViewModel.MetricLabel(stat.MetricKey)} · P95 {Format(stat.P95)}",
-                    $"{stat.DeviceKey}   {stat.Samples} 帧，覆盖 {stat.CoveragePercent:0.#}%\n最低 {Format(stat.Min)}，平均 {Format(stat.Avg)}，最高 {Format(stat.Max)}",
-                    new(sessionId, Device: stat.DeviceKey, Metric: stat.MetricKey));
+                    $"{stat.DeviceKey}   {stat.Samples} 帧，覆盖 {stat.CoveragePercent:0.#}%\n最低 {Format(stat.Min)}，平均 {Format(stat.Avg)}，最高 {Format(stat.Max)}\n返回整个统计范围，P95 不对应唯一时刻。",
+                    new(sessionId, Device: stat.DeviceKey, Metric: stat.MetricKey, Unit: unit, Statistic: true));
             }
             foreach (var change in context.Telemetry.Events ?? [])
             {
@@ -74,8 +77,13 @@ internal static class EvidenceLinks
                     "SignificantChange" => SessionsViewModel.MetricLabel(change.MetricKey) + "变化",
                     _ => "来源变化"
                 };
+                var signals = change.Gap?.Signals;
+                if (signals?.Any(s => s == null) == true) throw new JsonException();
+                var signal = signals?.FirstOrDefault(s => s.Metric == TelemetryMetricKey.GpuCoreUtilization.Value)
+                    ?? signals?.FirstOrDefault();
                 Add(change.EvidenceId, $"{label} · {change.TimestampUtc.ToLocalTime():HH:mm:ss}", change.Detail,
-                    new(sessionId, change.TimestampUtc, change.DeviceKey, change.MetricKey));
+                    new(sessionId, change.TimestampUtc, change.DeviceKey, signal?.Metric ?? change.MetricKey,
+                        Unit: signal?.Unit));
             }
             foreach (var item in context.WindowsIncidents?.Incidents ?? [])
             {

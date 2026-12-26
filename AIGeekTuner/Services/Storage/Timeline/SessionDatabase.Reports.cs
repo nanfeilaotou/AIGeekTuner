@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using AIGeekTuner.Services.SessionAnalysis;
 using AIGeekTuner.Services.Telemetry.Recording;
+using Microsoft.Data.Sqlite;
 
 namespace AIGeekTuner.Services.Storage.Timeline;
 
@@ -29,23 +30,32 @@ internal sealed partial class SessionDatabase
         token.ThrowIfCancellationRequested();
         var id = request.Id;
         if (request.Range != null && request.Range.Id != id) throw new InvalidDataException("范围归属错误。");
-        var versions = Reports(id);
+        // 报告目录、版本、统计与系统事件共用一个 WAL 读取快照。
+        using var db = Open();
+        using var tx = db.BeginTransaction(deferred: true);
+        var sid = FindFinished(db, tx, id);
+        var versions = Reports(db, tx, id);
         var selected = request.Revision is { } revision
             ? versions.SingleOrDefault(v => v.Revision == revision)
             : versions.FirstOrDefault(v => v.Range == request.Range);
         if (request.Revision != null && (selected == null || selected.Range != request.Range))
             throw new InvalidDataException("指定报告已被删除或不在该范围。");
-        var facts = request.Range is { } range ? ReadSelection(range, token) :
-            new ReportFacts(Load(id, !includeSamples, token) ?? throw new InvalidDataException("找不到录制。"),
-                LoadIncidents(id));
+        var facts = request.Range is { IsWellFormed: true } range ? ReadSelection(db, tx, sid, range, token) :
+            request.Range != null ? throw new InvalidDataException("选区格式错误。") :
+            FullFacts(db, tx, id, includeSamples, token);
         token.ThrowIfCancellationRequested();
         if (selected == null) return new(facts, versions, null, false);
-        var saved = ReadReport(id, selected.Revision);
+        var saved = ReadReport(db, tx, id, selected.Revision);
         // 未通过复核仍可以看原始读数，但不展示报告、引用或读取其他版本兜底。
         var rejected = saved == null || saved.Info != selected ||
             !saved.MissingContext && !facts.Matches(saved.Analysis, legacy: selected.Snapshot == null);
         return new(facts, versions, rejected ? null : saved, rejected);
     }
+
+    private static ReportFacts FullFacts(SqliteConnection db, SqliteTransaction tx, string id,
+        bool includeSamples, CancellationToken token) => new(
+            Load(db, tx, id, !includeSamples, token) ?? throw new InvalidDataException("找不到录制。"),
+            ReadIncidents(db, tx, id));
 
     private static string Identity(string? rangeJson, string context) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((rangeJson ?? "whole") + "\n" + context)));
@@ -54,7 +64,12 @@ internal sealed partial class SessionDatabase
     {
         RequireId(id);
         using var db = Open();
-        using var query = Command(db, null, """
+        return Reports(db, null, id);
+    }
+
+    private static IReadOnlyList<ReportInfo> Reports(SqliteConnection db, SqliteTransaction? tx, string id)
+    {
+        using var query = Command(db, tx, """
             SELECT report_id, analyzed_utc, range_json, snapshot
             FROM diagnoses JOIN sessions USING(sid)
             WHERE id=$id AND id=$id COLLATE BINARY ORDER BY report_id DESC
@@ -80,15 +95,22 @@ internal sealed partial class SessionDatabase
     {
         RequireId(id);
         using var db = Open();
+        return ReadReport(db, null, id, revision);
+    }
+
+    private static SavedReport? ReadReport(SqliteConnection db, SqliteTransaction? tx, string id, long? revision)
+    {
         var where = revision.HasValue ? "report_id=$revision" : "range_json IS NULL";
-        using var query = Command(db, null, $"""
+        using var query = Command(db, tx, $"""
             SELECT report_id, analyzed_utc, range_json, snapshot, envelope
             FROM diagnoses JOIN sessions USING(sid) WHERE id=$id AND id=$id COLLATE BINARY AND {where}
             ORDER BY report_id DESC LIMIT 1
             """, ("$id", id), ("$revision", revision));
         using var row = query.ExecuteReader();
         if (!row.Read()) return null;
-        var body = Parse<SessionAnalysisEnvelope>(row.GetString(4));
+        SessionAnalysisEnvelope body;
+        try { body = Parse<SessionAnalysisEnvelope>(row.GetString(4)); }
+        catch (Exception error) when (error is JsonException or InvalidDataException) { return null; }
         if (body.SessionId != id || !ArchiveValidation.Analysis(body)) return null;
         var json = row.IsDBNull(2) ? null : row.GetString(2);
         var digest = row.IsDBNull(3) ? null : row.GetString(3);
@@ -111,8 +133,13 @@ internal sealed partial class SessionDatabase
         using var tx = db.BeginTransaction();
         var sid = FindFinished(db, tx, envelope.SessionId);
         // 和保存共享同一事务，拒绝被替换的录制、变化的事件和来自别处的快照。
-        if (range != null && !ReadSelection(db, tx, sid, range, cancellation).Matches(envelope))
-            throw new InvalidDataException("报告引用或证据快照与原选区不一致。");
+        if (range != null || !string.IsNullOrWhiteSpace(envelope.ContextJson) && envelope.ContextJson.Trim() != "{}")
+        {
+            var facts = range != null ? ReadSelection(db, tx, sid, range, cancellation) :
+                FullFacts(db, tx, envelope.SessionId, false, cancellation);
+            if (!facts.Matches(envelope))
+                throw new InvalidDataException("报告引用或证据快照与原范围不一致。");
+        }
         using var command = Command(db, tx, """
             INSERT INTO diagnoses(sid, analyzed_utc, range_json, snapshot, envelope)
             VALUES ($sid, $at, $range, $snapshot, $body) RETURNING report_id

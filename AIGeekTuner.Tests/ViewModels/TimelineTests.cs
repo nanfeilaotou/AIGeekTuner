@@ -215,6 +215,53 @@ public sealed class TimelineTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletedRevision_NeverResolvesAgainstAnIdenticallyNamedReplacement()
+    {
+        await _vm.Demo.ExecuteAsync();
+        var db = _archive.Database!;
+        var facts = db.OpenReport(new(OfflineCase.Id)).Facts;
+        var envelope = await Services.Storage.Timeline.SelectionTests.Analyze(facts);
+        var version = db.AppendReport(envelope, null);
+        TimelineTarget? target = null;
+        var links = EvidenceLinks.Read(envelope.ContextJson, OfflineCase.Id, t => target = t, version: version);
+        links["incident:0001"].Open.Execute(null);
+        Assert.Equal(version, target!.Version);
+        await _vm.OpenTargetAsync(target);
+        Assert.Equal(61, _vm.History!.Total);
+        Assert.True(_archive.Delete(OfflineCase.Id));
+        await OfflineCase.SeedAsync(db);
+        await _vm.OpenTargetAsync(target);
+        Assert.Null(_vm.History);
+        Assert.Null(_vm.Selected);
+        Assert.Contains("删除", _vm.Message);
+    }
+
+    [Fact]
+    public async Task GroupedDeviceGap_NavigatesToTheMissingGpu_NotTheFirstGpu()
+    {
+        var db = _archive.Database!;
+        await OfflineCase.SeedAsync(db);
+        var example = db.Load(OfflineCase.Id)!;
+        var frames = example.Samples.Select(s =>
+        {
+            var measurements = s.Readings.Select(r => r.Device.DeviceKey == "gpu:0" ?
+                r with { Device = r.Device with { DeviceKey = "gpu:1" } } : r).ToList();
+            measurements.Add(example.Samples[0].Readings.Single(r => r.MetricKey.Value == "gpu.core.utilization"));
+            return s with { Readings = measurements };
+        }).ToArray();
+        var session = example with { Samples = frames, Id = "twins", Summary = null };
+        db.Write(session with { Summary = TelemetrySessionAnalyzer.Analyze(session) });
+        var result = await Services.Storage.Timeline.SelectionTests.Analyze(db.OpenReport(new(session.Id)).Facts);
+        var version = db.AppendReport(result, null);
+        TimelineTarget? target = null;
+        EvidenceLinks.Read(result.ContextJson, "twins", t => target = t, version: version)["event:0001"].Open.Execute(null);
+        await _vm.OpenTargetAsync(target!);
+        Assert.Equal("gpu:1", _vm.History!.Series.DeviceKey);
+        Assert.Equal("gpu.core.utilization", _vm.History.Series.Metric);
+        Assert.Null(_vm.Focused!.Value.Value);
+    }
+
+    [Fact]
     public async Task OutOfBoundsTarget_CannotLabelAnotherSignalsCurve()
     {
         await _vm.Demo.ExecuteAsync();

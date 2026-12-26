@@ -36,6 +36,29 @@ public sealed class SelectionTests : IDisposable
     }
 
     [Fact]
+    public async Task FullReport_CannotAttachAStaleRequestAfterIncidentUpdate()
+    {
+        var sample = Example("stale");
+        _db.Write(sample, incidents: Evidence("stale"));
+        var initial = _db.OpenReport(new("stale"));
+        var report = await Analyze(initial.Facts);
+        var revised = Evidence("stale");
+        _db.SaveIncidents(revised with { Incidents = [revised.Incidents[0] with { Summary = "new incident" }] });
+        Assert.Throws<InvalidDataException>(() => _db.AppendReport(report, null));
+        Assert.Empty(_db.Reports("stale"));
+    }
+
+    [Fact]
+    public async Task UnknownSnapshotFields_AreNotForwardedToExports()
+    {
+        await OfflineCase.SeedAsync(_db);
+        var range = Slice(0, 30);
+        var report = await Analyze(_db.ReadSelection(range));
+        var changed = report with { ContextJson = "{\"Unexpected\":\"should-never-ship\"," + report.ContextJson[1..] };
+        Assert.Throws<InvalidDataException>(() => _db.AppendReport(changed, range));
+    }
+
+    [Fact]
     public async Task LocalWindow_IsRecomputedFromItsOwnRawReadingsAndCorrelatedEvents()
     {
         await OfflineCase.SeedAsync(_db);

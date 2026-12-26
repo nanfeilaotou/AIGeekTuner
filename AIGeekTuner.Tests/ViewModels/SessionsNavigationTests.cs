@@ -297,6 +297,7 @@ namespace AIGeekTuner.Tests.ViewModels
         private sealed class GatedVoiceService : IVoiceSynthesisService
         {
             private readonly TaskCompletionSource _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public int Calls { get; private set; }
 
@@ -306,6 +307,7 @@ namespace AIGeekTuner.Tests.ViewModels
                 string text, VoiceConfiguration configuration, CancellationToken cancellationToken)
             {
                 Calls++;
+                Started.TrySetResult();
                 await _tcs.Task.ConfigureAwait(false);
                 return VoiceSynthesisResult.Ok(TestWav.Create());
             }
@@ -1230,6 +1232,9 @@ namespace AIGeekTuner.Tests.ViewModels
             OpenDetail(viewModel, "s-a");                           // 恢复 A 分析 → 自动预生成触发
 
             await WaitUntilAsync(() => viewModel.IsCurrentDetailVoiceBusy);
+            // 忙标记早于后台任务真正进入服务。此用例要覆盖已开始的请求被取消，而不是派发前取消。
+            await voice.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Equal(1, voice.Calls);
 
             OpenDetail(viewModel, "s-b");
             Assert.False(viewModel.IsCurrentDetailVoiceBusy);       // B 不显示 A 的生成中
@@ -1243,6 +1248,7 @@ namespace AIGeekTuner.Tests.ViewModels
             OpenDetail(viewModel, "s-a");
             await WaitUntilAsync(() => voice.Calls == 2);           // A 重新成为当前会话后才允许新请求
             await WaitUntilAsync(() => analysisStore.HasCachedVoice("s-a"));
+            await WaitUntilAsync(() => !viewModel.IsCurrentDetailVoiceBusy);
             Assert.Equal("语音已生成 · 播放将直接使用缓存", viewModel.VoiceStateText);
             Assert.Equal(2, voice.Calls);
         }

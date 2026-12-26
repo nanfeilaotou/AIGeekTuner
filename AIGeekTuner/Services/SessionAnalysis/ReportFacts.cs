@@ -11,7 +11,8 @@ internal sealed record ReportFacts(TelemetryRecordingSession Session, SessionInc
 {
     private static readonly JsonSerializerOptions Json = new()
     {
-        Converters = { new JsonStringEnumConverter() }, PropertyNameCaseInsensitive = true
+        Converters = { new JsonStringEnumConverter() }, PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     public DiagnosticEvidenceContext Evidence()

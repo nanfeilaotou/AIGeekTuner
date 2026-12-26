@@ -78,6 +78,12 @@ internal sealed partial class SessionDatabase
         RequireId(id);
         using var db = Open();
         using var tx = db.BeginTransaction(deferred: true);
+        return Load(db, tx, id, summaryOnly, cancellation);
+    }
+
+    private static TelemetryRecordingSession? Load(SqliteConnection db, SqliteTransaction tx, string id,
+        bool summaryOnly, CancellationToken cancellation)
+    {
         using var header = Command(db, tx, """
             SELECT sid, id, started_utc, ended_utc, interval_ms, status, sample_count, event_count, initial_sources,
                    latest_sources, summary FROM sessions WHERE id=$id

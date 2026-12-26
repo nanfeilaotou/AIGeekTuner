@@ -220,6 +220,11 @@ internal static class WindowReview
         var rendered = VisualTreeHelper.GetChildrenCount(presenter) > 0 ? VisualTreeHelper.GetChild(presenter, 0) as TextBlock : null;
         if (rendered?.Text != option.Title || !rendered.IsVisible)
             throw new InvalidOperationException("下拉框闭合时没有正确显示报告版本。");
+        var content = (ScrollViewer)((Page)frame.Content).FindName("ContentScroll");
+        content.ScrollToVerticalOffset(74);
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        var offset = content.VerticalOffset;
+        if (offset < 50) throw new InvalidOperationException("未能创建滚动复现场景。");
         var eventLink = report.Findings.SelectMany(f => f.Evidence).First(e => e.Label.Contains("4101"));
         eventLink.Open.Execute(null);
         await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.Range == incidentRange);
@@ -228,7 +233,11 @@ internal static class WindowReview
             throw new InvalidOperationException("选区引用定位错误。");
         await Capture("range-jump");
         vm.ReturnToReport!();
-        await Until(() => frame.Content is SessionsPage && report.CurrentReport == second);
+        await Until(() => frame.Content is SessionsPage { IsLoaded: true } && !report.OpeningReport
+            && report.CurrentReport == second && report.HasAnalysis);
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        if (Math.Abs(content.VerticalOffset - offset) > 1)
+            throw new InvalidOperationException("回到原报告后滚动位置丢失。");
         if (!report.UseQueue)
         {
             var stat = report.Findings.SelectMany(f => f.Evidence).Single(e => e.Label.Contains("P95"));
@@ -237,6 +246,8 @@ internal static class WindowReview
         else report.LocateReport.Execute(null);
         await Until(() => frame.Content is TimelinePage && !vm.Busy && vm.Range == incidentRange);
         await Task.Delay(120);
+        if (!report.UseQueue && (vm.CursorLabel != "统计范围起点" || vm.Focused?.At != incidentRange.FromUtc))
+            throw new InvalidOperationException("统计引用错误定位到了某个异常点。");
         await vm.SelectSpanAsync(OfflineCase.Start, OfflineCase.Start.AddSeconds(30));
         vm.AnalyzeRange.Execute(null);
         await Until(() => frame.Content is SessionsPage && !report.OpeningReport && report.CoverageText.Contains("31/31"));

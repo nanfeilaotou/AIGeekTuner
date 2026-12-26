@@ -660,6 +660,7 @@ namespace AIGeekTuner.ViewModels
         public void OnPageEntered()
         {
             OnPropertyChanged(nameof(CanUseVoice));
+            OnPropertyChanged(nameof(SubmissionHint));
             PlaySpokenSummaryCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(IntervalHint));
             SyncFromRecorder();
@@ -1396,7 +1397,11 @@ namespace AIGeekTuner.ViewModels
             FindingHeading = providerId == ObservationReport.Provider ? "观测与证据" : "候选解释与引用";
             OnPropertyChanged(nameof(FindingHeading));
             OnPropertyChanged(nameof(CanUseVoice));
-            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence, _facts?.Range);
+            var owner = CurrentReport;
+            var links = EvidenceLinks.Read(contextJson, sessionId, ShowEvidence == null ? null : target =>
+            {
+                if (!_opening && owner == CurrentReport) ShowEvidence?.Invoke(target);
+            }, _facts?.Range, DisplayedVersion);
             Findings.Clear();
             foreach (var finding in result.Findings)
             {

@@ -22,6 +22,7 @@ public sealed partial class SessionsViewModel
     private CancellationTokenSource? _openReport;
     private ReportFacts? _facts;
     private IReadOnlyList<ReportInfo> _versions = [];
+    private ReportInfo? DisplayedVersion => _versions.FirstOrDefault(o => o.Revision == _report?.Revision);
 
     public AsyncRelayCommand SaveObservations { get; }
     public RelayCommand LocateReport { get; }
@@ -30,11 +31,12 @@ public sealed partial class SessionsViewModel
     public bool OpeningReport => _opening;
     public bool HasOptions => ReportOptions.Count > 1;
     public bool ShowObservationAction => !IsOfflineExample || UseQueue;
+    internal Func<string>? CurrentProvider { get; set; }
     public string SubmissionHint => IsOfflineExample
         ? UseQueue ? "仅提交合成证据给本机回放服务。" : HasRange || CurrentDetailSessionId is OfflineCase.NoGap or OfflineCase.NoIncident
             ? "按当前数据生成，不调用模型。每次保存为独立版本。" : "使用固定响应验证引用，不调用模型。"
         : UseQueue ? "仅提交匿名统计、变化和事件类别给本机队列。"
-        : "统计留在本机。选择 AI 分析会向当前模型发送上述范围的证据。";
+        : $"统计留在本机。选择 AI 分析会发送本范围证据至 {CurrentProvider?.Invoke() ?? "当前模型服务"}。";
     private string _progress = "正在核对";
     public string ProgressText => $"{_progress}  ·  {ScopeText}";
     private void ProgressChanged(string stage)
@@ -153,13 +155,22 @@ public sealed partial class SessionsViewModel
         var session = facts.Session;
         _voiceAllowed = range == null && versions.FirstOrDefault(v => v.Range == null)?.Revision == current?.Revision;
         var stats = session.Summary?.Statistics;
+        var target = range?.Series.Kind switch
+        {
+            Models.Telemetry.TelemetryDeviceKind.Gpu => "GPU ",
+            Models.Telemetry.TelemetryDeviceKind.Cpu => "CPU ",
+            _ => ""
+        };
         ScopeText = range == null
             ? $"整段录制  ·  {stats?.Count ?? 0} 项指标"
-            : $"{MetricLabel(range.Series.Metric)}   {range.Bounds}   ·   含首尾";
+            : $"{target}{MetricLabel(range.Series.Metric)}   {range.Bounds}   ·   含首尾";
+        var observed = range == null ? "" : string.Join(" / ", session.Samples.SelectMany(s => s.Readings)
+            .Select(r => r.Source).Distinct().Select(TelemetrySourceStatusViewModel.SourceDisplayName));
         CoverageText = range == null
             ? $"{session.Summary?.SampleCount ?? session.Samples.Count} 帧   ·   已关联 {facts.Incidents?.Incidents.Count ?? 0} 条事件"
             : $"{range.Series.Name}  ·  {range.Series.DeviceKey}   ·   {stats?.SingleOrDefault()?.SampleCount ?? 0}/{session.Samples.Count} 帧有效" +
-              $"   ·   {range.Clipped}".TrimEnd(' ', '·');
+              $"   ·   {(observed == "" ? "未知来源" : observed)}" +
+              (range.Clipped.Length > 0 ? $"   ·   {range.Clipped}" : "");
         ReportSource = current == null ? "未保存" :
             $"版本 {current.Revision}    ·    {current.Analyzed.ToLocalTime():MM-dd HH:mm:ss}" +
             (current.Snapshot == null ? "    ·    旧版报告" : $"    ·    快照 {current.Snapshot[..8]}");
@@ -187,6 +198,7 @@ public sealed partial class SessionsViewModel
     private void ReturnToRange()
     {
         if (CurrentReport is not { } report) return;
-        ShowEvidence?.Invoke(new TimelineTarget(report.Id, report.Range?.AnchorUtc, Range: report.Range, FromReport: true));
+        ShowEvidence?.Invoke(new TimelineTarget(report.Id, report.Range?.AnchorUtc, Range: report.Range,
+            FromReport: true, Version: DisplayedVersion));
     }
 }

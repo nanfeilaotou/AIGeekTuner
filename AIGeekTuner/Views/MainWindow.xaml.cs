@@ -283,6 +283,8 @@ namespace AIGeekTuner
                 ReturnToReport = _navigationService.GoBack
             };
             _sessionsViewModel.ShowEvidence = target => _navigationService.NavigateTo(AppPage.Timeline, target);
+            _sessionsViewModel.CurrentProvider = () => string.IsNullOrWhiteSpace(_aiProviderSettingsViewModel.ActiveOrigin)
+                ? _aiProviderSettingsViewModel.ActiveProviderDisplay : _aiProviderSettingsViewModel.ActiveOrigin;
             var mainWindowViewModel = new MainWindowViewModel(_navigationService, _hardwareInfoViewModel);
             DataContext = mainWindowViewModel;
             _navigationService.CurrentPageChanged += _ =>
