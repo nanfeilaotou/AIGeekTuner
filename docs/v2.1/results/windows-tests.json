@@ -1,0 +1,23 @@
+[
+  {
+    "variant": "Debug",
+    "total": 1001,
+    "passed": 1001,
+    "failed": 0,
+    "skipped": 0
+  },
+  {
+    "variant": "Release",
+    "total": 1001,
+    "passed": 1001,
+    "failed": 0,
+    "skipped": 0
+  },
+  {
+    "variant": "win-x64",
+    "total": 1001,
+    "passed": 1001,
+    "failed": 0,
+    "skipped": 0
+  }
+]

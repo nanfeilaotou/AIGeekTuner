@@ -35,3 +35,7 @@ Windows x64，SDK 9.0.315，.NET Desktop 8.0.28，VSTest 17.14.1。通过 AIGEEK
 | 依赖检查 | 指定 nuget.org 对三项工程执行 dotnet list package --vulnerable --include-transitive，检查时未报告易受攻击的包。该结果不覆盖所有运行时或业务风险 |
 
 测试命令参见 [Test-Project.ps1](../../scripts/Test-Project.ps1)。窗口测试可能受到桌面会话、显示器与原生依赖影响；某些平台相关用例在无权限创建符号链接时会自行提前返回，0 跳过不是全硬件矩阵证明。
+
+## 最终回归
+
+长测自动停止后再次执行 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`。[从 TRX 提取的三组计数](results/windows-tests.json) 均为 1,001 项通过，0 失败、0 跳过。Python 22 项通过，评测 54 个预期结果匹配，中断实验再次恢复 8 帧。独立发布包验证了真实窗口、主题、引用、SQL 和关闭时保存。实机与六小时合成数据的差别见 [性能实验](BENCHMARK.md)。
