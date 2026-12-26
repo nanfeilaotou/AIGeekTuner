@@ -35,9 +35,15 @@ async def verify():
             assert elapsed >= 900 and not queue.by_key and not queue.history
             status = await http.get("/v1/diagnoses/" + jobid)
             assert status.status_code == 404
+            retry = await http.post("/v1/diagnoses", json=snapshot,
+                                    headers={"Idempotency-Key": "idle-expiry-example-v1", "X-Retry-Only": "1"})
+            cancelled = await http.post("/v1/submissions/cancel", headers={"Idempotency-Key": "idle-expiry-example-v1"})
+            assert retry.status_code == cancelled.status_code == 404
+            assert not queue.by_id and not queue.by_key and queue.inference_calls == 1
             print(json.dumps(dict(transport="in-process ASGI", mode="fixture", idleExpirySeconds=round(elapsed, 1),
                 retentionSeconds=queue.retention, remainingJobs=len(queue.by_id), remainingKeys=len(queue.by_key),
-                afterExpiryStatus=status.status_code), indent=2))
+                afterExpiryStatus=status.status_code, retryOnly=retry.status_code, cancel=cancelled.status_code,
+                inferenceCalls=queue.inference_calls), indent=2))
 
 if __name__ == "__main__":
     asyncio.run(verify())

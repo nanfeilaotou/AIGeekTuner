@@ -55,4 +55,4 @@ Invoke-RestMethod "$base/v1/diagnoses/$($job.id)/result" -Headers $headers -NoPr
 
 ## 空闲回收
 
-运行 `./backend/.venv/Scripts/python.exe backend/check_idle_expiry.py`。测试使用真实 ASGI 应用生命周期和合成响应，不缩短保留期。任务完成后不再通过 API 读取任务或指标，直到后台清理器删除该任务。默认保留期 900 秒，后台约每 30 秒清理一次，v2.1 在约 901.1 秒观察到任务与幂等键均已回收，再次查询返回 404。见[实测](../docs/v2.1/results/idle-expiry.json)。这一耗时实验与普通 pytest 分开运行。
+运行 `./backend/.venv/Scripts/python.exe backend/check_idle_expiry.py`。测试使用真实 ASGI 应用生命周期和合成响应，不缩短保留期。任务完成后不再通过 API 读取任务或指标，直到后台清理器删除该任务。默认保留期 900 秒，后台约每 30 秒清理一次，v2.2 在约 901.1 秒观察到任务与幂等键均已回收，查询、找回、按键取消全部返回 404，执行计数仍为 1。见[实测](../docs/v2.2/results/idle-expiry.json)。这一耗时实验与普通 pytest 分开运行。

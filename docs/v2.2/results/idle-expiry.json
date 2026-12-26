@@ -1,0 +1,12 @@
+{
+  "transport": "in-process ASGI",
+  "mode": "fixture",
+  "idleExpirySeconds": 901.1,
+  "retentionSeconds": 900,
+  "remainingJobs": 0,
+  "remainingKeys": 0,
+  "afterExpiryStatus": 404,
+  "retryOnly": 404,
+  "cancel": 404,
+  "inferenceCalls": 1
+}
