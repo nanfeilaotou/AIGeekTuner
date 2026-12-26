@@ -1,0 +1,120 @@
+{
+  "seconds": 120.1942565,
+  "pairs": 2,
+  "IntervalMs": 2000,
+  "gestures": 567,
+  "reports": 2,
+  "stopMs": 12.033,
+  "readbackMs": 9.0069,
+  "maxDriftMs": 0.756,
+  "delays": 0,
+  "saved": 60,
+  "idle": {
+    "samples": 30,
+    "empty": 0,
+    "over1p5": 0,
+    "readP95Ms": 225,
+    "maxReadMs": 226,
+    "longest": [
+      {
+        "frame": 46,
+        "elapsed": 2040.2328,
+        "ReadDurationMs": 225,
+        "priorReadMs": 185,
+        "startDeltaMs": 2000.2328
+      },
+      {
+        "frame": 14,
+        "elapsed": 2036.2612,
+        "ReadDurationMs": 225,
+        "priorReadMs": 188,
+        "startDeltaMs": 1999.2612
+      },
+      {
+        "frame": 49,
+        "elapsed": 2035.3726,
+        "ReadDurationMs": 225,
+        "priorReadMs": 181,
+        "startDeltaMs": 1991.3726
+      }
+    ],
+    "p50Ms": 2000.17,
+    "p95Ms": 2036.2612,
+    "maxMs": 2040.2328
+  },
+  "interactive": {
+    "samples": 30,
+    "empty": 0,
+    "over1p5": 0,
+    "readP95Ms": 221,
+    "maxReadMs": 221,
+    "longest": [
+      {
+        "frame": 27,
+        "elapsed": 2037.1841,
+        "ReadDurationMs": 221,
+        "priorReadMs": 184,
+        "startDeltaMs": 2000.1841
+      },
+      {
+        "frame": 16,
+        "elapsed": 2033.2573,
+        "ReadDurationMs": 205,
+        "priorReadMs": 176,
+        "startDeltaMs": 2004.2573
+      },
+      {
+        "frame": 21,
+        "elapsed": 2027.5049,
+        "ReadDurationMs": 204,
+        "priorReadMs": 176,
+        "startDeltaMs": 1999.5049
+      }
+    ],
+    "p50Ms": 1997.6626,
+    "p95Ms": 2033.2573,
+    "maxMs": 2037.1841
+  },
+  "work": [
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 30.0142763,
+      "prepareMs": 0.194,
+      "maxTurnMs": 120.6895,
+      "cpuSeconds": 2.078125,
+      "work": 209645568,
+      "handles": 824
+    },
+    {
+      "active": true,
+      "moves": 282,
+      "seconds": 30.0295739,
+      "prepareMs": 304.8393,
+      "maxTurnMs": 119.3549,
+      "cpuSeconds": 4.0625,
+      "work": 283402240,
+      "handles": 1066
+    },
+    {
+      "active": true,
+      "moves": 285,
+      "seconds": 30.0242093,
+      "prepareMs": 135.5834,
+      "maxTurnMs": 120.7219,
+      "cpuSeconds": 3.21875,
+      "work": 287096832,
+      "handles": 1068
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 30.0111045,
+      "prepareMs": 0.0073,
+      "maxTurnMs": 121.3207,
+      "cpuSeconds": 1.453125,
+      "work": 295018496,
+      "handles": 1063
+    }
+  ]
+}
