@@ -1,49 +1,38 @@
-# AIGeekTuner 2.1.0 · Windows 交付说明
+# AIGeekTuner 2.2.0 · Windows 交付说明
 
-本文件描述本地构建的 win-x64 自包含版本，不表示已在 GitHub 发布或签名。旧版说明保存在 Git 基线 6cc7191 中。
+本地开发构建，未签名，未正式发布。面向 Windows 10/11 x64。便携目录自带 .NET 8 桌面运行时和 SQLite，需要完整解压，不能单独移动 EXE。演示方式见同目录 README.md。
 
-## 启动与可选组件
+## 升级与回退
 
-Windows 10/11 x64。完整解压到新建目录后运行 AIGeekTuner.exe。包内含 .NET 8 WPF 运行时、SQLite 原生库及应用依赖，不能单独复制 EXE。未配置代码签名，安装与运行遵守所在环境的安全策略。无需以管理员身份运行演示。
+- 先退出所有实例，备份整个 `%LOCALAPPDATA%\AI-GeekTuner`，包括仍存在的 SQLite WAL、共享内存文件、旧版录制和配置。演示库另存于 `%LOCALAPPDATA%\AI-GeekTuner-Demo`。直接执行 `./AIGeekTuner.exe --demo` 只打开演示库。
+- 正常首次访问历史库时，2.2 在事务内将 2.1 的数据库从版本 2 升至 4。旧报告归属整段，保留原文。新版每次分析成功追加一个版本。旧版 JSON 仍可在「数据录制 → 历史记录」查看，录制库可导入遥测和事件，保留原文件，不自动迁入旧 JSON 分析。
+- **旧程序不能直接读取升级后的库。** 回退时保留新目录，另开 PowerShell 窗口，把升级前备份复制到一个单独的数据目录，再给旧程序指定这份副本。下面的路径只作示例。
 
-| 入口 | 使用条件 |
+  ```powershell
+  $env:AIGEEKTUNER_DATA_DIR = 'D:\AIGeekTuner-2.1-copy'
+  ./AIGeekTuner.exe
+  ```
+
+  退出该终端即可结束此环境变量设置。如需从源码对照，使用 2.1 基线提交 `5faa374` 和独立工作树，避免在两版之间共用可写数据。未提供自动降级。
+- 运行时 SQLite 使用单库，主库上限 512 MiB，WAL、语音和文件另计。录制会批量提交，异常退出后尝试恢复已提交的部分。检查点后的尾部可能丢失。库不可用时录制会尝试保存兼容 JSON。确认清理前建议导出重要会话，删除后空闲页可复用，文件大小未必立即改变。
+
+## 数据范围
+
+| 操作 | 行为 |
 | --- | --- |
-| 离线演示 | 命令行参数 `--demo` 使用独立演示目录，直接打开标注的合成案例。普通启动也可以点「离线示例」 |
-| 硬件查看 | 本机清单依赖 Windows 接口。内置 LibreHardwareMonitor 分开枚举 CPU 与 GPU，部分设备可能缺少传感器 |
-| 外部遥测 | HWiNFO 需已运行并启用共享内存，AIDA64 需启用 WMI Sensor Values。两者均可缺省 |
-| 日志或录制 AI | 桌面直连需配置并激活 Ollama 或 OpenAI 兼容服务。模型和密钥不随包分发。服务端回放与队列需要源码目录里的可选 Python 服务 |
-| 语音 | 可选 GPT-SoVITS API v2 与有效参考音频。音频路径需能在服务端访问，应用不会主动上传该文件 |
+| 实时与录制 | 内置读取器和可选 HWiNFO、AIDA64。权限和硬件影响可用指标。关闭窗口会等待录制收尾，手动停止才查询相邻 Windows 事件。没有安装驱动或自动调参 |
+| 整段报告 | 保存整段统计和有界事件证据。导出 ZIP 含该录制全部原始帧，可能包含设备名和系统事件详情 |
+| 选区报告 | 只分析所选设备、指标、单位、时间范围和该时间内的系统事件。选区 ZIP 使用 window.json，省略原生标签、事件详情和范围外数据。两种 ZIP 都排除场景标签、语音缓存、密钥和设置 |
+| 模型与语音 | 桌面直连可使用 Ollama 或 OpenAI 兼容提供方。日志诊断还会提交硬件和系统上下文。请检查地址和内容。可选本机队列需另行启动。启用 GPT-SoVITS 后仅对最新整段模型报告提供语音，服务端需要能访问参考音频 |
+| 结果边界 | 引用存在只能证明输入中有这项证据。时间重合、模型自评和设备故障的因果关系需分别判断 |
 
-应用不安装驱动或修改系统服务。请勿为了读取更多传感器降低系统安全设置。真实模型的输出质量、不同硬件和不同系统权限需要分别验证。
+## 源码构建
 
-## 数据目录与升级
-
-- 正常模式使用 `%LOCALAPPDATA%\AI-GeekTuner`，`--demo` 使用 `%LOCALAPPDATA%\AI-GeekTuner-Demo`。QA 可通过进程级 AIGEEKTUNER_DATA_DIR 指定隔离根；--demo 会在其下再使用 AI-GeekTuner-Demo 子目录。
-- 2.1 使用 Timeline/timeline.sqlite。首次打开会创建表和版本记录。旧 Sessions 目录保留，在「历史回溯」中可显式导入遥测和事件。原始文件不删除，旧分析不直接迁入，若需旧报告请先导出。清理导入副本不会清理原版源文件。
-- 正常停止会补齐剩余批次并计算报告，窗口关闭时异步等待收尾，最长约 5 秒。进程异常退出只承诺尝试找回最后成功提交的部分，不能保证断电零丢失。手动停止后才查询相邻 Windows 事件。受权限、事件日志写入时间和通道上限影响，事件列表可能为空或不完整。
-- 主库预计最多 512 MiB，WAL 和 JSON、日志、语音、导出物另计。使用清理功能前先导出有价值的会话。删除使页可复用，不保证主文件立即变小。如果回退至 JSON，请在「数据录制 → 历史记录」里查看。
-- 密钥使用 Windows DPAPI 存放在本地，设置和 Provider 可移植配置不应包含密钥。普通录制、诊断日志、录制证据和导出报告可能含有设备与用户信息。向外部服务提交或分享前先核对内容及目的地址。
-
-## 构建与验证
-
-在仓库根目录使用 PowerShell 7.4+。
+在源码仓库根目录使用 PowerShell 7.4+ 和支持 net8.0-windows 的 SDK。桌面程序不依赖 Python。额外验收本机队列时使用 backend/README.md 所述虚拟环境。
 
 ```powershell
-dotnet restore AIGeekTuner.sln
-dotnet test AIGeekTuner.Tests -c Release -a x64
-dotnet publish AIGeekTuner/AIGeekTuner.csproj -c Release -p:PublishProfile=win-x64-self-contained -o artifacts/publish/AIGeekTuner-2.1.0-win-x64
+./scripts/Test-Project.ps1 -WithService -Publish -Desktop
+./scripts/New-Portable.ps1 -CheckDesktop
 ```
 
-也可在全新输出目录直接运行 `./scripts/New-Portable.ps1 -CheckDesktop`。脚本生成完整目录、ZIP、独立 SHA-256 校验文件和按发布清单提取的依赖信息。已有同名文件时会拒绝覆盖，可传入 `-OutputRoot artifacts/another-build` 另存一份。发布目录的 Notices 内含依赖索引和可用的包内许可文件。
-
-若已有发布目录，请使用全新的输出目录，避免遗留文件混入。完整验证命令为 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`，需提前创建 backend/.venv。仅在可交互 Windows 桌面上运行 -Desktop。测试脚本不会推送代码或创建 Release。
-
-## 回退
-
-1. 先退出所有应用实例，备份完整数据目录，包括数据库配套文件和旧版 JSON。不要直接覆盖当前工作区或在数据库活动时只复制主文件。
-2. 二进制回退可使用原有 2.0 包，在独立目录运行。代码回退可在仓库根目录执行 `git worktree add --detach ../AIGeekTuner-v2.0 6cc7191`，目标必须是不存在的新目录。保留 2.1 功能分支以便比较。
-3. 旧版无法读取 2.1 的数据库。请保留新库和重要会话的导出物。在两个程序版本交替使用时给回退版指定单独的进程级数据根，避免改写同一套配置。没有自动向下迁移。
-
-## 验收边界
-
-开发机上验证了自包含包与演示、关窗和回环 API。尚未在未安装任何 .NET 运行时的干净机器、真实异构双屏、全部外部传感器和真实模型组合上验收。
+打包脚本拒绝覆盖已存在的同名目录和 ZIP。另存使用 `-OutputRoot` 指定新目录。脚本校验每个压缩条目，生成 ZIP 对应的 SHA-256 文件及 Notices 依赖清单。真实异构多屏、所有设备组合和未装开发工具的干净系统仍需独立确认。
