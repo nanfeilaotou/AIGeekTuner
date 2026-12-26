@@ -202,7 +202,8 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             var status = RecordingStatus.Completed;
             var journal = _store as IRecordingJournal;
             using var lease = OpenJournal(journal, session.Id);
-            var lastCheckpoint = Stopwatch.GetTimestamp();
+            var checkpoints = lease == null ? null : new CheckpointBuffer(journal!);
+            Task<string?>? writing = null;
             try
             {
                 var interval = TimeSpan.FromMilliseconds(session.RequestedIntervalMs);
@@ -234,23 +235,13 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                     }
 
                     NotifySubscribers(sample);
-                    if (lease != null && (session.Samples.Count == 1 || session.Samples.Count % 8 == 0
-                        || Stopwatch.GetElapsedTime(lastCheckpoint) >= TimeSpan.FromSeconds(5)))
+                    if (writing is { IsCompleted: true })
                     {
-                        // 同一个串行循环负责追加，不在后台排队复制可变 Samples。
-                        // 若写入滞后，下一批从数据库中的进度补齐，绝不阻塞 UI。
-                        try
-                        {
-                            journal!.Checkpoint(session);
-                            LastError = null;
-                        }
-                        catch (Exception error)
-                        {
-                            LastError = "本批检查点失败，仍在采集，下次写入时重试。";
-                            ExceptionLogWriter.Write(error, "Telemetry/checkpoint");
-                        }
-                        lastCheckpoint = Stopwatch.GetTimestamp();
+                        LastError = await writing.ConfigureAwait(false);
+                        writing = null;
                     }
+                    // 最多一批在写。数据库繁忙时继续采样，空闲后下一次提交会覆盖未写入的后缀。
+                    writing ??= checkpoints?.TryStart(session);
                     if (session.Samples.Count >= _maxSamples) break;
                     // 慢读取或首帧交接耗时超过周期，先消费积压的一拍。避免刚发布就立即补采，
                     // 两个相邻点几乎同时产生，使后续统计高估这个时刻的权重。
@@ -267,7 +258,9 @@ namespace AIGeekTuner.Services.Telemetry.Recording
                 LastError = "录制意外中断，已尝试保留现有采样。";
             }
 
+            // 先记录实际结束时刻。终写入不能越过仍在提交的检查点，租约一直保留至最终保存后。
             var finalized = session with { Status = status, CompletedAtUtc = _time.GetUtcNow() };
+            if (writing != null) await writing.ConfigureAwait(false);
             try
             {
                 finalized = finalized with { Summary = TelemetrySessionAnalyzer.Analyze(finalized) };
@@ -301,6 +294,40 @@ namespace AIGeekTuner.Services.Telemetry.Recording
             }
             loopCts.Dispose();
             return finalized;
+        }
+
+        // 只有采样线程追加。每批仅复制新增的引用和少量来源状态，历史节点在不可变快照之间共享。
+        private sealed class CheckpointBuffer(IRecordingJournal journal)
+        {
+            private readonly ImmutableList<TelemetrySample>.Builder _samples = ImmutableList.CreateBuilder<TelemetrySample>();
+            private readonly ImmutableList<TelemetrySessionEvent>.Builder _events = ImmutableList.CreateBuilder<TelemetrySessionEvent>();
+            private long _last = Stopwatch.GetTimestamp();
+
+            public Task<string?>? TryStart(TelemetryRecordingSession current)
+            {
+                if (_samples.Count != 0 && _samples.Count / 8 == current.Samples.Count / 8 &&
+                    Stopwatch.GetElapsedTime(_last) < TimeSpan.FromSeconds(5)) return null;
+                while (_samples.Count < current.Samples.Count) _samples.Add(current.Samples[_samples.Count]);
+                while (_events.Count < current.Events.Count) _events.Add(current.Events[_events.Count]);
+                var snapshot = current with
+                {
+                    Samples = _samples.ToImmutable(), Events = _events.ToImmutable(),
+                    InitialSources = current.InitialSources.ToImmutableArray(),
+                    LatestSources = current.LatestSources.ToImmutableArray()
+                };
+                _last = Stopwatch.GetTimestamp();
+                return Task.Run(() => Write(snapshot));
+            }
+
+            private string? Write(TelemetryRecordingSession snapshot)
+            {
+                try { journal.Checkpoint(snapshot); return null; }
+                catch (Exception error)
+                {
+                    ExceptionLogWriter.Write(error, "Telemetry/checkpoint");
+                    return "本批检查点失败，仍在采集，下次写入时重试。";
+                }
+            }
         }
 
         private IDisposable? OpenJournal(IRecordingJournal? journal, string id)

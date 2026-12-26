@@ -115,9 +115,13 @@ internal static class ConcurrentRecording
             gaps.Length != repetitions || gaps.Any(g => g.DeviceKey != "gpu:1" || g.Gap!.MissingFrames != 6))
             throw new InvalidDataException("录制回读与合成输入不符。");
         readCosts.Sort();
+        var intervals = samples.Skip(1).Select((sample, i) =>
+            (sample.CapturedAtUtc - samples[i].CapturedAtUtc).TotalMilliseconds).Order().ToArray();
         return new
         {
             input = "synthetic two GPUs, live clock", period, limit, elapsed = clock.Elapsed.TotalSeconds,
+            intervalP95Ms = TelemetrySessionAnalyzer.PercentileNearestRank(intervals, .95),
+            maxIntervalMs = intervals[^1], over1p5 = intervals.Count(ms => ms > 1.5 * period),
             checks, archivedRevisions = reports.Count, committed = samples.Count, empty = samples.Count(s => s.Readings.Count == 0),
             valid = history.Valid, zeros, deviceGaps = gaps.Length, changes = saved.Summary.TopEvents.Count,
             readP95Ms = TelemetrySessionAnalyzer.PercentileNearestRank(readCosts, .95), watch

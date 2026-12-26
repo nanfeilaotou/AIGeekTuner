@@ -71,6 +71,61 @@ public class RecorderLifecycleTests
     }
 
     [Fact]
+    public async Task StalledCheckpoint_DoesNotStopSampling_AndFinalSaveWaitsForTheSnapshot()
+    {
+        var store = new GatedJournal();
+        var recorder = new TelemetryRecordingService(new GatedHub(open: true), store, maxSamplesOverride: 11);
+        var ninth = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.SampleCaptured += s => { if (s.Sequence == 9) ninth.TrySetResult(); };
+        Assert.True(recorder.Start(200));
+        try
+        {
+            var snapshot = await store.First.Task.WaitAsync(Timeout);
+            await ninth.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Single(snapshot.Samples);
+            Assert.Single(snapshot.Events);
+            Assert.NotSame(recorder.CurrentSession!.LatestSources, snapshot.LatestSources);
+            Assert.NotSame(recorder.CurrentSession!.InitialSources, snapshot.InitialSources);
+            Assert.Equal(1, store.Attempts);
+            var ending = recorder.StopAsync();
+            Assert.False(ending.IsCompleted);
+            Assert.False(store.Saving.Task.IsCompleted);
+            Assert.True(store.Lease.CanWrite);
+            store.Proceed.SetResult();
+            var saved = await ending.WaitAsync(Timeout);
+            Assert.InRange(saved!.Samples.Count, 9, 11);
+            Assert.Equal(1, store.Writes);
+            Assert.False(store.Lease.CanWrite);
+        }
+        finally
+        {
+            store.Proceed.TrySetResult();
+            await recorder.StopAsync().WaitAsync(Timeout);
+        }
+    }
+
+    [Fact]
+    public async Task FailedFirstCheckpoint_RetriesTheWholeOutstandingPrefixOnlyOnceAtANormalBoundary()
+    {
+        var store = new GatedJournal { FailFirst = true };
+        store.Proceed.SetResult();
+        var recorder = new TelemetryRecordingService(new GatedHub(open: true), store, maxSamplesOverride: 12);
+        Assert.True(recorder.Start(200));
+        try
+        {
+            var retry = await store.Retried.Task.WaitAsync(Timeout);
+            Assert.Single((await store.First.Task).Samples);
+            Assert.Single((await store.First.Task).Events);
+            Assert.Equal(Enumerable.Range(1, 8), retry.Samples.Select(s => s.Sequence));
+            Assert.Equal(8, retry.Events.Count);
+            Assert.Equal(2, store.Attempts);
+        }
+        finally { await recorder.StopAsync().WaitAsync(Timeout); }
+        Assert.Equal(1, store.Writes);
+        Assert.Null(recorder.LastError);
+    }
+
+    [Fact]
     public async Task ThrowingSubscriber_DoesNotHideSamplesOrDefeatLimit()
     {
         var store = new RecordingStore();
@@ -109,7 +164,29 @@ public class RecorderLifecycleTests
         }
     }
 
-    private sealed class RecordingStore : ITelemetrySessionStore
+    private sealed class GatedJournal : RecordingStore, IRecordingJournal
+    {
+        public readonly MemoryStream Lease = new();
+        public readonly TaskCompletionSource<TelemetryRecordingSession> First = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<TelemetryRecordingSession> Retried = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Proceed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Attempts;
+        public bool FailFirst;
+        public string? Warning => null;
+        public IDisposable Acquire(string id) => Lease;
+        public void Checkpoint(TelemetryRecordingSession data)
+        {
+            if (Interlocked.Increment(ref Attempts) == 1)
+            {
+                First.SetResult(data);
+                if (!Proceed.Task.Wait(Timeout)) throw new TimeoutException();
+                if (FailFirst) throw new IOException("forced test failure");
+            }
+            else Retried.TrySetResult(data);
+        }
+    }
+
+    private class RecordingStore : ITelemetrySessionStore
     {
         public readonly TaskCompletionSource Saving = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
