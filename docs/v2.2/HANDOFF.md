@@ -9,4 +9,14 @@
 - 先核对 git status -sb、git log -3 --oneline、git diff。稳定基线 5faa374，根目录原工作树与旧包保留。
 - 基线命令为 dotnet test -c Release、dotnet run -c Release --project AIGeekTuner.Lab -- review <空目录>、./scripts/Test-Desktop.ps1 -CheckSql。完整回归 ./scripts/Test-Project.ps1 -WithService -Publish -Desktop。
 - 已确认测试模块和 Lab 自建临时根，子进程继承 AIGEEKTUNER_DATA_DIR。Windows SDK 9.0.315、Desktop 8.0.28、Python 3.13.7。基线编译成功。当前的短时测试均由各自脚本创建、回收，未启动常驻任务。
-- 待核实演示缺口、范围泄露、旧库归属与响应丢失。尚未修改业务代码。
+- 本轮重新运行 2.1 Release 1,001 项、pytest 22 项，--demo UI Automation 与 SQL 正常，单屏 144 DPI。Lab review 已采集同条件原图，database 百万行 60 秒 P95 0.766 ms。新增 Lab cursor 逐帧测量，3 次各 361 次移动均重建 361 次曲线，详见 results。测量的是窗口内的 UI 线程工作，并非显示帧率。
+- 缺口来源、整窗分析覆盖及未收到接单响应仍待复现。无长驻实验进程。下一步先固定反例，改造历史页与生产分析。
+
+## 视觉路线草案
+
+| 布局 | 找到事件 → 缩放 → 验证 | 1180 DIP 可见性与键盘 |
+| --- | --- | --- |
+| A 常开录制列、图表、右侧证据栏 | 录制直接可见，右侧切换事件和报告 | 三列并存，扣除导航后图宽仅约 480，需跨两列 Tab |
+| B 顶部录制选择、整宽曲线、下方事件与核对表 | 当前会话直接定位事件，事前、当帧、事后同屏，引用带范围返回 | 预期图宽约 920，录制筛选收起，直接聚焦图表，保留键盘逐帧 |
+
+采用 B。沿用 WPF 现有模板与调色资源。参考 ui-reference 中的 Linear 工作区弱化侧栏，Spectrum App Frame 将会话、工具和选区分层，Spectrum Choreography 只对用户动作提供短反馈。借用 Primer 的筛选、长字段和焦点检查思路。专门检查窄窗屏幕边界、减弱动画与连续输入。

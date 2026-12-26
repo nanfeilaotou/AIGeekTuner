@@ -27,6 +27,7 @@ public sealed class HistoryChart : FrameworkElement
 
     private double? _selectionStart;
     private double _selectionEnd;
+    internal int CurveBuildCount { get; private set; }
 
     public HistoryChart()
     {
@@ -133,6 +134,7 @@ public sealed class HistoryChart : FrameworkElement
             return;
         }
 
+        CurveBuildCount++;
         var ink = (Brush)GetValue(InkProperty);
         var grid = new Pen(ColorOf("GridLine"), 1);
         var line = new Pen(ink, 1.75) { LineJoin = PenLineJoin.Round };
