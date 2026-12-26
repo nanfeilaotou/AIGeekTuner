@@ -15,11 +15,12 @@
 - 8864658 为宽幅时间线。44a8acb 隔离演示，UIA 证实普通库 0/0、演示库 1/1。7fda707 为概览、硬件、日志和设置，72dc5a4 让语音开关与当前版本真正生效。2116dd7 支持键盘选区。43a77df 为 SQLite 配对实验，a60de7e 为同尺寸同曲线游标实验。关动效不能消除后台窗口首次回跳慢，耗时集中于焦点，已限制为本窗口活动且焦点未移走时才聚焦。
 - 5c163fc 为 WPF 录屏和导航留存检查，ac989b7 为系统 PATH 下直接启动 EXE 及真实采集交互验证。726753b 更新升级与回退方法。已完成一小时硬件采样，720 帧、5,040 读数，只有 LibreHardwareMonitor 可用。[匿名结果](results/hardware-hour.json)
 
-## 运行与待办 · 21:31 UTC
+## 运行与待办 · 21:49 UTC
 
-- 当前稳定代码 d05b85d，相关 xUnit 92 项、追加损坏档案用例在内的 40 项以及 pytest 28 项通过。正在整理实验与交接文档，另无待提交代码。
-- 仅有本次的两个 Lab 隔离测试需要跟到退出。a0d3e53 的 `record-and-query --limit` 从 20:44 UTC 开始，500 ms 真实时钟，目标 21,600 帧，预计 23:45 UTC 完成。726753b 的 `interact 10 60` 从 21:20 UTC 开始，20 分钟交替静置与交互。检查 artifacts/local22 下的 limit22 和 interactive22 日志及 JSON。
-- 执行 `dotnet test AIGeekTuner.Tests -c Release`、`dotnet run -c Release --project AIGeekTuner.Lab -- review <空目录>`、`./scripts/Test-Project.ps1 -WithService -Publish -Desktop`。下一步核对跨界稀疏数据、还原与切换、实际窗口、无覆盖打包与中文解压路径、README、三分钟演示与最终报告。
+- 8d24b07 枚举 171 个稀疏窗口，9a45960 修复换录制瞬间仍接收旧指标回写。692aa18 修复常量均值舍入越界及同名不同单位引用重复。9cf4d10 让对比游标能访问任一侧实际时刻，禁止跨长停顿借用读数，31 种 WPF 状态通过。
+- 20 分钟真实交互记录见 [interactive.json](results/interactive.json)。无空帧，交互期间有一次 5.97 秒间隔。旧测量未记录逐帧读取成本，无法断定原因。bf0cb62 在 SQLite 中独立复现锁住检查点会阻塞录制。36efb20 改为单个不可变前缀异步写入，最终保存前等待。三轮 `dotnet run --project AIGeekTuner.Lab -c Release -- hold-writer` 在 1.3 秒写锁期间均由 1 帧变为 7 帧。中断实验 10 帧恢复 8 帧，32 项相关测试通过。
+- 本轮三个隔离 Lab 进程仅写 artifacts/local22。a0d3e53 的 `record-and-query --limit` 从 20:44 UTC 开始，36efb20 的同一实验从 21:47 UTC 开始，均为 500 ms 真实时钟、目标 21,600 帧，预计分别在 23:45、次日 00:47 UTC 结束。检查 limit22、limit-final 日志与 JSON。bf0cb62 的 `interact 10 60` 从 21:42 UTC 开始，约 22:03 UTC 结束，查看 detail-first 的日志和 JSON。仅保留汇总结果。
+- 目前待提交 README 与 DEMO，下一步复审队列超时边界、归档截图和演示。执行 `dotnet test AIGeekTuner.Tests -c Release`、`dotnet run -c Release --project AIGeekTuner.Lab -- review <空目录>`、`./scripts/Test-Project.ps1 -WithService -Publish -Desktop`。尚待无覆盖打包、中文解压路径、最终验收和报告。
 
 ## 视觉路线草案
 
