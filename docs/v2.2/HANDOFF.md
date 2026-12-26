@@ -15,17 +15,18 @@
 - 8864658 为宽幅时间线。44a8acb 隔离演示，UIA 证实普通库 0/0、演示库 1/1。7fda707 为概览、硬件、日志和设置，72dc5a4 让语音开关与当前版本真正生效。2116dd7 支持键盘选区。43a77df 为 SQLite 配对实验，a60de7e 为同尺寸同曲线游标实验。关动效不能消除后台窗口首次回跳慢，耗时集中于焦点，已限制为本窗口活动且焦点未移走时才聚焦。
 - 5c163fc 为 WPF 录屏和导航留存检查，ac989b7 为系统 PATH 下直接启动 EXE 及真实采集交互验证。726753b 更新升级与回退方法。已完成一小时硬件采样，720 帧、5,040 读数，只有 LibreHardwareMonitor 可用。[匿名结果](results/hardware-hour.json)
 
-## 运行与待办 · 22:51 UTC
+## 运行与待办 · 23:45 UTC
 
 - 8d24b07 枚举 171 个稀疏窗口，9a45960 修复换录制瞬间仍接收旧指标回写。692aa18 修复常量均值舍入越界及同名不同单位引用重复。9cf4d10 让对比游标能访问任一侧实际时刻，禁止跨长停顿借用读数，31 种 WPF 状态通过。
 - 20 分钟真实交互记录见 [interactive.json](results/interactive.json)。无空帧，交互期间有一次 5.97 秒间隔。旧测量未记录逐帧读取成本，无法断定原因。bf0cb62 在 SQLite 中独立复现锁住检查点会阻塞录制。36efb20 改为单个不可变前缀异步写入，最终保存前等待。三轮 `dotnet run --project AIGeekTuner.Lab -c Release -- hold-writer` 在 1.3 秒写锁期间均由 1 帧变为 7 帧。中断实验 10 帧恢复 8 帧，32 项相关测试通过。
-- 尚有两个隔离 Lab 进程仅写 artifacts/local22。a0d3e53 的 `record-and-query --limit` 从 20:44 UTC 开始，36efb20 的同一实验从 21:47 UTC 开始，均为 500 ms 真实时钟、目标 21,600 帧，预计分别在 23:45、次日 00:47 UTC 结束。检查 limit22、limit-final 日志与 JSON。旧写入路径的第二次 20 分钟带计时实测为 601 帧，交互最长 2.09 秒，未复现原先的长间隔，详见 [分段计时](results/interactive-detail.json)。异步检查点的 `interact 10 60` 实测 601 帧、5,670 次预览、10 份报告，停止 16.0 ms，回读 13.4 ms。无空帧及超过目标 1.5 倍的间隔。
+- 旧写入路径的第二次 20 分钟带计时实测为 601 帧，交互最长 2.09 秒，未复现原先的长间隔，详见 [分段计时](results/interactive-detail.json)。异步检查点的 `interact 10 60` 实测 601 帧、5,670 次预览、10 份报告，停止 16.0 ms，回读 13.4 ms。无空帧及超过目标 1.5 倍的间隔。
 - ac38423 修复两类服务超时竞争。按默认期限实测，排队、推理分别在 20.54 / 90.70 秒被客户端识别，按键与按编号取消均落到同一任务。第二次空闲计时 [901.0 秒](results/idle-expiry-current.json)，未保留任务和请求键。7bbe12f 区分首次未确认与找回请求被拒。dc2c28b 修复保存失败后临时结果误用旧版本号。
 - 完整验收命令 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`。23f39fe 将首帧启动日志移出采样通知，修复并行日志测试文件共享。首次发布检查发现测试程序集内残留本机 PDB 路径，223d719 让发布使用独立中间目录，脚本直接检查 PE 记录。旧包被校验拦下，未交付。
 - README、DEMO 已落盘。已执行 `./scripts/Measure-Cursor.ps1 -Rounds 3 -CapturePairs`，同输入同面积，改后移动 361 次重绘曲线 0 次，P95 中位数 51.1 μs。9cd1f57 已归档复测。d694674 统一导航标题并修复单测清理过早，0146a39 在窗口和引用中统一当地时刻，区分同名设备。8e37a13 为导出标识实际输入编号，按 UTC 保留事件毫秒。
 - 25.64 秒的 [WPF 示例](results/clip.json) 已逐段查看，无音频。额外导出单指标报告和 ZIP，独立重算 55/61 及 3 个引用。
 - 稳定代码与包提交 `223d7193c41acc08da59556d667b5e47ec92ad68`。在此版本重跑 Debug / Release / win-x64，各 1,081 项，pytest 32 项。全新中文路径 577 文件还原通过。执行 `./scripts/New-Portable.ps1 -OutputRoot ./artifacts/verified -CheckDesktop`。实际解压后用 2.1 合成库副本复核迁移、3 份报告和数据隔离。[最终验收](FINAL-REPORT.md) · [包信息](results/portable.json)。本机交付文件位于 artifacts/release，可执行目录位于 artifacts/verified/publish，未更改原主工作树。
-- 打包提交再运行 `interact 2 30` 通过，60 帧、567 次预览。应用窗口和回环服务均已关闭。仅余两轮真实时钟满帧检查，跟到进程退出。完成后归档匿名统计，复核分支与交付目录。程序与发布配置均已冻结，后续只归档验证材料。
+- 打包提交再运行 `interact 2 30` 通过，60 帧、567 次预览。应用窗口和回环服务均已关闭。程序与发布配置已冻结，后续只归档验证材料。
+- [写入改造前](results/record-and-query-before.json)的 `record-and-query --limit` 已正常退出。a0d3e53 按 500 ms 真实时钟录制 21,600 帧，723 次并发复核，39 份报告。只有 36efb20 的同一实验仍在运行，预计次日 00:47 UTC 完成，检查 artifacts/local22/limit-final.log 与 JSON。最后归档匿名结果并复核交付目录。
 
 ## 视觉路线取舍
 
