@@ -1,0 +1,22 @@
+{
+  "client": {
+    "transport": "loopback HTTP, client discards first accepted response",
+    "inference": "offline fixture",
+    "userActions": 2,
+    "accepted": 2,
+    "uniqueJobs": 2,
+    "uniqueKeys": 2,
+    "uniqueBodies": 1,
+    "firstCallRecovered": false,
+    "Success": true
+  },
+  "server": {
+    "running": 0,
+    "queued": 0,
+    "retained": 2,
+    "totals": {
+      "submitted": 2,
+      "succeeded": 2
+    }
+  }
+}

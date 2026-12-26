@@ -21,6 +21,7 @@ try
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
         ["navigate"] => await WindowReview.Run(NavigationExperiment.Measure),
         ["cursor"] => await WindowReview.Run(CursorExperiment.Measure),
+        ["queue-loss"] => await QueueLossExperiment.Run(scratch.FullName),
         ["desktop-soak", var duration] => await WindowReview.Run(window => DesktopSoak.Run(window, int.Parse(duration))),
         ["review", var output] => await WindowReview.Run(window => WindowReview.Inspect(window, output)),
         ["evaluate"] => await Evaluation.Run(),
