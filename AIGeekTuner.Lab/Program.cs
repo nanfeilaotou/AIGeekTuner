@@ -16,6 +16,7 @@ try
     object result = args switch
     {
         ["interrupt"] => await RecorderExperiment.Interrupt(scratch.FullName),
+        ["hold-writer"] => await RecorderExperiment.HoldWriter(),
         ["soak", var seconds, var ms, var mode] when mode is "hardware" or "synthetic"
             => await RecorderExperiment.Soak(int.Parse(seconds), int.Parse(ms), mode == "synthetic"),
         ["database"] => await DatabaseBenchmark.Run(scratch.FullName),
@@ -35,7 +36,7 @@ try
         ["clip", var output] => await WindowReview.Run(window => WindowClip.Record(window, output)),
         ["evaluate"] => await Evaluation.Run(),
         ["analyzer"] => AnalyzerBenchmark.Run(scratch.FullName),
-        _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | review <dir> | clip <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | interact <pairs> <seconds> | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
+        _ => throw new ArgumentException("Usage: analyzer | database | windows [50|100|250|500] | evaluate | interrupt | hold-writer | review <dir> | clip <dir> | cursor | queue-loss | record-and-query [--limit] | navigate | interact <pairs> <seconds> | desktop-soak <seconds> | soak <seconds> <ms> hardware|synthetic")
     };
     Console.WriteLine(JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
 }

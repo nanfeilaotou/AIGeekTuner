@@ -34,6 +34,8 @@ internal static class InteractionSoak
         var sessions = (SessionsViewModel)((Page)frame.Content).DataContext;
         using var process = Process.GetCurrentProcess();
         var timer = Stopwatch.StartNew();
+        var utcStart = DateTimeOffset.UtcNow;
+        double maxDriftMs = 0;
         sessions.StartRecordingCommand.Execute(null);
         if (!sessions.IsRecording) throw new InvalidOperationException("录制未开始。");
 
@@ -50,6 +52,7 @@ internal static class InteractionSoak
                 var cpu = process.TotalProcessorTime;
                 var begin = timer.Elapsed;
                 var moves = 0;
+                double maxTurnMs = 0;
                 periods.Add((DateTimeOffset.UtcNow, active));
                 if (active)
                 {
@@ -65,8 +68,10 @@ internal static class InteractionSoak
                         !timeline.Busy && timeline.History?.Valid == 55);
                 }
                 var chart = (HistoryChart)((Page)frame.Content).FindName("Chart");
+                var prepared = timer.Elapsed - begin;
                 while ((timer.Elapsed - begin).TotalSeconds < seconds)
                 {
+                    var turn = timer.Elapsed;
                     if (active)
                     {
                         var phase = Math.Abs(moves % 120 - 60) / 60d;
@@ -76,11 +81,14 @@ internal static class InteractionSoak
                         moves++;
                     }
                     await Task.Delay(100);
+                    maxTurnMs = Math.Max(maxTurnMs, (timer.Elapsed - turn).TotalMilliseconds);
+                    maxDriftMs = Math.Max(maxDriftMs, Math.Abs((DateTimeOffset.UtcNow - utcStart - timer.Elapsed).TotalMilliseconds));
                 }
                 gestures += moves;
                 process.Refresh();
                 if (process.WorkingSet64 > 750 * 1024 * 1024) throw new InvalidOperationException("工作集超过保护阈值。");
                 work.Add(new { active, moves, seconds = (timer.Elapsed - begin).TotalSeconds,
+                    prepareMs = prepared.TotalMilliseconds, maxTurnMs,
                     cpuSeconds = (process.TotalProcessorTime - cpu).TotalSeconds, work = process.WorkingSet64,
                     handles = process.HandleCount });
                 Console.Error.WriteLine($"block={i + 1}, seconds={timer.Elapsed.TotalSeconds:F1}, previews={moves}");
@@ -100,14 +108,27 @@ internal static class InteractionSoak
         {
             var selected = live.Samples.Select((s, i) => (s, i)).Where(pair =>
                 periods.LastOrDefault(p => p.Start <= pair.s.CapturedAtUtc).Active == active).ToArray();
-            var deltas = selected.Where(p => p.i != 0)
-                .Select(p => (p.s.CapturedAtUtc - live.Samples[p.i - 1].CapturedAtUtc).TotalMilliseconds).Order().ToArray();
+            // 时间戳取自读取完成时刻。扣除相邻两轮读取耗时的变化，近似得到两次读取开始的间距。
+            // 间距还包括定时等待、检查点和调度，不可直接解释为 UI 阻塞。
+            var intervals = selected.Where(p => p.i != 0).Select(p =>
+            {
+                var previous = live.Samples[p.i - 1];
+                var elapsed = (p.s.CapturedAtUtc - previous.CapturedAtUtc).TotalMilliseconds;
+                return new { frame = p.i + 1, elapsed, p.s.ReadDurationMs, priorReadMs = previous.ReadDurationMs,
+                    startDeltaMs = elapsed - p.s.ReadDurationMs + previous.ReadDurationMs };
+            }).ToArray();
+            var deltas = intervals.Select(p => p.elapsed).Order().ToArray();
+            var reads = selected.Select(p => (double)p.s.ReadDurationMs).Order().ToArray();
+            if (deltas.Length == 0) throw new InvalidDataException("采样不足以比较间隔，请增加每段秒数。");
             return new { samples = selected.Length, empty = selected.Count(p => p.s.Readings.Count == 0),
                 over1p5 = deltas.Count(t => t > 1.5 * entry.IntervalMs),
+                readP95Ms = PercentileNearestRank(reads, .95), maxReadMs = reads[^1],
+                longest = intervals.OrderByDescending(p => p.elapsed).Take(3),
                 p50Ms = PercentileNearestRank(deltas, .50), p95Ms = PercentileNearestRank(deltas, .95), maxMs = deltas.Max() };
         }
 
         return new { seconds = timer.Elapsed.TotalSeconds, pairs, entry.IntervalMs, gestures, reports = stored.Count,
+            maxDriftMs, delays = live.Summary.TopEvents.Count(e => e.Type == TelemetrySessionEventType.SamplingDelay),
             saved = live.Samples.Count, idle = Describe(false), interactive = Describe(true), work };
     }
 }

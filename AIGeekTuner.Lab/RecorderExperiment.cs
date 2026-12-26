@@ -56,6 +56,41 @@ internal static class RecorderExperiment
         }
     }
 
+    // 首帧时另一连接持有 SQLite 写事务。只操作本进程独享的临时库。
+    public static async Task<object> HoldWriter()
+    {
+        const int period = 200, holdMs = 1300, count = 16;
+        var archive = new SessionArchive(ApplicationDataPaths.Default);
+        var db = archive.Database ?? throw new InvalidDataException("无法打开实验库。");
+        var recorder = new TelemetryRecordingService(new FixtureHub(), archive, count);
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.SampleCaptured += sample => { if (sample.Sequence == 1) first.TrySetResult(); };
+        var clock = Stopwatch.StartNew();
+        int captured;
+        try
+        {
+            using (var connection = db.Open())
+            using (var held = connection.BeginTransaction())
+            {
+                if (!recorder.Start(period)) throw new InvalidOperationException("未能启动录制。");
+                await first.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await Task.Delay(holdMs);
+                captured = recorder.LiveSnapshot!.SampleCount;
+                held.Rollback();
+            }
+            while (recorder.IsRecording && clock.Elapsed < TimeSpan.FromSeconds(12)) await Task.Delay(30);
+        }
+        finally { await recorder.StopAsync(); }
+        var saved = db.Load(recorder.CurrentSession!.Id) ?? throw new InvalidDataException("未保存到数据库。");
+        if (saved.Status != RecordingStatus.Completed || !saved.Samples.Select(f => f.Sequence)
+                .SequenceEqual(Enumerable.Range(1, count)) || db.Usage().InProgressCount != 0)
+            throw new InvalidDataException("丢帧、重复或录制未完成。");
+        var deltas = saved.Samples.Skip(1).Select((f, i) =>
+            Math.Round((f.CapturedAtUtc - saved.Samples[i].CapturedAtUtc).TotalMilliseconds, 2)).ToArray();
+        return new { period, holdMs, capturedWhileLocked = captured, saved = saved.Samples.Count,
+            maxGapMs = deltas.Max(), elapsedMs = clock.ElapsedMilliseconds, deltas };
+    }
+
     public static async Task Child()
     {
         var root = Environment.GetEnvironmentVariable("AIGEEKTUNER_DATA_DIR");

@@ -1,0 +1,186 @@
+{
+  "seconds": 1201.2425276,
+  "pairs": 10,
+  "IntervalMs": 2000,
+  "gestures": 5676,
+  "reports": 10,
+  "saved": 599,
+  "idle": {
+    "samples": 301,
+    "empty": 0,
+    "over1p5": 0,
+    "p50Ms": 2000.269,
+    "p95Ms": 2034.0537,
+    "maxMs": 2099.6919
+  },
+  "interactive": {
+    "samples": 298,
+    "empty": 0,
+    "over1p5": 1,
+    "p50Ms": 1999.9686,
+    "p95Ms": 2039.6833,
+    "maxMs": 5966.3474
+  },
+  "work": [
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0087026,
+      "cpuSeconds": 4.25,
+      "work": 219148288,
+      "handles": 761
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.0080619,
+      "cpuSeconds": 5.984375,
+      "work": 289120256,
+      "handles": 1063
+    },
+    {
+      "active": true,
+      "moves": 569,
+      "seconds": 60.0897369,
+      "cpuSeconds": 5.046875,
+      "work": 291241984,
+      "handles": 1064
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0522954,
+      "cpuSeconds": 2.75,
+      "work": 290959360,
+      "handles": 1054
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.1014419,
+      "cpuSeconds": 2.421875,
+      "work": 293986304,
+      "handles": 1058
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.0200738,
+      "cpuSeconds": 4.015625,
+      "work": 295292928,
+      "handles": 1065
+    },
+    {
+      "active": true,
+      "moves": 566,
+      "seconds": 60.0282764,
+      "cpuSeconds": 4.65625,
+      "work": 298815488,
+      "handles": 1058
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0406256,
+      "cpuSeconds": 2.640625,
+      "work": 298762240,
+      "handles": 1058
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0121875,
+      "cpuSeconds": 2.390625,
+      "work": 298778624,
+      "handles": 1058
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.048666,
+      "cpuSeconds": 4.65625,
+      "work": 297627648,
+      "handles": 1056
+    },
+    {
+      "active": true,
+      "moves": 570,
+      "seconds": 60.0493009,
+      "cpuSeconds": 4.3125,
+      "work": 296534016,
+      "handles": 1057
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0462916,
+      "cpuSeconds": 2.59375,
+      "work": 296591360,
+      "handles": 1054
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0979616,
+      "cpuSeconds": 2.375,
+      "work": 297230336,
+      "handles": 1053
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.0771765,
+      "cpuSeconds": 4.046875,
+      "work": 300146688,
+      "handles": 1058
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.0992767,
+      "cpuSeconds": 3.984375,
+      "work": 301318144,
+      "handles": 1061
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0557582,
+      "cpuSeconds": 2.625,
+      "work": 303153152,
+      "handles": 1069
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0478704,
+      "cpuSeconds": 2.40625,
+      "work": 303104000,
+      "handles": 1062
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.0194444,
+      "cpuSeconds": 4.140625,
+      "work": 302940160,
+      "handles": 1073
+    },
+    {
+      "active": true,
+      "moves": 566,
+      "seconds": 60.0340578,
+      "cpuSeconds": 3.9375,
+      "work": 303685632,
+      "handles": 1053
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0627515,
+      "cpuSeconds": 2.578125,
+      "work": 305012736,
+      "handles": 1053
+    }
+  ]
+}
