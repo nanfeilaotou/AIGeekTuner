@@ -1,0 +1,280 @@
+{
+  "seconds": 1201.3096927,
+  "pairs": 10,
+  "IntervalMs": 2000,
+  "gestures": 5670,
+  "reports": 10,
+  "stopMs": 16.0271,
+  "readbackMs": 13.444,
+  "maxDriftMs": 11.5892,
+  "delays": 0,
+  "saved": 601,
+  "idle": {
+    "samples": 301,
+    "empty": 0,
+    "over1p5": 0,
+    "readP95Ms": 246,
+    "maxReadMs": 406,
+    "longest": [
+      {
+        "frame": 245,
+        "elapsed": 2212.4684,
+        "ReadDurationMs": 406,
+        "priorReadMs": 197,
+        "startDeltaMs": 2003.4684000000002
+      },
+      {
+        "frame": 253,
+        "elapsed": 2132.5423,
+        "ReadDurationMs": 309,
+        "priorReadMs": 184,
+        "startDeltaMs": 2007.5423
+      },
+      {
+        "frame": 139,
+        "elapsed": 2105.9361,
+        "ReadDurationMs": 290,
+        "priorReadMs": 187,
+        "startDeltaMs": 2002.9361
+      }
+    ],
+    "p50Ms": 2000.0554,
+    "p95Ms": 2049.8659,
+    "maxMs": 2212.4684
+  },
+  "interactive": {
+    "samples": 300,
+    "empty": 0,
+    "over1p5": 0,
+    "readP95Ms": 235,
+    "maxReadMs": 335,
+    "longest": [
+      {
+        "frame": 64,
+        "elapsed": 2109.4727,
+        "ReadDurationMs": 294,
+        "priorReadMs": 181,
+        "startDeltaMs": 1996.4726999999998
+      },
+      {
+        "frame": 447,
+        "elapsed": 2072.1258,
+        "ReadDurationMs": 284,
+        "priorReadMs": 201,
+        "startDeltaMs": 1989.1257999999998
+      },
+      {
+        "frame": 542,
+        "elapsed": 2069.4064,
+        "ReadDurationMs": 331,
+        "priorReadMs": 252,
+        "startDeltaMs": 1990.4063999999998
+      }
+    ],
+    "p50Ms": 1999.9731,
+    "p95Ms": 2039.5196,
+    "maxMs": 2109.4727
+  },
+  "work": [
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0122909,
+      "prepareMs": 0.1996,
+      "maxTurnMs": 124.5038,
+      "cpuSeconds": 3.59375,
+      "work": 217776128,
+      "handles": 766
+    },
+    {
+      "active": true,
+      "moves": 564,
+      "seconds": 60.0700813,
+      "prepareMs": 294.3728,
+      "maxTurnMs": 125.7078,
+      "cpuSeconds": 6.265625,
+      "work": 293294080,
+      "handles": 1058
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.0686936,
+      "prepareMs": 142.9284,
+      "maxTurnMs": 125.254,
+      "cpuSeconds": 5.1875,
+      "work": 293801984,
+      "handles": 1061
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0701469,
+      "prepareMs": 0.014,
+      "maxTurnMs": 123.8929,
+      "cpuSeconds": 2.96875,
+      "work": 295522304,
+      "handles": 1060
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0641482,
+      "prepareMs": 0.0083,
+      "maxTurnMs": 120.6271,
+      "cpuSeconds": 2.984375,
+      "work": 295723008,
+      "handles": 1065
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.1049383,
+      "prepareMs": 132.3709,
+      "maxTurnMs": 119.8494,
+      "cpuSeconds": 4.390625,
+      "work": 297705472,
+      "handles": 1066
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.0088011,
+      "prepareMs": 124.3974,
+      "maxTurnMs": 121.3172,
+      "cpuSeconds": 4.890625,
+      "work": 299814912,
+      "handles": 1061
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.1049226,
+      "prepareMs": 0.0088,
+      "maxTurnMs": 120.0673,
+      "cpuSeconds": 2.65625,
+      "work": 299798528,
+      "handles": 1066
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.033553,
+      "prepareMs": 0.0087,
+      "maxTurnMs": 124.1323,
+      "cpuSeconds": 2.546875,
+      "work": 300990464,
+      "handles": 1064
+    },
+    {
+      "active": true,
+      "moves": 569,
+      "seconds": 60.045168,
+      "prepareMs": 131.1136,
+      "maxTurnMs": 120.9018,
+      "cpuSeconds": 4.34375,
+      "work": 297918464,
+      "handles": 1051
+    },
+    {
+      "active": true,
+      "moves": 568,
+      "seconds": 60.0426919,
+      "prepareMs": 130.3056,
+      "maxTurnMs": 123.8106,
+      "cpuSeconds": 4.53125,
+      "work": 299704320,
+      "handles": 1054
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0419519,
+      "prepareMs": 0.0076,
+      "maxTurnMs": 120.0655,
+      "cpuSeconds": 2.359375,
+      "work": 299671552,
+      "handles": 1048
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.104745,
+      "prepareMs": 0.0074,
+      "maxTurnMs": 124.5806,
+      "cpuSeconds": 2.765625,
+      "work": 300302336,
+      "handles": 1048
+    },
+    {
+      "active": true,
+      "moves": 566,
+      "seconds": 60.0676016,
+      "prepareMs": 120.751,
+      "maxTurnMs": 124.3645,
+      "cpuSeconds": 4.171875,
+      "work": 300507136,
+      "handles": 1048
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.0032297,
+      "prepareMs": 132.2942,
+      "maxTurnMs": 125.7614,
+      "cpuSeconds": 3.640625,
+      "work": 302682112,
+      "handles": 1053
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0059658,
+      "prepareMs": 0.009,
+      "maxTurnMs": 123.6561,
+      "cpuSeconds": 2.90625,
+      "work": 304795648,
+      "handles": 1048
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.1034781,
+      "prepareMs": 0.0094,
+      "maxTurnMs": 120.2271,
+      "cpuSeconds": 2.875,
+      "work": 304832512,
+      "handles": 1054
+    },
+    {
+      "active": true,
+      "moves": 567,
+      "seconds": 60.0807823,
+      "prepareMs": 126.2008,
+      "maxTurnMs": 123.9137,
+      "cpuSeconds": 3.953125,
+      "work": 304820224,
+      "handles": 1064
+    },
+    {
+      "active": true,
+      "moves": 566,
+      "seconds": 60.0186514,
+      "prepareMs": 154.6999,
+      "maxTurnMs": 124.613,
+      "cpuSeconds": 4.40625,
+      "work": 305180672,
+      "handles": 1058
+    },
+    {
+      "active": false,
+      "moves": 0,
+      "seconds": 60.0409231,
+      "prepareMs": 0.01,
+      "maxTurnMs": 124.5361,
+      "cpuSeconds": 2.78125,
+      "work": 305233920,
+      "handles": 1050
+    }
+  ]
+}

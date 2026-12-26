@@ -15,14 +15,15 @@
 - 8864658 为宽幅时间线。44a8acb 隔离演示，UIA 证实普通库 0/0、演示库 1/1。7fda707 为概览、硬件、日志和设置，72dc5a4 让语音开关与当前版本真正生效。2116dd7 支持键盘选区。43a77df 为 SQLite 配对实验，a60de7e 为同尺寸同曲线游标实验。关动效不能消除后台窗口首次回跳慢，耗时集中于焦点，已限制为本窗口活动且焦点未移走时才聚焦。
 - 5c163fc 为 WPF 录屏和导航留存检查，ac989b7 为系统 PATH 下直接启动 EXE 及真实采集交互验证。726753b 更新升级与回退方法。已完成一小时硬件采样，720 帧、5,040 读数，只有 LibreHardwareMonitor 可用。[匿名结果](results/hardware-hour.json)
 
-## 运行与待办 · 22:07 UTC
+## 运行与待办 · 22:26 UTC
 
 - 8d24b07 枚举 171 个稀疏窗口，9a45960 修复换录制瞬间仍接收旧指标回写。692aa18 修复常量均值舍入越界及同名不同单位引用重复。9cf4d10 让对比游标能访问任一侧实际时刻，禁止跨长停顿借用读数，31 种 WPF 状态通过。
 - 20 分钟真实交互记录见 [interactive.json](results/interactive.json)。无空帧，交互期间有一次 5.97 秒间隔。旧测量未记录逐帧读取成本，无法断定原因。bf0cb62 在 SQLite 中独立复现锁住检查点会阻塞录制。36efb20 改为单个不可变前缀异步写入，最终保存前等待。三轮 `dotnet run --project AIGeekTuner.Lab -c Release -- hold-writer` 在 1.3 秒写锁期间均由 1 帧变为 7 帧。中断实验 10 帧恢复 8 帧，32 项相关测试通过。
-- 本轮三个隔离 Lab 进程仅写 artifacts/local22。a0d3e53 的 `record-and-query --limit` 从 20:44 UTC 开始，36efb20 的同一实验从 21:47 UTC 开始，均为 500 ms 真实时钟、目标 21,600 帧，预计分别在 23:45、次日 00:47 UTC 结束。检查 limit22、limit-final 日志与 JSON。旧写入路径的第二次 20 分钟带计时实测为 601 帧，交互最长 2.09 秒，未复现原先的长间隔，详见 [分段计时](results/interactive-detail.json)。最新版本的 `interact 10 60` 从 22:05:51 UTC 开始，预计 22:26 UTC 完成。查看 detail-updated 日志与 JSON。
+- 尚有两个隔离 Lab 进程仅写 artifacts/local22。a0d3e53 的 `record-and-query --limit` 从 20:44 UTC 开始，36efb20 的同一实验从 21:47 UTC 开始，均为 500 ms 真实时钟、目标 21,600 帧，预计分别在 23:45、次日 00:47 UTC 结束。检查 limit22、limit-final 日志与 JSON。旧写入路径的第二次 20 分钟带计时实测为 601 帧，交互最长 2.09 秒，未复现原先的长间隔，详见 [分段计时](results/interactive-detail.json)。异步检查点的 `interact 10 60` 实测 601 帧、5,670 次预览、10 份报告，停止 16.0 ms，回读 13.4 ms。无空帧及超过目标 1.5 倍的间隔。
 - ac38423 修复两类服务超时竞争。按默认期限实测，排队、推理分别在 20.54 / 90.70 秒被客户端识别，按键与按编号取消均落到同一任务。第二次空闲计时 [901.0 秒](results/idle-expiry-current.json)，未保留任务和请求键。7bbe12f 区分首次未确认与找回请求被拒。dc2c28b 修复保存失败后临时结果误用旧版本号。
 - 48183ed 的 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop` 已通过。Debug / Release / 显式 win-x64 各 1,077 项，无跳过，pytest 32 项、54 个离线用例、独立 SQL、三份报告重开与隔离、WPF 到 Python 均通过。另把 569 份跟踪文件导出到带中文与空格的空目录，警告视为错误，Release 与 pytest 通过。[结果](results/validation.json)
-- README、DEMO 已落盘。已执行 `./scripts/Measure-Cursor.ps1 -Rounds 3 -CapturePairs`，同输入同面积，改后移动 361 次重绘曲线 0 次，P95 中位数 51.1 μs。当前待提交的是复测结果、截图与交互耗时细分。随后制作视频、验收跨目录包与旧库升级、核对长测、写最终报告并清理。
+- README、DEMO 已落盘。已执行 `./scripts/Measure-Cursor.ps1 -Rounds 3 -CapturePairs`，同输入同面积，改后移动 361 次重绘曲线 0 次，P95 中位数 51.1 μs。9cd1f57 已归档复测。d694674 统一导航标题并修复单测清理过早，0146a39 在窗口和引用中统一当地时刻，区分同名设备。8e37a13 为导出标识实际输入编号，按 UTC 保留事件毫秒。
+- 25.64 秒的 [WPF 示例](results/clip.json) 已逐段查看，无音频。额外导出单指标报告和 ZIP，独立重算 55/61 及 3 个引用。当前待提交实验计时与交接文档。接下来按最终源码重跑整套验收、无覆盖打包、在新的中文路径解压验证、收集长测并清理本轮临时数据。
 
 ## 视觉路线草案
 

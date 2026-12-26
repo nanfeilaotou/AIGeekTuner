@@ -42,6 +42,7 @@ internal static class InteractionSoak
         List<(DateTimeOffset Start, bool Active)> periods = [];
         List<object> work = [];
         int gestures = 0;
+        TimeSpan stopBegan, stopped;
         try
         {
             shell.ShowTimelineCommand.Execute(null);
@@ -94,7 +95,12 @@ internal static class InteractionSoak
                 Console.Error.WriteLine($"block={i + 1}, seconds={timer.Elapsed.TotalSeconds:F1}, previews={moves}");
             }
         }
-        finally { await sessions.FinishForShutdownAsync(); }
+        finally
+        {
+            stopBegan = timer.Elapsed;
+            await sessions.FinishForShutdownAsync();
+            stopped = timer.Elapsed;
+        }
 
         var entry = db.Page().Single(s => s.Origin == "live");
         var live = db.Load(entry.Id)!;
@@ -127,7 +133,9 @@ internal static class InteractionSoak
                 p50Ms = PercentileNearestRank(deltas, .50), p95Ms = PercentileNearestRank(deltas, .95), maxMs = deltas.Max() };
         }
 
-        return new { seconds = timer.Elapsed.TotalSeconds, pairs, entry.IntervalMs, gestures, reports = stored.Count,
+        var loaded = timer.Elapsed;
+        return new { seconds = loaded.TotalSeconds, pairs, entry.IntervalMs, gestures, reports = stored.Count,
+            stopMs = (stopped - stopBegan).TotalMilliseconds, readbackMs = (loaded - stopped).TotalMilliseconds,
             maxDriftMs, delays = live.Summary.TopEvents.Count(e => e.Type == TelemetrySessionEventType.SamplingDelay),
             saved = live.Samples.Count, idle = Describe(false), interactive = Describe(true), work };
     }

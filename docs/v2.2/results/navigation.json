@@ -1,9 +1,9 @@
 {
   "navigations": 96,
-  "elapsedSeconds": 2.8936381,
-  "cpuSeconds": 3.5,
-  "p50Ms": 14.5276,
-  "p95Ms": 32.7626,
+  "elapsedSeconds": 2.9345184,
+  "cpuSeconds": 3.453125,
+  "p50Ms": 15.081,
+  "p95Ms": 35.4948,
   "observations": [
     {
       "cycle": 0,
@@ -12,9 +12,9 @@
         "HardwareInfoPage": 1,
         "Dashboard": 1
       },
-      "managedBytes": 5521672,
-      "workingSetBytes": 247042048,
-      "handles": 1086
+      "managedBytes": 5677216,
+      "workingSetBytes": 246403072,
+      "handles": 1101
     },
     {
       "cycle": 4,
@@ -23,9 +23,9 @@
         "HardwareInfoPage": 1,
         "Dashboard": 1
       },
-      "managedBytes": 6959192,
-      "workingSetBytes": 268124160,
-      "handles": 1164
+      "managedBytes": 7018152,
+      "workingSetBytes": 263573504,
+      "handles": 1179
     },
     {
       "cycle": 8,
@@ -34,9 +34,9 @@
         "HardwareInfoPage": 1,
         "Dashboard": 1
       },
-      "managedBytes": 6899992,
-      "workingSetBytes": 267522048,
-      "handles": 1169
+      "managedBytes": 6948560,
+      "workingSetBytes": 263360512,
+      "handles": 1180
     },
     {
       "cycle": 12,
@@ -45,9 +45,9 @@
         "HardwareInfoPage": 1,
         "Dashboard": 1
       },
-      "managedBytes": 6873904,
-      "workingSetBytes": 270381056,
-      "handles": 1169
+      "managedBytes": 6924088,
+      "workingSetBytes": 267157504,
+      "handles": 1180
     }
   ]
 }
