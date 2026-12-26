@@ -46,3 +46,7 @@ Invoke-RestMethod "$base/v1/diagnoses/$($job.id)/result" -Headers $headers -NoPr
 ## 并发演练
 
 `./backend/.venv/Scripts/python.exe backend/test_loopback.py` 在随机本地端口启动 Uvicorn，并用 HTTPX 并发请求。推理替身被测试信号暂时阻塞，便于观察队列满时的返回值。12 个相同键的并发请求只创建 1 个任务；接着 11 个不同键的提交占用 4 个等待位，其余 7 个获得 429。取消第一个运行中的任务，放行余下 4 个，观察其全部成功，实际并发上限为 1。[原始结果](../docs/v2.1/results/queue-burst.json)。这是状态机与流量控制实验，不能用于推导模型吞吐量。
+
+## 空闲回收
+
+运行 `./backend/.venv/Scripts/python.exe backend/check_idle_expiry.py`。测试使用真实 ASGI 应用生命周期和合成响应，不缩短保留期。任务完成后不再通过 API 读取任务或指标，直到后台清理器删除该任务。默认保留期 900 秒，后台约每 30 秒清理一次，本轮在约 901.1 秒观察到任务与幂等键均已回收，再次查询返回 404。见[实测](../docs/v2.1/results/idle-expiry.json)。这一耗时实验与普通 pytest 分开运行。

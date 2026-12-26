@@ -39,3 +39,7 @@ Windows x64，SDK 9.0.315，.NET Desktop 8.0.28，VSTest 17.14.1。通过 AIGEEK
 ## 最终回归
 
 长测自动停止后再次执行 `./scripts/Test-Project.ps1 -WithService -Publish -Desktop`。[从 TRX 提取的三组计数](results/windows-tests.json) 均为 1,001 项通过，0 失败、0 跳过。Python 22 项通过，评测 54 个预期结果匹配，中断实验再次恢复 8 帧。独立发布包验证了真实窗口、主题、引用、SQL 和关闭时保存。实机与六小时合成数据的差别见 [性能实验](BENCHMARK.md)。
+
+## 空闲保留与交付清理
+
+默认保留期未缩短。以进程内 ASGI 传输提交一项合成任务，此后不查询 HTTP 状态或指标，约 901.1 秒后观察到后台清理器已清空任务、幂等键和历史列表。再次 GET 返回 404。[实验程序](../../backend/check_idle_expiry.py) · [原始结果](results/idle-expiry.json)。此项不重复计入 22 项 pytest。
