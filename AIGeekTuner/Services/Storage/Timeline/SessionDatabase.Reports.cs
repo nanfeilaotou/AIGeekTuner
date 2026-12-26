@@ -1,0 +1,104 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using AIGeekTuner.Services.SessionAnalysis;
+using AIGeekTuner.Services.Telemetry.Recording;
+
+namespace AIGeekTuner.Services.Storage.Timeline;
+
+internal sealed record ReportRequest(string Id, AnalysisRange? Range = null, long? Revision = null);
+internal sealed record ReportInfo(long Revision, DateTimeOffset Analyzed, AnalysisRange? Range, string? Snapshot);
+internal sealed record SavedReport(ReportInfo Info, SessionAnalysisEnvelope Analysis);
+
+internal sealed partial class SessionDatabase
+{
+    // 旧调用方始终指向最近的整段分析，绝不能让选区覆盖原语音或默认导出。
+    public SessionAnalysisEnvelope? LoadAnalysis(string id) => ReadReport(id)?.Analysis;
+    public void SaveAnalysis(SessionAnalysisEnvelope envelope) => AppendReport(envelope, null);
+
+    private static string Identity(string? rangeJson, string context) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((rangeJson ?? "whole") + "\n" + context)));
+
+    public IReadOnlyList<ReportInfo> Reports(string id)
+    {
+        RequireId(id);
+        using var db = Open();
+        using var query = Command(db, null, """
+            SELECT report_id, analyzed_utc, range_json, snapshot
+            FROM diagnoses JOIN sessions USING(sid)
+            WHERE id=$id AND id=$id COLLATE BINARY ORDER BY report_id DESC
+            """, ("$id", id));
+        using var reader = query.ExecuteReader();
+        List<ReportInfo> rows = [];
+        while (reader.Read())
+        {
+            AnalysisRange? range = null;
+            if (!reader.IsDBNull(2))
+            {
+                try { range = Parse<AnalysisRange>(reader.GetString(2)); }
+                catch (Exception error) when (error is JsonException or InvalidDataException) { continue; }
+                if (range.Id != id || !range.IsWellFormed) continue;
+            }
+            rows.Add(new(reader.GetInt64(0), Utc(reader.GetInt64(1)), range,
+                reader.IsDBNull(3) ? null : reader.GetString(3)));
+        }
+        return rows;
+    }
+
+    public SavedReport? ReadReport(string id, long? revision = null)
+    {
+        RequireId(id);
+        using var db = Open();
+        var where = revision.HasValue ? "report_id=$revision" : "range_json IS NULL";
+        using var query = Command(db, null, $"""
+            SELECT report_id, analyzed_utc, range_json, snapshot, envelope
+            FROM diagnoses JOIN sessions USING(sid) WHERE id=$id AND id=$id COLLATE BINARY AND {where}
+            ORDER BY report_id DESC LIMIT 1
+            """, ("$id", id), ("$revision", revision));
+        using var row = query.ExecuteReader();
+        if (!row.Read()) return null;
+        var body = Parse<SessionAnalysisEnvelope>(row.GetString(4));
+        if (body.SessionId != id || !ArchiveValidation.Analysis(body)) return null;
+        var json = row.IsDBNull(2) ? null : row.GetString(2);
+        var digest = row.IsDBNull(3) ? null : row.GetString(3);
+        if (digest != null && digest != Identity(json, body.ContextJson)) return null;
+        var range = json == null ? null : Parse<AnalysisRange>(json);
+        if (range != null && (range.Id != id || !range.IsWellFormed)) return null;
+        return new(new(row.GetInt64(0), Utc(row.GetInt64(1)), range, digest), body);
+    }
+
+    public ReportInfo AppendReport(SessionAnalysisEnvelope envelope, AnalysisRange? range,
+        CancellationToken cancellation = default)
+    {
+        if (!ArchiveValidation.Analysis(envelope) || range != null &&
+            (range.Id != envelope.SessionId || !range.IsWellFormed))
+            throw new InvalidDataException("报告与选区不匹配。");
+        cancellation.ThrowIfCancellationRequested();
+        var json = range == null ? null : JsonSerializer.Serialize(range, Json);
+        var snapshot = Identity(json, envelope.ContextJson);
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var sid = FindFinished(db, tx, envelope.SessionId);
+        if (range != null)
+        {
+            using var check = Command(db, tx, """
+                SELECT 1 FROM sessions JOIN signals USING(sid)
+                WHERE sid=$sid AND started_utc <= $start AND ended_utc >= $last
+                AND kind=$kind AND device_key=$device AND metric=$metric AND unit=$unit LIMIT 1
+                """, ("$sid", sid), ("$start", range.FromUtc.UtcTicks), ("$last", range.UntilUtc.UtcTicks - 1),
+                ("$kind", (int)range.Series.Kind), ("$device", range.Series.DeviceKey),
+                ("$metric", range.Series.Metric), ("$unit", (int)range.Series.Unit));
+            if (check.ExecuteScalar() == null) throw new InvalidDataException("范围或设备不属于该录制。");
+        }
+        using var command = Command(db, tx, """
+            INSERT INTO diagnoses(sid, analyzed_utc, range_json, snapshot, envelope)
+            VALUES ($sid, $at, $range, $snapshot, $body) RETURNING report_id
+            """, ("$sid", sid), ("$at", envelope.AnalyzedAtUtc.UtcTicks),
+            ("$range", json), ("$snapshot", snapshot), ("$body", JsonSerializer.Serialize(envelope, Json)));
+        var revision = (long)command.ExecuteScalar()!;
+        cancellation.ThrowIfCancellationRequested();
+        tx.Commit();
+        return new(revision, envelope.AnalyzedAtUtc, range, snapshot);
+    }
+}

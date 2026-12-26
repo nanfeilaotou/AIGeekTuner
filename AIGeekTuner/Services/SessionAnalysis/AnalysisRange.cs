@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AIGeekTuner.Services.Storage.Timeline;
 
 namespace AIGeekTuner.Services.SessionAnalysis;
@@ -6,13 +7,19 @@ namespace AIGeekTuner.Services.SessionAnalysis;
 internal sealed record AnalysisRange(string Id, MetricSeries Series, DateTimeOffset FromUtc,
     DateTimeOffset UntilUtc, DateTimeOffset? AnchorUtc = null, bool CutStart = false, bool CutEnd = false)
 {
+    [JsonIgnore]
+    public bool IsWellFormed => Series is { DeviceKey.Length: > 0, Metric.Length: > 0, Name: not null }
+        && Enum.IsDefined(Series.Kind) && Enum.IsDefined(Series.Unit) && FromUtc.Offset == TimeSpan.Zero
+        && UntilUtc.Offset == TimeSpan.Zero && FromUtc < UntilUtc && (AnchorUtc == null || Contains(AnchorUtc.Value));
     public bool Contains(DateTimeOffset at) => FromUtc <= at && at < UntilUtc;
 
-    public bool Matches(HistoryEntry session) => Id == session.Id && FromUtc >= session.Start &&
+    public bool Matches(HistoryEntry session) => IsWellFormed && Id == session.Id && FromUtc >= session.Start &&
         UntilUtc > FromUtc && UntilUtc.AddTicks(-1) <= session.End &&
         (AnchorUtc == null || Contains(AnchorUtc.Value));
 
+    [JsonIgnore]
     public string Bounds => Format(FromUtc, UntilUtc);
+    [JsonIgnore]
     public string Clipped => (CutStart, CutEnd) switch
     {
         (true, true) => "两端受录制边界限制",

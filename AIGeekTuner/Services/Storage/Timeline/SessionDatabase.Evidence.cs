@@ -77,29 +77,4 @@ internal sealed partial class SessionDatabase
             "SELECT 1 FROM diagnoses JOIN sessions USING(sid) WHERE id=$id AND id=$id COLLATE BINARY", ("$id", id));
         return query.ExecuteScalar() != null;
     }
-
-    public SessionAnalysisEnvelope? LoadAnalysis(string id)
-    {
-        RequireId(id);
-        using var db = Open();
-        using var query = Command(db, null,
-            "SELECT envelope FROM diagnoses JOIN sessions USING(sid) WHERE id=$id", ("$id", id));
-        if (query.ExecuteScalar() is not string json) return null;
-        var envelope = Parse<SessionAnalysisEnvelope>(json);
-        return envelope.SessionId == id && ArchiveValidation.Analysis(envelope) ? envelope : null;
-    }
-
-    public void SaveAnalysis(SessionAnalysisEnvelope envelope)
-    {
-        using var db = Open();
-        using var tx = db.BeginTransaction();
-        var sid = FindFinished(db, tx, envelope.SessionId);
-        using var command = Command(db, tx, """
-            INSERT INTO diagnoses VALUES($sid,$at,$body)
-            ON CONFLICT(sid) DO UPDATE SET analyzed_utc=excluded.analyzed_utc, envelope=excluded.envelope
-            """, ("$sid", sid), ("$at", envelope.AnalyzedAtUtc.UtcTicks),
-            ("$body", JsonSerializer.Serialize(envelope, Json)));
-        command.ExecuteNonQuery();
-        tx.Commit();
-    }
 }
