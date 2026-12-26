@@ -106,7 +106,8 @@ internal static class WindowClip
             var report = (SessionsViewModel)((Page)frame.Content).DataContext;
             await Task.Delay(1350);
             Mark("save");
-            await report.SaveObservations.ExecuteAsync();
+            if (report.AnalyzeButtonLabel != "生成统计报告") throw new InvalidOperationException("示例操作必须是本地统计。");
+            await report.AnalyzeCommand.ExecuteAsync();
             if (report.CurrentReport?.Revision == null) throw new InvalidOperationException("未找到演示报告。");
             await Task.Delay(3000);
             Mark("citation");
@@ -136,7 +137,15 @@ internal static class WindowClip
             if (vm.Comparison?.AnchorAvailable != true) throw new InvalidOperationException("无法对齐事件。");
             await Task.Delay(800);
             await vm.ToggleAlignment.ExecuteAsync();
-            await Task.Delay(2750);
+            await Task.Delay(750);
+            var panel = (RecordingComparisonView)((TimelinePage)frame.Content).FindName("CompareView");
+            var compareChart = (HistoryChart)panel.FindName("Chart");
+            Mark("missing-vs-zero");
+            compareChart.Preview(new Point(62 + (compareChart.ActualWidth - 76) / 2, 55));
+            if (vm.Comparison is not { ByEvent: true } aligned || compareChart.HoverIndex != 30 ||
+                aligned.A.History.Frames[30].Value != null || aligned.B.History.Frames[30].Value != 0)
+                throw new InvalidOperationException("对比游标未命中预期的缺测与零值。");
+            await Task.Delay(2700);
         }
         finally
         {

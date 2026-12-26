@@ -1,0 +1,63 @@
+{
+  "source": {
+    "capture": "WPF visual tree, scripted synthetic gestures",
+    "width": 1770,
+    "height": 1140,
+    "motion": true,
+    "frames": 350,
+    "seconds": 25.0651709,
+    "chapters": [
+      {
+        "action": "whole",
+        "at": 0.001
+      },
+      {
+        "action": "locate",
+        "at": 4.386
+      },
+      {
+        "action": "preview",
+        "at": 7.833
+      },
+      {
+        "action": "save",
+        "at": 9.256
+      },
+      {
+        "action": "citation",
+        "at": 12.338
+      },
+      {
+        "action": "drag",
+        "at": 14.008
+      },
+      {
+        "action": "counterexample",
+        "at": 17.349
+      },
+      {
+        "action": "compare",
+        "at": 20.766
+      },
+      {
+        "action": "missing-vs-zero",
+        "at": 22.354
+      }
+    ]
+  },
+  "output": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "width": 1770,
+        "height": 1140,
+        "duration": "25.640000"
+      }
+    ],
+    "format": {
+      "size": "1350937"
+    }
+  }
+}
