@@ -1,0 +1,286 @@
+{
+  "input": "synthetic two GPUs, live clock",
+  "period": 500,
+  "limit": 21600,
+  "elapsed": 10807.8275971,
+  "intervalP95Ms": 512.2074,
+  "maxIntervalMs": 522.5768,
+  "over1p5": 0,
+  "checks": 720,
+  "archivedRevisions": 38,
+  "committed": 21600,
+  "empty": 18,
+  "valid": 21474,
+  "zeros": 18,
+  "deviceGaps": 18,
+  "changes": 20,
+  "readP95Ms": 4.7001,
+  "watch": [
+    {
+      "seconds": 15.09,
+      "committed": 24,
+      "workingSet": 60141568,
+      "cpu": 0.375,
+      "storage": 176128
+    },
+    {
+      "seconds": 300.28,
+      "committed": 600,
+      "workingSet": 74321920,
+      "cpu": 1.40625,
+      "storage": 294912
+    },
+    {
+      "seconds": 585.43,
+      "committed": 1168,
+      "workingSet": 81371136,
+      "cpu": 1.828125,
+      "storage": 425984
+    },
+    {
+      "seconds": 870.76,
+      "committed": 1736,
+      "workingSet": 82108416,
+      "cpu": 2.3125,
+      "storage": 532480
+    },
+    {
+      "seconds": 1155.94,
+      "committed": 2312,
+      "workingSet": 84025344,
+      "cpu": 2.78125,
+      "storage": 659456
+    },
+    {
+      "seconds": 1441.11,
+      "committed": 2880,
+      "workingSet": 84025344,
+      "cpu": 3.09375,
+      "storage": 782336
+    },
+    {
+      "seconds": 1726.29,
+      "committed": 3448,
+      "workingSet": 84164608,
+      "cpu": 3.5,
+      "storage": 901120
+    },
+    {
+      "seconds": 2011.46,
+      "committed": 4016,
+      "workingSet": 84717568,
+      "cpu": 3.890625,
+      "storage": 1028096
+    },
+    {
+      "seconds": 2296.67,
+      "committed": 4592,
+      "workingSet": 85327872,
+      "cpu": 4.25,
+      "storage": 1155072
+    },
+    {
+      "seconds": 2581.87,
+      "committed": 5160,
+      "workingSet": 85041152,
+      "cpu": 4.609375,
+      "storage": 1265664
+    },
+    {
+      "seconds": 2867.08,
+      "committed": 5728,
+      "workingSet": 85225472,
+      "cpu": 4.921875,
+      "storage": 1392640
+    },
+    {
+      "seconds": 3152.31,
+      "committed": 6304,
+      "workingSet": 85143552,
+      "cpu": 5.375,
+      "storage": 1519616
+    },
+    {
+      "seconds": 3437.51,
+      "committed": 6872,
+      "workingSet": 85377024,
+      "cpu": 5.734375,
+      "storage": 1634304
+    },
+    {
+      "seconds": 3722.7,
+      "committed": 7440,
+      "workingSet": 87310336,
+      "cpu": 6.09375,
+      "storage": 1753088
+    },
+    {
+      "seconds": 4007.87,
+      "committed": 8016,
+      "workingSet": 87289856,
+      "cpu": 6.5,
+      "storage": 1875968
+    },
+    {
+      "seconds": 4293.03,
+      "committed": 8584,
+      "workingSet": 87470080,
+      "cpu": 7.15625,
+      "storage": 1998848
+    },
+    {
+      "seconds": 4578.21,
+      "committed": 9152,
+      "workingSet": 88588288,
+      "cpu": 7.625,
+      "storage": 2113536
+    },
+    {
+      "seconds": 4863.43,
+      "committed": 9720,
+      "workingSet": 90664960,
+      "cpu": 8.109375,
+      "storage": 2232320
+    },
+    {
+      "seconds": 5148.63,
+      "committed": 10296,
+      "workingSet": 90726400,
+      "cpu": 8.609375,
+      "storage": 2355200
+    },
+    {
+      "seconds": 5433.86,
+      "committed": 10864,
+      "workingSet": 92917760,
+      "cpu": 9.03125,
+      "storage": 2473984
+    },
+    {
+      "seconds": 5719.03,
+      "committed": 11432,
+      "workingSet": 93437952,
+      "cpu": 9.59375,
+      "storage": 2600960
+    },
+    {
+      "seconds": 6004.23,
+      "committed": 12008,
+      "workingSet": 93577216,
+      "cpu": 10.09375,
+      "storage": 2715648
+    },
+    {
+      "seconds": 6289.46,
+      "committed": 12576,
+      "workingSet": 93577216,
+      "cpu": 10.53125,
+      "storage": 2846720
+    },
+    {
+      "seconds": 6574.67,
+      "committed": 13144,
+      "workingSet": 93679616,
+      "cpu": 11.078125,
+      "storage": 2961408
+    },
+    {
+      "seconds": 6859.85,
+      "committed": 13720,
+      "workingSet": 93581312,
+      "cpu": 11.5,
+      "storage": 3080192
+    },
+    {
+      "seconds": 7145.07,
+      "committed": 14288,
+      "workingSet": 91824128,
+      "cpu": 11.921875,
+      "storage": 3198976
+    },
+    {
+      "seconds": 7430.24,
+      "committed": 14856,
+      "workingSet": 91803648,
+      "cpu": 12.265625,
+      "storage": 3330048
+    },
+    {
+      "seconds": 7715.45,
+      "committed": 15424,
+      "workingSet": 93736960,
+      "cpu": 12.78125,
+      "storage": 3436544
+    },
+    {
+      "seconds": 8000.64,
+      "committed": 16000,
+      "workingSet": 93724672,
+      "cpu": 13.09375,
+      "storage": 3563520
+    },
+    {
+      "seconds": 8285.82,
+      "committed": 16568,
+      "workingSet": 97779712,
+      "cpu": 13.546875,
+      "storage": 3686400
+    },
+    {
+      "seconds": 8571.03,
+      "committed": 17136,
+      "workingSet": 98508800,
+      "cpu": 14,
+      "storage": 3805184
+    },
+    {
+      "seconds": 8856.24,
+      "committed": 17712,
+      "workingSet": 98701312,
+      "cpu": 14.34375,
+      "storage": 3923968
+    },
+    {
+      "seconds": 9141.47,
+      "committed": 18280,
+      "workingSet": 98668544,
+      "cpu": 14.890625,
+      "storage": 4050944
+    },
+    {
+      "seconds": 9426.68,
+      "committed": 18848,
+      "workingSet": 98557952,
+      "cpu": 15.359375,
+      "storage": 4165632
+    },
+    {
+      "seconds": 9711.91,
+      "committed": 19424,
+      "workingSet": 98623488,
+      "cpu": 15.875,
+      "storage": 4292608
+    },
+    {
+      "seconds": 9997.1,
+      "committed": 19992,
+      "workingSet": 98672640,
+      "cpu": 16.4375,
+      "storage": 4415488
+    },
+    {
+      "seconds": 10282.32,
+      "committed": 20560,
+      "workingSet": 98799616,
+      "cpu": 16.875,
+      "storage": 4534272
+    },
+    {
+      "seconds": 10567.54,
+      "committed": 21136,
+      "workingSet": 98856960,
+      "cpu": 17.265625,
+      "storage": 4653056
+    }
+  ]
+}

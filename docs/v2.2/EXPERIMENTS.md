@@ -31,6 +31,18 @@ dotnet run --project AIGeekTuner.Lab -c Release -- windows 250
 
 [复现程序](../../AIGeekTuner.Lab/RecorderExperiment.cs) 与[录制器](../../AIGeekTuner/Services/Telemetry/Recording/TelemetryRecordingService.cs) 分别见 bf0cb62、36efb20。写入慢时，采样按原时钟继续，下一批依据库内进度补交。代价是内存多保留一份结构共享的索引，停止时要等当前写入结束。异常退出仍可能丢失未提交的尾部。此对照能单独复现写锁影响，无法证明某次真实硬件采样延迟由写锁造成。
 
+**录满后回读**　`dotnet run --project AIGeekTuner.Lab -c Release -- record-and-query --limit` 约需三小时。省略 `--limit` 可在约五秒内跑完 24 帧的同类检查。[并发实验](../../AIGeekTuner.Lab/ConcurrentRecording.cs)使用两块同名虚拟 GPU，按真实时钟每 500 毫秒读取，期间交替查询先前的录制、保存新报告、重开旧版本并尝试恢复活跃录制。
+
+| 实测 | [同步 a0d3e53](results/record-and-query-before.json) | [异步 36efb20](results/record-and-query.json) |
+| --- | ---: | ---: |
+| 实际保存帧数 | 21,600 | 21,600 |
+| 检查次数 / 报告数 | 723 / 39 | 720 / 38 |
+| 总耗时（含最终检查） | 10,856.34 秒 | 10,807.83 秒 |
+| 读取进度与选区 P95 | 5.15 ms | 4.70 ms |
+| 采样间隔 P95 / 最大值 | 未记录 | 512.2 / 522.6 ms |
+
+每 1,200 帧中有 6 帧只缺第二台 GPU，另有 1 帧整轮为空。两轮回读均为 21,474 个有效使用率读数，含 18 个零值。两次实测部分重叠，机器还有其他活动，检查次数取决于结束时间。不能从这组耗时差单独估计写入提速。写锁影响以上面的受控实验为准。
+
 ## 2 · 鼠标移动是否需要重画曲线
 
 ```powershell
