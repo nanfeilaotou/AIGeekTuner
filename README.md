@@ -4,7 +4,9 @@
 
 AIGeekTuner 把录制时的硬件读数和 Windows 事件放在一张图上。下面这次合成故障发生在第 213 秒。显卡的两项读数连续缺了六帧，CPU 和内存还在采样。**当时的显卡负载未知。** 点报告中的证据就能回到这个时刻。
 
-在 Windows x64 完整解压后运行 `./AIGeekTuner.exe --demo`，点「定位事件」。演示使用独立数据库，无需 Python、模型、网络或管理员权限。2.2 为开发分支，尚未正式发布。
+[下载 v2.2.0 Windows x64 便携包](https://github.com/nanfeilaotou/AIGeekTuner/releases/download/v2.2.0/AIGeekTuner-2.2.0-win-x64.zip) · [观看 25 秒演示](https://github.com/nanfeilaotou/AIGeekTuner/releases/download/v2.2.0/AIGeekTuner-2.2-investigation.mp4) · [发布说明与校验值](https://github.com/nanfeilaotou/AIGeekTuner/releases/tag/v2.2.0)
+
+完整解压后运行 `./AIGeekTuner.exe --demo`，点「定位事件」。演示使用独立数据库，无需 Python、模型、网络或管理员权限。已有 2.1 数据时，普通启动前请先[备份历史库](docs/RELEASE.md)。
 
 ![实际 WPF 窗口。Display 4101 落在曲线缺口中。选区有 55/61 帧有效，事前与事后分开统计。](docs/v2.2/screens/timeline-dark.png)
 

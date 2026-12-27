@@ -1,6 +1,6 @@
 # AIGeekTuner 2.2.0 · Windows 交付说明
 
-本地开发构建，未签名，未正式发布。面向 Windows 10/11 x64。便携目录自带 .NET 8 桌面运行时和 SQLite，需要完整解压，不能单独移动 EXE。演示方式见同目录 README.md。
+面向 Windows 10/11 x64。[v2.2.0 正式版](https://github.com/nanfeilaotou/AIGeekTuner/releases/tag/v2.2.0) 提供未签名的便携包及 SHA-256 校验文件。便携目录自带 .NET 8 桌面运行时和 SQLite，需要完整解压，不能单独移动 EXE。演示方式见同目录 README.md。
 
 ## 升级与回退
 

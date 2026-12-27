@@ -1,8 +1,8 @@
 # AIGeekTuner 2.2 · 本地验收
 
-[三分钟演示](DEMO.md) · [实验与原始结果](EXPERIMENTS.md) · [升级和回退](../RELEASE.md)。基线 `5faa374`，分支 `feature/v2.2-evidence-workbench`。保留 2.1 工作树与便携包，未推送、合并、签名、发布或运行远端 CI。
+[三分钟演示](DEMO.md) · [实验与原始结果](EXPERIMENTS.md) · [升级和回退](../RELEASE.md)。基线 `5faa374`，分支 `feature/v2.2-evidence-workbench`。本文记录正式发布前的本地验收，未运行远端 CI。
 
-**运行和回退**　[便携包验收](results/portable.json)对应提交 `223d7193c41acc08da59556d667b5e47ec92ad68`。完整解压后运行 `./AIGeekTuner.exe --demo`。普通启动前备份 2.1 数据，回退时把旧程序指向升级前备份的另一个副本，避免两版共用可写数据库。
+**运行和回退**　[开发阶段便携包验收](results/portable.json)对应提交 `223d7193c41acc08da59556d667b5e47ec92ad68`。正式包按发布标签重新构建，请使用 [v2.2.0 发布页](https://github.com/nanfeilaotou/AIGeekTuner/releases/tag/v2.2.0) 的校验值。完整解压后运行 `./AIGeekTuner.exe --demo`。普通启动前备份 2.1 数据，回退时把旧程序指向升级前备份的另一个副本，避免两版共用可写数据库。
 
 ## 变更要点
 
